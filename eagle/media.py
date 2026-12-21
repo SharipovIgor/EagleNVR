@@ -34,11 +34,17 @@ def paths(names):
 def private_config(names,policy,prefix=None,bridge=True):
     cfg=dict(COMMON,rtspAddress='127.0.0.1:'+str(PRIVATE),paths={},authInternalUsers=[
         dict(user='any',ips=LOCAL,permissions=[dict(action='publish'),dict(action='read')])])
+    always_on=set(policy['record']) | set(policy.get('detect',()))
     for name in names:
         for mode in ('main','sub'):
             tag=name+'_'+mode
             item={}
-            if bridge:item.update(runOnInit='python3 bridge.py',runOnInitRestart=True)
+            if bridge and name in always_on:
+                item.update(runOnInit='python3 bridge.py',runOnInitRestart=True)
+            elif bridge:
+                # Don't repeatedly connect to an unarmed/unanalysed source with no viewers.
+                item.update(runOnDemand='python3 bridge.py',runOnDemandRestart=False,
+                            runOnDemandStartTimeout='35s',runOnDemandCloseAfter='15s')
             destination=prefix.get(name) if isinstance(prefix,dict) else prefix
             if destination and name in policy['record'] and mode=='main':
                 days=policy['days']

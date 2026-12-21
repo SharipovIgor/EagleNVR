@@ -23,3 +23,14 @@ class StreamPolicy(unittest.TestCase):
             self.assertEqual(transport.local_url('cam1_sub'),'rtsp://127.0.0.1:8554/ingest/cam1_sub')
         with patch.dict(transport.os.environ,{'EAGLE_MEDIA_MODE':'legacy'}):
             self.assertEqual(transport.local_url('cam1_sub'),'rtsp://127.0.0.1:18554/cam1_sub')
+
+    def test_idle_channel_waits_for_a_viewer_without_changing_record_or_ai(self):
+        from eagle import media,state
+        policy={**state.DEFAULT,'record':['cam1'],'detect':['cam2']}
+        d=media.private_config(['cam1','cam2','cam3'],policy,{'cam1':'/tmp/test'})['paths']
+        self.assertTrue(d['cam1_main']['record'])
+        self.assertIn('runOnInit',d['cam1_main'])
+        self.assertIn('runOnInit',d['cam2_sub'])
+        self.assertNotIn('runOnInit',d['cam3_main'])
+        self.assertEqual(d['cam3_main']['runOnDemand'],'python3 bridge.py')
+        self.assertFalse(d['cam3_main']['runOnDemandRestart'])

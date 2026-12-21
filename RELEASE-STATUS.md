@@ -82,3 +82,5 @@ required on the destination machine. The working dev.4 recorder is unchanged.
 
 - WebSSH uses one key pair per enabled Linux account with a login shell; there is no shared login. The user authorizes the public key in their own Linux account once. No private key is included in an archive or backup.
 - The Debian updates service is enabled by the fresh LXC installer. Eagle checks GitHub releases without executing release code. In-panel Eagle installation and rollback still need implementation and a fresh-LXC test.
+
+Channels outside recording and AI policy are opened on demand while active channels remain warm. Confirm cold-start latency on actual cameras before promotion.
