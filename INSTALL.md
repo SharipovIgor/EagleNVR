@@ -1,17 +1,20 @@
-# Install Eagle AI NVR dev.5 on Proxmox
+# Install Eagle AI NVR 1.0 on Proxmox
+This is a Debian 13 amd64 LXC installation. Test it in a new container before
+moving a working recorder. It needs network access for Debian and the AI
+dependencies. Use a separate writable recording volume. Do not expose
+management, WebSSH, or WebRTC to the public internet by default.
 
-This is a test build. Run on the intended Proxmox VE host as root, not inside
-an existing container. The helper verifies release assets before creating a new
-unprivileged Debian 13 amd64 LXC. It asks for the container ID, disk storage
-and network bridges. It refuses to overwrite an existing container. Targeted
-Coral passthrough is optional.
+Once the GitHub release is published, on the intended Proxmox host run:
+```sh
+curl -fL https://github.com/SharipovIgor/EagleNVR/releases/download/v1.0.0/install-from-github.sh -o eagle-install.sh
+bash eagle-install.sh
+```
+The script checks the downloaded files and asks before creating a container.
+Locally you can instead place the archive, .sha256, proxmox-install.sh, and
+proxmox-coral-device.sh side by side and run bash proxmox-install.sh as root
+on Proxmox. Inside an existing test LXC, verify the archive independently,
+extract it into an empty directory, and run install-lxc.sh as root. Never
+run this installer over the active recorder.
 
-    curl -fL https://github.com/SharipovIgor/EagleNVR/releases/download/v1.0.0-dev.5/install-from-github.sh -o eagle-install.sh
-    bash eagle-install.sh
-
-Read coral/README.md for USB and M.2 setup. The packaged code and Edge TPU
-model are ready for a hardware test; actual Coral inference and a clean
-Proxmox installation have not yet been proven on the target. Internet access
-is needed for Debian/Python dependencies and any explicitly chosen vendor
-runtime. No local camera data, encryption keys, user database or recordings
-are included.
+See README-LXC.txt, NOTICE-RELEASE.md and coral/README.md. Use CPU fallback
+if you have not installed a licensed Coral runtime or validated the device.

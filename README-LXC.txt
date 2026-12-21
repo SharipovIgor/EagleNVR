@@ -1,4 +1,4 @@
-Eagle AI NVR 4.2.0 migration candidate (Debian 13 amd64)
+Eagle AI NVR 1.0 (Debian 13 amd64)
 Create an unprivileged LXC with 4 vCPU, 8 GB RAM, 16 GB root disk.
 Use eth0 for management and eth1 for the camera network; configure both in Proxmox.
 Bind-mount recording storage separately and grant the service UID write access.

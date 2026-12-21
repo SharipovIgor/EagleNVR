@@ -37,7 +37,7 @@ class ReleaseOptions(unittest.TestCase):
         with patch.object(webssh,'origin',side_effect=webssh.Problem('bad')):
             self.assertEqual(releases.api(h,None,lambda:u)[1],403)
         with patch.object(webssh,'origin',return_value='https://test.local'):
-            self.assertEqual(releases.api(h,None,lambda:u)[0]['current'],'v1.0.0-dev.6')
+            self.assertEqual(releases.api(h,None,lambda:u)[0]['current'],releases.VERSION.read_text().strip())
 
 class PersonalWebSSH(unittest.TestCase):
     def setUp(self):
@@ -116,7 +116,7 @@ class ReleaseHTTPS(unittest.TestCase):
             try:
                 self.assertEqual(get()[0],401)
                 status,body=get(True);self.assertEqual(status,200)
-                self.assertIn(b'v1.0.0-dev.6',body)
+                self.assertEqual(__import__('json').loads(body)['current'],releases.VERSION.read_text().strip())
             finally:
                 server.shutdown();server.server_close();t.join()
 

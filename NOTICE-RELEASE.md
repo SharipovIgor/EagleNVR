@@ -1,16 +1,20 @@
-# Eagle AI NVR v1.0.0-dev.5
+# Eagle AI NVR 1.0
+Git tag: v1.0.0. Baseline source: be14db5.
 
-Pre-release for an isolated Debian 13 / Proxmox LXC trial.
-- Working baseline: unified MediaMTX, WebRTC Monitor, RTSP distribution,
-  original-video recording and event timestamp playback, and local object,
-  face and plate recognition.
-- dev.5 adds Coral Edge TPU Auto selection with CPU fallback, an inference
-  check, compiled Edge TPU model, pinned host-driver source, and explicit
-  Proxmox device mapping.
-- 82 automated checks passed; the optional vendor test runtime was loaded on
-  BAD-PIT. Real USB/M.2 accelerator inference and clean LXC install on the
-  destination remain unverified.
-- A vendor test-only runtime is not redistributed in the archive. No secrets,
-  recordings, live databases, or site-specific configuration are included.
+One MediaMTX, WebRTC live view, main/sub switching, full recording and event
+offset playback, local AI Events with face/vehicle library, four-camera
+coverage comparison, Debian package updates and GitHub release discovery.
+Unarmed channels without AI consumers open on demand. WebSSH uses personal
+Linux accounts and keys. The public key must be authorized once by the owner;
+the private key never ships with the release.
 
-See INSTALL.md for an installation command and coral/README.md for hardware.
+Acceptance limits:
+- Fresh Proxmox LXC, real USB/M.2 Coral inference, real NAS failover,
+  cross-subnet camera readdressing and browser-to-Linux WebSSH still need
+  target-system acceptance. The NVR falls back to CPU without Coral.
+- Eagle checks GitHub for versions and links to the release; in-panel
+  installation/rollback of Eagle itself is not included.
+- Bookmarks, evidence locks, and arbitrary range export are not included.
+- No footage, live database, camera credentials, enrollment data, TLS keys,
+  or vendor testing-only Coral runtime is redistributed. The optional
+  upstream runtime has its own terms.

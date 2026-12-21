@@ -173,7 +173,7 @@ Existing explicit CPU configurations are unchanged. See coral/README.md
 for the included model, checksums, host driver source, runtime terms,
 per-device Proxmox mapping, and the real-hardware verification command.
 
-### Personal WebSSH and updates (dev.6 test checkout)
+### Personal WebSSH and updates (Eagle AI NVR 1.0)
 
 An explicit existing Linux account must be enrolled in Eagle before using
 WebSSH. On a fresh Debian LXC, pass EAGLE_LINUX_ADMIN with the name of an
@@ -189,4 +189,4 @@ The updates screen lists Debian packages separately from Eagle releases.
 Debian upgrades remain manual and may restart services. Eagle polls the
 pinned GitHub Releases feed and only presents release links in this checkout.
 Installation, rollback, and Linux WebSSH on a fresh Proxmox LXC still need
-acceptance testing before distribution.
+acceptance testing on the target container.

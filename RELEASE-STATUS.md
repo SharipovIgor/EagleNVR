@@ -1,3 +1,7 @@
+# Eagle AI NVR 1.0
+
+Current validation and limitations are in NOTICE-RELEASE.md. The following are dated development snapshots, not current configuration instructions.
+
 # Eagle AI NVR 1.0.0-dev.2 — validation candidate
 
 - Default one MediaMTX and WebRTC Monitor, no automatic MJPEG or FFmpeg HTTP audio fallback in WebRTC mode. Legacy mode is explicit.
