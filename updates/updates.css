@@ -1,0 +1,29 @@
+#maintenanceTabs {display:flex;gap:1px;border-bottom:1px solid #bdc9d7;overflow-x:auto}
+#maintenanceTabs button {background:transparent;color:#536579;padding:10px 20px;border:1px solid transparent;border-radius:4px 4px 0 0;font-weight:500}
+#maintenanceTabs button[aria-pressed=true] {background:white;color:#1d3760;border:1px solid #bdc9d7;border-top:3px solid #2469c8;border-bottom:0;padding-top:8px}
+#maintenanceTabs button:hover {color:#2469c8;background:#f5f8fc}
+.maintenance-pane {background:white;border:1px solid #ccd5df;border-top:0;padding:16px;min-width:0}
+.updates-head {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#checksPane .updates-head,#securityStatus:not(:empty) {margin-bottom:12px}
+#updateMeta {font-size:12px;margin-top:4px}
+#updateMessage {border:1px solid #c9dcf4;background:#edf5ff;color:#254c7c;padding:11px 14px;margin:15px 0 0;border-radius:3px;overflow-wrap:anywhere}
+#updateMessage[data-kind=error] {color:#8c2931;background:#fff2f2;border-color:#eac1c6}
+#updateMessage[data-kind=done] {color:#156448;background:#eaf8f1;border-color:#b6dfce}
+#updateProgress {display:block;width:100%;height:10px;accent-color:#2469c8;margin:10px 0}
+#updateProgress[hidden] {display:none}
+.update-list {max-height:51vh;overflow:auto;margin-top:12px;border:1px solid #ccd5df}
+#page-security .update-list table {border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:700px;width:100%;font-size:13px}
+#page-security .update-list th,#page-security .update-list td {padding:9px 12px;width:21%;text-align:left;color:#24384f;border:0;border-bottom:1px solid #e0e5eb}
+#page-security .update-list th {position:sticky;top:0;background:#eaf0f6;font-weight:600}
+#page-security .update-list th:nth-child(4) {width:16%}
+#page-security .update-list tbody tr:nth-child(even) {background:#f6f8fb}
+#page-security .update-list tbody tr:hover {background:#edf5ff}
+#page-security .update-list td:first-child {font-weight:600}
+#page-security .update-list td:nth-child(3) {color:#126347;font-variant-numeric:tabular-nums}
+#page-security .update-list td:nth-child(4) {color:#2469c8}
+#updateFoot {display:flex;align-items:center;flex-wrap:wrap;gap:9px;padding:13px 15px;background:#f5f7fa;border:1px solid #ccd5df;border-top:0}
+#updateFoot strong {margin-left:8px;font-size:13px}
+#updateApply {font-weight:600;min-width:125px}
+#updateNotice,#updateRestart {color:#51647a;font-size:13px;margin-top:10px}
+#updateRestart {color:#9a4e12}
+@media(max-width:700px){.maintenance-pane{padding:10px}#maintenanceTabs button{padding-inline:11px}#updateFoot{padding:10px}}

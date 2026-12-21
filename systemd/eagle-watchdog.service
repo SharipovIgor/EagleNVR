@@ -1,0 +1,9 @@
+[Unit]
+Description=Eagle NVR health checks
+[Service]
+EnvironmentFile=-/etc/default/eagle-nvr
+Type=oneshot
+TimeoutStartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ExecStart=/usr/bin/python3 /usr/local/lib/eagle-watchdog.py @ROOT@

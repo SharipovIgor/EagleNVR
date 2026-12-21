@@ -1,0 +1,3 @@
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1a6e", ATTR{idProduct}=="089a", GROUP="eagle-coral", MODE="0660"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="18d1", ATTR{idProduct}=="9302", GROUP="eagle-coral", MODE="0660"
+SUBSYSTEM=="apex", KERNEL=="apex_[0-9]*", GROUP="eagle-coral", MODE="0660"

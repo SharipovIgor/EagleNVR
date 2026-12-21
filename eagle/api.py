@@ -1,0 +1,517 @@
+"""HTTPS endpoints shared by the desktop console and installed mobile web app."""
+import base64
+from collections import OrderedDict
+import contextlib
+import datetime as dt
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import ssl
+import stat
+import subprocess
+import tempfile
+import threading
+import time
+import urllib.parse
+
+import credentials as db
+import webssh
+from . import backup, state, nas, diagnostics, model_catalog, semantic, identities
+
+ROOT=Path(__file__).parent
+PUBLIC={'/eagle.svg':'image/svg+xml','/manifest.webmanifest':'application/manifest+json',
+        '/sw.js':'text/javascript; charset=utf-8'}
+ASSETS={'/eagle/app.js':'text/javascript; charset=utf-8','/eagle/app.css':'text/css; charset=utf-8'}
+CLIP=re.compile(r'([0-9]{10})-([0-9]{6})\.mp4')
+ADMIN={'storage','rtsp','backup'}
+FAIL={}
+GUARD=threading.Lock()
+
+
+def static(h,assets):
+    path=urllib.parse.urlsplit(h.path).path
+    if path not in assets:return False
+    h.send_data(200,(ROOT/path.split('/')[-1]).read_bytes(),assets[path])
+    return True
+
+
+def day(epoch):
+    return time.strftime('%Y%m%d',time.gmtime(epoch))
+
+
+def recording_folders(volume, camera, stamp):
+    # Unified ingest uses a namespaced MediaMTX path. Keep old recordings readable.
+    for prefix in (('video','ingest'),('video',)):
+        try:
+            folder=state.directory(volume,*prefix,camera+'_main',stamp)
+        except state.Error:
+            if prefix==('video',):raise
+            continue
+        if folder.is_dir():yield folder
+
+
+def recording_file(volume,camera,stamp,name):
+    for folder in recording_folders(volume,camera,stamp):
+        p=folder/name
+        if not p.is_symlink() and p.is_file():return p
+    raise state.Error('Recording unavailable.')
+
+
+def event_box(value):
+    if not isinstance(value,(tuple,list)) or len(value)!=4:return None
+    if not all(type(x) in (int,float) and 0<=x<=1 for x in value):return None
+    if value[2]<=value[0] or value[3]<=value[1]:return None
+    return value
+
+
+def event_value(row,volume,index):
+    plates,links,crops,profiles=index
+    label=row['label']
+    description=str(row.get('description') or (row.get('species','') if label=='pet' else ''))[:2000]
+    obj=dict(at=float(row['at']),label=label,score=int(row['score']),volume=volume,description=description)
+    box=event_box(row.get('box'))
+    if box:obj['box']=box
+    eid=row.get('recognition_id')
+    if not identities.valid_id(eid):eid=''
+    if label=='face':
+        name=links.get(eid) or (crops[eid][1] if eid in crops else '') or str(row.get('face_name') or '')[:64]
+        obj.update(display_name=name,detail=profiles.get(name,('',False))[0],can_name=bool(not name and eid in crops and crops[eid][0]))
+        if profiles.get(name,('',False))[1]:obj['portrait_profile']=name
+    if label=='license_plate':
+        plate=identities.clean_plate(row.get('plate') or description)
+        if plate:
+            name,note=plates.get(plate,('',''))
+            obj.update(plate=plate,display_name=name,detail=note,can_name=True)
+    if eid:
+        obj['recognition_id']=eid
+        obj['image_available']=eid in crops
+    return obj
+
+
+def correlate_events(rows):
+    import bisect
+    direct={kind:sorted([e for e in rows if e['label']==kind and 'box' in e],
+                        key=lambda e:e['at']) for kind in ('face','license_plate')}
+    stamps={kind:[e['at'] for e in items] for kind,items in direct.items()}
+    for e in rows:
+        if 'box' not in e:continue
+        kind='face' if e['label']=='person' else 'license_plate' if e['label'] in ('car','truck','bus','motorcycle') else ''
+        if not kind:continue
+        y,x,Y,X=e['box'];t=e['at'];candidates=[]
+        for other in direct[kind][bisect.bisect_left(stamps[kind],t-5):bisect.bisect_right(stamps[kind],t+5)]:
+            a,b,c,d=other['box']
+            if y<=(a+c)/2<=Y and x<=(b+d)/2<=X and (c-a)*(d-b)<.60*(Y-y)*(X-x):
+                candidates.append(other)
+                if len(candidates)>1:break
+        e.pop('nearby',None)
+        if len(candidates)==1:
+            e['nearby']={k:v for k,v in candidates[0].items() if k in (
+                'label','display_name','description','detail','plate','recognition_id','image_available','portrait_profile')}
+
+
+def playback(query):
+    camera=query['camera']
+    if camera not in state.cameras():raise state.Error('Choose a registered channel.')
+    volume=query['volume']
+    begin,end=int(query['begin']),int(query['end'])
+    if not 0<begin<end<5000000000 or end-begin>90000:raise state.Error('Select one day.')
+    if volume=='*':
+        clips=[];events=[];offline=[]
+        for disk in db.read('volumes.json',{}):
+            try:
+                result=playback({**query,'volume':disk});clips.extend(result['clips']);events.extend(result['events'])
+            except (OSError,state.Error):offline.append(disk)
+        correlate_events(events)
+        return dict(clips=sorted(clips,key=lambda c:c['at']),events=sorted(events,key=lambda e:e['at'])[-10000:],offline=offline)
+    clips=[];events=[];seen=set()
+    try: identity_index=identities.public_index()
+    except (OSError,state.Error,identities.sqlite3.Error):identity_index=({}, {}, {}, {})
+    for stamp in sorted({day(begin-900),day(begin),day(end-1),day((begin+end)/2)}):
+        for folder in recording_folders(volume,camera,stamp):
+            for entry in folder.iterdir():
+                match=CLIP.fullmatch(entry.name)
+                if not match or entry.is_symlink() or entry.name in seen:continue
+                start=int(match[1])+int(match[2])/1e6
+                if not begin-900<start<end:continue
+                try:st=entry.stat()
+                except OSError:continue
+                if st.st_size<1024 or not stat.S_ISREG(st.st_mode) or time.time()-st.st_mtime<3:continue
+                seen.add(entry.name)
+                clips.append(dict(at=start,file=entry.name,size=st.st_size,end=max(start+1,st.st_mtime),volume=volume))
+        log=state.directory(volume,'events',camera)/(stamp+'.jsonl')
+        if log.is_file() and not log.is_symlink():
+            with log.open('rb') as f:
+                for line in f:
+                    try:
+                        e=json.loads(line)
+                        if begin<=e['at']<end and e['label'] in (*state.CLASSES,'motion','semantic'):
+                            events.append(event_value(e,volume,identity_index))
+                    except (KeyError,TypeError,ValueError):continue
+    clips.sort(key=lambda x:x['at'])
+    for i,c in enumerate(clips):
+        if i+1<len(clips):c['end']=min(c['end'],clips[i+1]['at'])
+    correlate_events(events)
+    return dict(clips=[c for c in clips if c['end']>=begin],events=events[-10000:])
+
+
+_playback_lock=threading.Lock()
+_audio_checked=OrderedDict()
+_playback_cache=tempfile.TemporaryDirectory(prefix='eagle-playback-')
+def browser_clip(f,st):
+    # Preserve original evidence; only remux browser-incompatible audio.
+    fd=f.fileno()
+    source='/proc/self/fd/'+str(fd)
+    key=hashlib.sha256(str((st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns)).encode()).hexdigest()
+    dest=Path(_playback_cache.name)/(key+'.mp4')
+    with _playback_lock:
+        if dest.exists():return dest.open('rb')
+        if key in _audio_checked:
+            _audio_checked.move_to_end(key)
+            return None
+        probe=subprocess.run(['ffprobe','-v','error','-select_streams','a:0','-show_entries','stream=codec_name','-of','default=nw=1:nk=1',source],pass_fds=(fd,),capture_output=True,timeout=10)
+        if probe.returncode:return None
+        if probe.stdout.strip() in (b'',b'aac'):
+            _audio_checked[key]=True
+            if len(_audio_checked)>256:_audio_checked.popitem(last=False)
+            return None
+        if st.st_size>512*1024*1024:raise state.Error('Recording too large for browser audio conversion; download original.')
+        tmp=dest.with_suffix('.tmp')
+        try:
+            result=subprocess.run(['ffmpeg','-nostdin','-v','error','-i',source,'-map','0:v:0','-map','0:a:0','-c:v','copy','-c:a','aac','-b:a','48k','-movflags','+faststart','-f','mp4',str(tmp)],pass_fds=(fd,),capture_output=True,timeout=90)
+            if result.returncode:raise state.Error('Browser audio conversion failed; download original.')
+            os.replace(tmp,dest)
+            files=sorted((p for p in Path(_playback_cache.name).glob('*.mp4') if re.fullmatch(r'[0-9a-f]{64}\.mp4',p.name)),key=lambda p:p.stat().st_mtime,reverse=True)
+            for old in files[4:]:old.unlink(missing_ok=True)
+            return dest.open('rb')
+        finally:tmp.unlink(missing_ok=True)
+def send_clip(h,q):
+    tag=q['camera'];name=q['file']
+    m=CLIP.fullmatch(name)
+    if not m or tag not in state.cameras():raise state.Error('Invalid recording.')
+    source=recording_file(q['volume'],tag,day(int(m[1])),name)
+    with os.fdopen(os.open(source,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),'rb') as f:
+        st=os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or not st.st_size:raise state.Error('Recording unavailable.')
+        with contextlib.ExitStack() as stack:
+            converted=browser_clip(f,st) if q.get('download')!='1' else None
+            if converted:f=stack.enter_context(converted)
+            return send_clip_bytes(h,q,tag,name,f)
+def send_clip_bytes(h,q,tag,name,f):
+        size=os.fstat(f.fileno()).st_size
+        first,last=0,size-1
+        value=h.headers.get('Range')
+        if value:
+            r=re.fullmatch(r'bytes=(\d{0,18})-(\d{0,18})',value)
+            if r and r[1]:
+                first=int(r[1])
+                if r[2]:last=min(last,int(r[2]))
+            elif r and r[2]:first=max(0,size-int(r[2]))
+            else:first=size
+            if first>last:
+                h.send_response(416);h.send_header('Content-Range',f'bytes */{size}')
+                h.send_header('Content-Length','0');h.end_headers();return
+        h.send_response(206 if value else 200)
+        h.send_header('Accept-Ranges','bytes')
+        h.send_header('Content-Type','video/mp4')
+        if q.get('download')=='1':h.send_header('Content-Disposition',f'attachment; filename="{tag}-{name}"')
+        h.send_header('Cache-Control','no-store')
+        if value:h.send_header('Content-Range',f'bytes {first}-{last}/{size}')
+        remaining=last-first+1
+        h.send_header('Content-Length',str(remaining));h.end_headers()
+        f.seek(first)
+        with contextlib.suppress(OSError):
+            while remaining:
+                chunk=f.read(min(256*1024,remaining))
+                if not chunk:break
+                h.wfile.write(chunk)
+                remaining-=len(chunk)
+
+
+def confirm(h,data,web):
+    addr=h.client_address[0]
+    with GUARD:
+        now=time.monotonic()
+        recent=[t for t in FAIL.get(addr,[]) if now-t<90]
+        if len(recent)>=5:raise state.Error('Try again after 90 seconds.')
+        if not web.valid_user(h.user,data.get('admin','')):
+            FAIL[addr]=recent+[now]
+            raise state.Error('Incorrect VMS administrator password.')
+        FAIL.pop(addr,None)
+
+
+def archive(h,data,web):
+    if not backup.GATE.acquire(False):raise state.Error('Another backup operation is running.')
+    try:
+        confirm(h,data,web)
+        action=data.get('action')
+        phrase=data.get('phrase','')
+        if action=='export':
+            result=backup.pack(phrase)
+            return h.send_data(200,result,'application/octet-stream')
+        if action=='schedule':
+            status=backup.configure(data['volume'],data['hours'],phrase)
+            if not status.get('ok'):raise state.Error('Backup failed. Check the storage and keys.')
+            return h.reply(backup.schedule())
+        if action=='stop':
+            (db.ROOT/'eagle-schedule.json').unlink(missing_ok=True)
+            return h.reply(backup.schedule())
+        if action not in ('inspect','restore'):raise state.Error('Unsupported backup operation.')
+        files,meta=backup.unpack(base64.b64decode(data['blob'],validate=True),phrase)
+        if action=='inspect':return h.reply(meta)
+        if not data.get('confirmed') or data.get('digest')!=meta['digest']:
+            raise state.Error('Review the selected backup before restoring.')
+        # A browser administrator must not redefine host-controlled storage, SSH
+        # or network trust boundaries by importing a file. New machines use the CLI.
+        current=backup.catalog()
+        for name in ('volumes.json','webssh-targets.json','eagle-env.json','mediamtx.yml'):
+            if current.get(name)!=files.get(name):
+                if name=='mediamtx.yml':
+                    import yaml
+                    def core(f):
+                        cfg=yaml.safe_load(f.get(name,b'{}'))
+                        return {k:v for k,v in cfg.items() if k!='paths'}
+                    if core(files)==core(current):continue
+                raise state.Error('Deployment settings differ. Restore the trusted file locally with restore.sh.')
+        before=backup.pack(phrase,files=current)
+        folder=db.ROOT/'.eagle-rollback'
+        folder.mkdir(exist_ok=True,mode=0o700)
+        if folder.is_symlink():raise state.Error('Invalid rollback directory.')
+        rollback='before-'+time.strftime('%Y%m%d-%H%M%S')+'-'+os.urandom(3).hex()+'.eagle'
+        state.atomic(folder/rollback,before)
+        for account in web.users():webssh.invalidate(account)
+        backup.restore(files,online=True)
+        if 'tls/server.crt' in files:
+            h.connection.context.load_cert_chain(db.ROOT/'tls/server.crt',db.ROOT/'tls/server.key')
+        return h.reply(dict(ok=True,rollback=rollback))
+    finally:backup.GATE.release()
+
+
+def dispatch(h,web):
+    u=urllib.parse.urlsplit(h.path)
+    path=u.path
+    if h.role!='admin' and not (h.role=='operator' and h.command=='GET' and
+                                  path in ('/api/eagle/status','/api/eagle/day','/api/eagle/clip','/api/eagle/event-clip')):
+        return h.reply({'error':'Administrator required.'},403)
+    try:
+        webssh.origin(h,required=h.command=='POST')
+    except webssh.Problem as e:return h.reply({'error':str(e)},403)
+    try:
+        if h.command=='GET':
+            q=dict(urllib.parse.parse_qsl(u.query,max_num_fields=6))
+            if path=='/api/eagle/diagnostics':return h.reply(dict(settings=diagnostics.settings(),events=diagnostics.recent(q.get('source',''),q.get('level','')),resources=diagnostics.resources()))
+            if path=='/api/eagle/semantic':return h.reply(semantic.public())
+            if path=='/api/eagle/models':return h.reply(model_catalog.catalog())
+            if path=='/api/eagle/recognition-library':return h.reply(identities.library())
+            if path=='/api/eagle/recognition-image':
+                if not isinstance(h.connection,ssl.SSLSocket):return h.reply({'error':'Use HTTPS.'},403)
+                img=identities.photos(q.get('id',''),q.get('profile',''))
+                return h.send_data(200,img,'image/jpeg') if img else h.reply({'error':'Preview unavailable.'},404)
+            if path=='/api/eagle/disks':return h.reply(local_disks())
+            if path=='/api/eagle/nas':return h.reply(nas.scan())
+            if path=='/api/eagle/mounts':return h.reply(mount_list(q.get('nas')==['1']))
+            if path=='/api/eagle/status':
+                drives=state.volumes()
+                if h.role=='operator':return h.reply(dict(volumes=[dict(name=r['name'],available=r['available']) for r in drives],policy={'volume':state.policy()['volume']}))
+                return h.reply(dict(policy=state.policy(),status=state.status(),outputIP=db.read("panel-settings.json",{}).get("interfaces",{}).get("outputIP"),gpt=bool(os.getenv("OPENAI_API_KEY")),volumes=drives,backup=backup.schedule()))
+            if path=='/api/eagle/day':
+                result=playback(q)
+                if h.role!='admin':
+                    for row in result['events']:
+                        if row['label']=='face':row['description']='Face detected'
+                        for key in ('display_name','detail','nearby','recognition_id','image_available','portrait_profile','can_name'):
+                            row.pop(key,None)
+                return h.reply(result)
+            if path=='/api/eagle/clip':return send_clip(h,q)
+            if path=='/api/eagle/event-clip':
+                return h.reply({'error':'Short clips were removed. Open the original recording at the event timestamp.'},410)
+        elif h.command=='POST':
+            if h.headers.get('X-Camera-Panel')!='1' or h.headers.get_content_type()!='application/json':
+                return h.reply({'error':'Invalid request.'},403)
+            n=int(h.headers.get('Content-Length','0'))
+            if not 0<n<=(12*1024*1024 if path=='/api/eagle/backup' else 16384):raise state.Error('Invalid request size.')
+            data=json.loads(h.rfile.read(n))
+            if not isinstance(data,dict):raise state.Error('Invalid request.')
+            if path=='/api/eagle/nas-shares':
+                try:return h.reply(nas.shares(data))
+                except ValueError as e:return h.reply({'error':str(e)},400)
+            if path=='/api/eagle/summary':
+                if not h.web_identity or h.web_identity!=webssh.identity(h.user,web.users().get(h.user)):
+                    return h.reply({'error':'Sign in again.'},403)
+                return h.reply(gpt_summary(data))
+            with web.LOCK:
+                if not h.web_identity or h.web_identity!=webssh.identity(h.user,web.users().get(h.user)):
+                    return h.reply({'error':'Sign in again.'},403)
+                if path=='/api/eagle/diagnostics':
+                    cfg=diagnostics.configure(data);diagnostics.log('system','log_settings_changed',h.user);return h.reply(cfg)
+                if path=='/api/eagle/semantic':
+                    if data.get('action')=='test':return h.reply({'result':semantic.request(semantic.config())})
+                    return h.reply(semantic.save(data))
+                if path=='/api/eagle/models':return h.reply(model_catalog.change(data))
+                if path=='/api/eagle/recognition-library':
+                    if not isinstance(h.connection,ssl.SSLSocket):return h.reply({'error':'Use HTTPS.'},403)
+                    return h.reply(identities.change(data))
+                if path=='/api/eagle/backup':return archive(h,data,web)
+                if path=='/api/eagle/settings' and data.get('action')=='osd':return h.reply(overlay(data))
+                if path=='/api/eagle/settings' and data.get('action')=='channel-name':return h.reply(channel_name(data))
+                if path=='/api/eagle/settings' and data.get('action')=='mount-device':return h.reply(mount_device(data))
+                if path=='/api/eagle/settings' and data.get('action')=='destination':return h.reply(destination(data))
+                if path=='/api/eagle/settings' and data.get('action')=='remove-volume':
+                    result=state.unregister(data['name']);diagnostics.log('storage','volume_removed',data['name']);return h.reply(result)
+                if path=='/api/eagle/settings':
+                    result=state.change(data);diagnostics.log('system','policy_changed',str(data.get('action',''))+' by '+h.user);return h.reply(result)
+        return h.reply({'error':'Not found.'},404)
+    except state.Error as e:return h.reply({'error':str(e)},400)
+    except Exception:return h.reply({'error':'Check the data, storage and file permissions.'},400)
+
+
+def periodic(lock):
+    while True:
+        try:
+            with lock:
+                if backup.GATE.acquire(False):
+                    try:backup.automatic();identities.prune()
+                    finally:backup.GATE.release()
+        except Exception:pass
+        time.sleep(60)
+
+def mount_list(nas=False):
+    import subprocess
+    def output(cmd):
+        try:return subprocess.run(cmd,timeout=5,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,errors='replace').stdout
+        except (OSError,subprocess.TimeoutExpired):return ''
+    items=[]
+    def allowed(p):
+        return p.startswith(('/media/','/mnt/','/srv/','/run/media/','/storage/','/data/')) or p in ('/data','/recordings','/storage','/mnt','/media')
+    for line in output(['findmnt','-rn','-o','TARGET,FSTYPE']).splitlines():
+        if len(line.split())!=2:continue
+        p,kind=line.split()
+        p=p.replace(r'\x20',' ')
+        if allowed(p) and (not nas or kind in ('cifs','smb3','nfs','nfs4')):
+            items.append(dict(path=p,label=p+' · '+kind,mounted=True))
+    if nas:
+        for line in output(['findmnt','--fstab','-rn','-t','nfs,nfs4,cifs,smb3','-o','TARGET,FSTYPE']).splitlines():
+            if len(line.split())!=2:continue
+            p,kind=line.split()
+            p=p.replace(r'\x20',' ')
+            if allowed(p) and not any(x['path']==p for x in items):
+                items.append(dict(path=p,label=p+' · '+kind,mounted=False))
+        seen=set()
+        for line in output(['avahi-browse','-artp']).splitlines():
+            f=line.split(';')
+            if len(f)>8 and f[0]=='=' and f[4] in ('_smb._tcp','_nfs._tcp'):
+                seen.add(f[6]+' · '+f[7]+' · '+f[4][1:4].upper())
+        items.extend(dict(label=x) for x in sorted(seen))
+        message='SMB / NFS via mDNS. Connect uses shares approved in the host fstab. For other servers mount the share on the host first.'
+        if not seen:message='No mDNS results. Check Avahi or use an existing SMB / NFS mount.'
+    else:message='Select a writable data mount. Registration creates an Eagle volume marker.'
+    return dict(items=items,message=message)
+
+def destination(data):
+    import subprocess
+    path=data.get('path')
+    if not isinstance(path,str) or Path(path).resolve()!=Path(path):raise state.Error('Invalid path.')
+    mounted=data.get('mounted')
+    if not any(i.get('path')==path and i.get('mounted') is mounted for i in mount_list(not mounted)['items']):
+        raise state.Error('Destination changed. Refresh the list.')
+    if mounted:
+        name=data.get('name')
+        if not isinstance(name,str) or name in db.read('volumes.json',{}):raise state.Error('Choose a new volume ID.')
+        return dict(path=state.register(name,path))
+    try:subprocess.run(['mount','--',path],capture_output=True,check=True,timeout=12)
+    except (OSError,subprocess.SubprocessError):raise state.Error('Mount failed. Check host permissions and fstab.')
+    return dict(connected=True)
+
+def channel_name(data):
+    n=data.get('camera')
+    name=data.get('name')
+    if not isinstance(n,str) or n not in state.cameras() or not isinstance(name,str):
+        raise state.Error('Select a registered camera.')
+    name=name.strip()
+    if len(name)>48 or any(ord(c)<32 or 127<=ord(c)<=159 for c in name):
+        raise state.Error('Use up to 48 printable characters.')
+    cfg=db.read('panel-settings.json',{})
+    names=cfg.setdefault('channel_names',{})
+    if name:names[n]=name
+    else:names.pop(n,None)
+    db.save('panel-settings.json',cfg)
+    diagnostics.log(n,'channel_name_changed',name or n.upper())
+    return names
+
+
+def overlay(data):
+    n=data.get('camera')
+    title=data.get('title')
+    if n not in state.cameras() or not isinstance(title,str) or len(title)>48 or data.get('position') not in ('left','center') or any(type(data.get(k))!=bool for k in ('name','clock')):
+        raise state.Error('Check overlay settings.')
+    cfg=db.read('panel-settings.json',{})
+    entries=cfg.setdefault('overlays',{})
+    entries[n]={k:data[k] for k in ('title','name','clock','position')}
+    db.save('panel-settings.json',cfg)
+    return entries
+
+def gpt_summary(data):
+    # Only aggregate object counts leave the recorder, on explicit admin action.
+    import http.client,collections
+    key=os.getenv('OPENAI_API_KEY','')
+    if not key:raise state.Error('Configure OPENAI_API_KEY in the web service environment.')
+    end=int(time.time())
+    volume=state.policy()['volume']
+    counts=collections.Counter()
+    for cam in state.cameras():
+        for stamp in {day(end),day(end-86400)}:
+            folder=state.directory(volume,'events',cam)
+            log=folder/(stamp+'.jsonl')
+            if not log.is_file() or log.is_symlink():continue
+            with log.open('rb') as src:
+                for line in src:
+                    try:
+                        e=json.loads(line)
+                        if end-86400<=e['at']<=end and e['label'] in state.CLASSES:counts[e['label']]+=1
+                    except (ValueError,KeyError,TypeError):continue
+    if not counts:return dict(summary='No detections in the last 24 hours. No API call made.')
+    payload=dict(model=os.getenv('EAGLE_GPT_MODEL','gpt-4.1-mini'),store=False,max_output_tokens=320,
+                 input='Summarize these 24-hour NVR detection counts in three concise sentences. Counts can include repeats. Do not infer identities or threats. '+json.dumps(counts))
+    c=http.client.HTTPSConnection('api.openai.com',timeout=20)
+    try:
+        c.request('POST','/v1/responses',json.dumps(payload),{'Authorization':'Bearer '+key,'Content-Type':'application/json'})
+        r=c.getresponse()
+        if r.status!=200:raise state.Error('GPT API returned HTTP '+str(r.status))
+        result=json.loads(r.read(1048576))
+        answer=' '.join(t['text'] for item in result['output'] for t in item.get('content',[]) if t.get('type')=='output_text')
+        if not answer:raise state.Error('No summary returned.')
+        return dict(summary=answer)
+    except (OSError,http.client.HTTPException):raise state.Error('Could not reach GPT API.')
+    finally:c.close()
+
+def local_disks():
+    import subprocess,hashlib
+    cmd=['lsblk','-Jb','-o','NAME,TYPE,SIZE,ROTA,TRAN,MODEL,SERIAL,RO,FSTYPE,UUID,MOUNTPOINTS']
+    try:devices=json.loads(subprocess.check_output(cmd,timeout=6))['blockdevices']
+    except (OSError,subprocess.SubprocessError,ValueError):return []
+    def walk(dev):
+        yield dev
+        for child in dev.get('children',[]):yield from walk(child)
+    items=[]
+    for disk in devices:
+        if disk['type']!='disk' or not disk['size']:continue
+        nodes=list(walk(disk))
+        system=any(m and (m in ('/','/home','/var','/usr','/boot','[SWAP]') or m.startswith('/boot/')) for n in nodes for m in n['mountpoints'])
+        for dev in nodes[1:] or [disk]:
+            if dev['type'] not in ('disk','part'):continue
+            path='/dev/'+dev['name']
+            mounts=[x for x in dev['mountpoints'] if x]
+            blocked=system or dev['ro'] or disk['ro'] or bool(dev.get('children')) or dev['fstype'] in ('swap','crypto_LUKS','LVM2_member','linux_raid_member')
+            key=hashlib.sha256(json.dumps([disk['serial'],disk['size'],dev['uuid'],path,dev['size']],sort_keys=True).encode()).hexdigest()
+            items.append(dict(model=disk['model'] or disk['name'],device=path,bus=disk['tran'] or '',size=disk['size'],partition=dev['size'],fs=dev['fstype'] or 'Unformatted',mounts=mounts,blocked=bool(blocked),system=system,key=key))
+    return items
+
+def mount_device(data):
+    import subprocess
+    target=next((x for x in local_disks() if x['key']==data.get('key')),None)
+    if not target or target['blocked'] or target['mounts'] or target['fs'] not in ('ext4','exfat','xfs','btrfs','ntfs'):
+        raise state.Error('Device is unavailable. Refresh disks.')
+    try:subprocess.run(['udisksctl','mount','--no-user-interaction','-b',target['device']],timeout=20,capture_output=True,check=True)
+    except (OSError,subprocess.SubprocessError):raise state.Error('Host did not allow mounting. Mount the disk on the host and refresh.')
+    return dict(mounted=True)

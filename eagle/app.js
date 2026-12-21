@@ -1,0 +1,811 @@
+'use strict';
+const Eagle=(()=>{
+  const el=id=>document.getElementById(id);
+  const node=(tag,text='',className='')=>{const n=document.createElement(tag);n.className=className;n.textContent=text;return n};
+  const status=()=>api('/api/eagle/status');
+  const setting=data=>api('/api/eagle/settings',data);
+  const names=()=>Object.keys(cameras).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  const clock=stamp=>new Date(stamp*1000).toLocaleTimeString([], {hour12:false});
+  const fmt=bytes=>bytes>=1099511627776?(bytes/1099511627776).toFixed(2)+' TB':(bytes/1073741824).toFixed(1)+' GB';
+  const toggle=(parent,text,value,callback)=>{
+    const wrap=node('label','','e-toggle'),box=node('input');
+    box.type='checkbox';box.checked=value;box.setAttribute('role','switch');
+    if(callback)box.onchange=()=>callback(box);
+    wrap.append(box,node('span',text));parent.append(wrap);return box;
+  };
+  let run=0,timer,lock=false,verified='',installPrompt;
+  const secretFields=['eAdmin','ePhrase','eRepeat'];
+  const wipe=()=>{for(const key of secretFields)el(key).value=''};
+  function role(r){
+    const hide=selector=>document.querySelectorAll(selector).forEach(n=>n.hidden=true);
+    if(r!=='admin')hide('#eSettings,#eRecBox,#eAiBox,[data-config=streams]');
+    if(r==='viewer')hide('[data-home=events],[data-home=playback],[data-home=camera]');
+  }
+  function leave(name){
+    run++;clearInterval(timer);
+    if(name==='backup'){wipe();resetBackup();el('eFile').value=''}
+    if(name==='playback'){clearVideo();el('archiveView').hidden=true;searchId++}
+    if(name==='events'){eventSearchId++;closeEvent()}
+  }
+  function enter(name){
+    const id=++run;clearInterval(timer);
+    const update=async()=>{
+      try{
+        if(name==='home'&&currentRole==='admin'){
+          const d=await status();if(run!==id)return;
+          el('eRecording').textContent=(d.status.armed||[]).length;el('eDetect').textContent=(d.status.detecting||[]).length;
+        }
+        if(name==='system'&&streamSettingsOpen()&&!lock)await rtsp(id);
+        if(name==='health'&&currentRole==='admin')await diagnostics(true);
+        if(name==='storage'||name==='ai'){
+          const d=await status();if(run!==id)return;
+          storage(d);
+        }
+        if(name==='backup'){const d=await status();if(run===id)schedule(d)}
+        if(name==='playback')await archive(name,id);
+        if(name==='events')await eventPage();
+      }catch(e){if(run===id)el('error').textContent=e.message}
+    };
+    el('error').textContent='';
+    const tab=document.querySelector('.nav [data-page="'+name+'"]');
+    if(tab)requestAnimationFrame(()=>{const nav=tab.closest('nav');if(nav)nav.scrollLeft=tab.getBoundingClientRect().left-nav.getBoundingClientRect().left+nav.scrollLeft-nav.clientWidth/2+tab.offsetWidth/2});
+    update();if(name==='home')timer=setInterval(update,15000);
+  }
+  function streamSettingsOpen(){
+    return page==='system'&&!el('networkRtsp').hidden&&currentRole==='admin';
+  }
+  async function rtsp(id=run){
+    const d=await status();
+    if(run!==id||!streamSettingsOpen()||lock)return;
+    const cfg=d.policy,live=d.status,master=el('rtspMaster');
+    master.disabled=false;master.checked=cfg.rtsp;
+    el('rtspMasterText').textContent=cfg.rtsp?'Enabled':'Disabled';
+    const published=new Set(live.published||[]);
+    el('rtspInfo').textContent=!live.online?'Media service offline · desired settings saved':live.problem||
+      (live.public?published.size+' channels published · TCP 8554':'External listener stopped');
+    el('eStreams').replaceChildren();
+    for(const cam of names()){
+      const enabled=!cfg.disabled.includes(cam);
+      const row=node('div','','e-box e-stream');
+      const title=node('div','','e-row');title.append(node('strong',channelName(cam)+'  ·  '+cameras[cam]));
+      const sw=toggle(title,'Main + Sub',enabled,box=>switchStream(box,cam));
+      sw.setAttribute('aria-label',cam+' RTSP');
+      row.append(title,node('small',!live.online?'Service unavailable':published.has(cam)?'Published':!enabled?'Disabled for this channel':!cfg.rtsp?'Server off · channel selection saved':'Not published'));
+      for(const mode of ['main','sub']){
+        const line=node('div','','e-link'),link=node('code','rtsp://'+(d.outputIP||location.hostname)+':8554/'+cam+'_'+mode),btn=node('button','Copy');
+        btn.disabled=!published.has(cam);btn.onclick=async()=>{
+          try{await navigator.clipboard.writeText(link.textContent);btn.textContent='Copied';setTimeout(()=>btn.textContent='Copy',1600)}
+          catch{const r=document.createRange();r.selectNodeContents(link);const sel=window.getSelection();sel.removeAllRanges();sel.addRange(r)}
+        };
+        line.append(link,btn);row.append(line);
+      }
+      el('eStreams').append(row);
+    }
+    if(!names().length)el('eStreams').append(node('p','No registered cameras.'));
+    if(live.online&&(live.problem||cfg.rtsp!==live.public))setTimeout(()=>{if(run===id&&!lock)rtsp(id).catch(error)},2000);
+  }
+  async function switchStream(box,camera){
+    if(lock){box.checked=!box.checked;return}
+    lock=true;
+    const id=run;
+    document.querySelectorAll('#networkRtsp input,#networkRtsp button').forEach(n=>n.disabled=true);
+    el('rtspInfo').textContent='Applying and verifying RTSP rules…';
+    try{
+      const cfg=await setting({action:'rtsp',camera,enabled:box.checked});
+      for(let attempt=0;attempt<12&&id===run;attempt++){
+        await new Promise(r=>setTimeout(r,500));
+        const d=await status();
+        const active=new Set(d.status.published||[]);
+        if(!d.status.online||d.status.public===cfg.rtsp&&names().every(n=>active.has(n)===(cfg.rtsp&&!cfg.disabled.includes(n))))break;
+      }
+    }catch(e){el('error').textContent=e.message}
+    finally{lock=false;el('rtspReload').disabled=false;if(streamSettingsOpen())rtsp().catch(error)}
+  }
+  function choices(box,volumes,selected){
+    box.replaceChildren();
+    if(!volumes.length)box.add(new Option('No volume registered',''));
+    for(const v of volumes)box.add(new Option(v.name+(v.available?'':' · offline'),v.name));
+    if(selected&&volumes.some(v=>v.name===selected))box.value=selected;
+  }
+  async function disks(){
+    const list=el('allDisks'),note=el('diskProposal');const old=list.value;
+    list.replaceChildren(new Option('Reading devices…',''));note.textContent='';
+    try{
+      const rows=await api('/api/eagle/disks');
+      list.replaceChildren(new Option('Select a physical disk or partition',''));
+      for(const d of rows){
+        const o=new Option(d.model+' · '+Math.round(d.size/1e9)+' GB · '+d.device+' · '+d.fs+(d.blocked?' · protected':''),d.key);
+        o.disabled=d.blocked;list.add(o);
+      }
+      if(rows.some(x=>x.key===old&&!x.blocked))list.value=old;
+      list.onchange=()=>{
+        const d=rows.find(x=>x.key===list.value&&!x.blocked);
+        note.replaceChildren();if(!d)return;
+        const target=d.model+' · '+d.device+' · '+(d.partition/2**30).toFixed(1)+' GiB';
+        note.append(node('strong',target),node('p',d.fs+' · '+(d.mounts.join(', ')||'Not mounted')));
+        if(d.fs!=='ext4'){
+          note.append(node('p','For dedicated Linux recording, ext4 is recommended. Formatting permanently erases this partition.'));
+          const plan=node('button','Review ext4 proposal');plan.onclick=()=>{el('formatTarget').textContent=target+' · '+d.fs+' → ext4';el('formatDialog').showModal()};note.append(plan);
+        }
+        if(d.mounts.length){
+          const pick=node('button','Use existing filesystem');pick.onclick=()=>el('findMounts').click();note.append(pick);
+        }else if(d.fs!=='Unformatted'){
+          const mount=node('button','Mount existing '+d.fs);
+          mount.onclick=async()=>{
+            if(!confirm('Mount '+target+' without formatting?'))return;
+            mount.disabled=true;
+            try{await setting({action:'mount-device',key:d.key});await disks();el('findMounts').click()}
+            catch(e){note.append(node('p',e.message));mount.disabled=false}
+          };note.append(mount);
+        }
+      };
+      if(list.value)list.onchange();
+      if(!rows.length)note.textContent='No physical disks are visible to this instance. Check host disk passthrough.';
+    }catch(e){note.textContent=e.message}
+  }
+  function storage(d){
+    const ai=page==='ai';if(!ai)disks();else semanticSettings().catch(e=>el('semanticStatus').textContent=e.message);
+    el('gptRun').disabled=!d.gpt;
+    el('gptOutput').textContent=d.gpt?'Ready':'Set OPENAI_API_KEY on the web service to enable summaries.';
+    el('gptRun').onclick=async()=>{
+      if(!confirm('Send 24-hour object counts to OpenAI? API charges may apply.'))return;
+      el('gptRun').disabled=true;el('gptOutput').textContent='Generating summary…';
+      try{el('gptOutput').textContent=(await api('/api/eagle/summary',{})).summary}
+      catch(e){el('gptOutput').textContent=e.message}
+      finally{el('gptRun').disabled=false}
+    };
+    const cfg=d.policy,live=d.status,volumeCards=el('eDisks');
+    volumeCards.replaceChildren();
+    const selectedPool=cfg.storage_pool?.length?cfg.storage_pool:(cfg.volume?[cfg.volume]:[]);
+    if(!d.volumes.length)volumeCards.append(node('div','Mount the disk or NAS, then register its directory with eaglectl.py volume. Recording remains off until you choose a volume and channels.','e-box'));
+    for(const v of d.volumes){
+      const card=node('div','','e-box');
+      card.append(node('h3',v.name),node('p',v.path),node('strong',v.available?fmt(v.free)+' free of '+fmt(v.total)+(v.writable?'':' · read only'):'Offline'));
+      if(v.available){const bar=node('progress');bar.max=v.total;bar.value=v.total-v.free;card.append(bar)}
+      const include=toggle(card,'Include in recording pool',selectedPool.includes(v.name));include.name='pool';include.value=v.name;
+      if(live.record_volume===v.name)card.append(node('p','Current recording destination','pool-active'));
+      const remove=node('button','Remove from Eagle');remove.onclick=async()=>{
+        if(!confirm('Remove '+v.name+' from Eagle? Files and disk format will remain unchanged.'))return;
+        remove.disabled=true;try{await setting({action:'remove-volume',name:v.name});await enter('storage')}catch(e){el('recStatus').textContent=e.message}finally{remove.disabled=false}
+      };card.append(remove);
+      volumeCards.append(card);
+    }
+    el('recDays').value=cfg.days;el('recSegment').value=cfg.segment||60;el('recHold').value=cfg.event_hold||30;el('recMotion').value=cfg.motion_sensitivity||50;el('recOverwrite').value=cfg.overwrite?'overwrite':'stop';el('recEngine').value=cfg.engine;el('recConfidence').value=cfg.threshold;
+    el('eWorker').textContent=live.storage_error||(!live.online?'Media service offline':'AI · '+live.ai);
+    if(live.ai_engine_note)el('eWorker').textContent+=' · '+live.ai_engine_note;
+    el('recStatus').textContent='';
+    el('recClasses').replaceChildren();
+    for(const item of ['person','car','truck','bus','bicycle','motorcycle','pet']){
+      const label=node('label',item==='pet'?'Pet':item),input=node('input');input.value=item;input.type='checkbox';input.checked=cfg.labels.includes(item);
+      label.prepend(input);el('recClasses').append(label);
+    }
+    for(const [label,value] of [['Faces','face'],['License plate text','license_plate']]){
+      const input=toggle(el('recClasses'),label,cfg.labels.includes(value));input.value=value;
+    }
+    if(ai){
+      for(const [kind,health] of Object.entries(live.recognition||{}))el('eWorker').textContent+=' · '+kind.replace('_',' ')+': '+health;
+    }
+    if(ai){
+      const renderModels=async()=>{
+        const rows=await api('/api/eagle/models');el('aiModels').replaceChildren();
+        for(const m of rows){
+          const row=node('div','','e-row');row.append(node('strong',m.name+' · '+m.version),node('p',m.classes+' · '+m.hardware),node('span',m.installed?(m.enabled?'Enabled':'Installed'):'Available'));
+          if(!m.builtin){
+            for(const action of m.installed?['update','remove']:['install']){
+              const btn=node('button',action[0].toUpperCase()+action.slice(1));btn.disabled=action==='remove'&&m.enabled;
+              btn.onclick=async()=>{btn.disabled=true;el('aiModelStatus').textContent='Working…';try{await api('/api/eagle/models',{id:m.id,action});await renderModels();el('aiModelStatus').textContent='Done. Select detection classes and save.'}catch(e){el('aiModelStatus').textContent=e.message;btn.disabled=false}};
+              row.append(btn);
+            }
+          }
+          el('aiModels').append(row);
+        }
+      };renderModels().catch(e=>el('aiModelStatus').textContent=e.message);
+    }
+    el('recChannels').replaceChildren();
+    const channelConfig={};
+    for(const name of names()){
+      const row=node('div','','e-row e-channel');
+      row.append(node('strong',channelName(name)+'  ·  '+cameras[name]));
+      const switches=node('div','','bar');
+      for(const [key,label] of (ai?[['detect','AI detection']]:[['record','Record']])){
+        const box=toggle(switches,label,cfg[key].includes(name));box.value=name;box.name=key;
+        box.setAttribute('aria-label',name+' '+label);
+      }
+      row.append(switches);
+      if(!ai){
+        const fields=node('div','','record-channel-fields');
+        const mode=node('select');for(const [label,v] of [['Continuous','continuous'],['Weekly schedule','schedule'],['Motion','motion'],['AI event','ai']])mode.add(new Option(label,v));
+        mode.value=cfg.recording_modes?.[name]||'continuous';
+        const makeLabel=(title,control)=>{const label=node('label',title);label.append(control);return label};
+        const schedule=node('details','','record-schedule'),summary=node('summary','Edit weekly schedule');schedule.append(summary);
+        const grid=node('div','','schedule-grid');grid.append(node('span','Day'));
+        for(let i=0;i<24;i++)grid.append(node('span',String(i).padStart(2,'0'),'schedule-hour'));
+        const pattern=cfg.schedules?.[name]||Array(7).fill('1'.repeat(24)),cells=[];
+        for(const [day,label] of ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].entries()){
+          grid.append(node('strong',label));const line=[];
+          for(let hour=0;hour<24;hour++){
+            const box=node('input');box.type='checkbox';box.checked=pattern[day][hour]==='1';box.title=label+' '+hour+':00–'+(hour+1)+':00';box.setAttribute('aria-label',box.title);grid.append(box);line.push(box)
+          }cells.push(line)
+        }
+        const all=node('button','All hours'),clear=node('button','Clear');all.type=clear.type='button';all.onclick=()=>cells.flat().forEach(b=>b.checked=true);clear.onclick=()=>cells.flat().forEach(b=>b.checked=false);
+        const bar=node('div','','bar');bar.append(all,clear);schedule.append(bar,grid);schedule.hidden=mode.value!=='schedule';mode.onchange=()=>{schedule.hidden=mode.value!=='schedule'};
+        fields.append(makeLabel('Recording mode',mode));row.append(fields,schedule);
+        channelConfig[name]={mode,cells};
+      }
+      el('recChannels').append(row);
+    }
+    if(!names().length)el('recChannels').append(node('p','Register cameras in Device Manager first.'));
+    el('recSave').onclick=async()=>{
+      const values=s=>Array.from(document.querySelectorAll(s+':checked'),n=>n.value);
+      const days=Number(el('recDays').value);
+      const pool=values('#eDisks input[name=pool]');
+      const poolChanged=JSON.stringify(pool)!==JSON.stringify(selectedPool);
+      if(!ai&&poolChanged&&!confirm('Use this shared recording pool? '+(pool.join(', ')||'None')))return;
+      if(!ai&&el('recOverwrite').value==='overwrite'&&!cfg.overwrite&&!confirm('Enable cyclic overwrite? Eagle will permanently delete the oldest completed video to recover space on recording volumes.'))return;
+      if(!ai&&days>0&&(days!==cfg.days||poolChanged)&&!confirm('Automatically delete video recordings older than '+days+' days on active recording paths?'))return;
+      el('recSave').disabled=true;
+      try{
+        const next=await setting(ai?{action:'recording',detect:values('#recChannels input[name=detect]'),labels:values('#recClasses input'),threshold:Number(el('recConfidence').value),engine:el('recEngine').value}:{action:'recording',record:values('#recChannels input[name=record]'),storage_pool:pool,days,segment:Number(el('recSegment').value),
+          event_hold:Number(el('recHold').value),motion_sensitivity:Number(el('recMotion').value),overwrite:el('recOverwrite').value==='overwrite',
+          recording_modes:Object.fromEntries(Object.entries(channelConfig).map(([n,c])=>[n,c.mode.value])),
+          schedules:Object.fromEntries(Object.entries(channelConfig).map(([n,c])=>[n,c.cells.map(row=>row.map(box=>box.checked?'1':'0').join(''))]))});
+        Object.assign(cfg,next);el('recStatus').textContent='Saved. Refresh to check the media service.';
+      }catch(e){el('recStatus').textContent=e.message}finally{el('recSave').disabled=false}
+    };
+  }
+  async function semanticSettings(){
+    const c=await api('/api/eagle/semantic'),root=el('semanticForm');root.replaceChildren();
+    const enabled=toggle(root,'Enable semantic analysis',c.enabled);
+    const field=(label,value,type='text')=>{const l=node('label',label),n=node('input');n.type=type;n.value=value;l.append(n);root.append(l);return n};
+    const provider=node('select');for(const [v,t] of Object.entries({openai:'OpenAI',gemini:'Google Gemini',anthropic:'Anthropic Claude',ollama:'Ollama',lmstudio:'LM Studio',custom:'Custom OpenAI-compatible'}))provider.add(new Option(t,v));provider.value=c.provider;const providerRow=node('div');providerRow.style.display='flex';providerRow.style.alignItems='center';providerRow.style.gap='1cm';providerRow.style.flexWrap='wrap';enabled.parentElement.style.margin='0';provider.style.margin='0';provider.style.width='220px';providerRow.append(enabled.parentElement,provider);root.append(providerRow);
+    const url=field('API URL',c.url),model=field('Model ID',c.model),key=field(c.has_key?'API key (stored; blank keeps it)':'API key','', 'password');key.autocomplete='new-password';
+    const clear=toggle(root,'Clear stored API key',false);
+    const limit=field('Daily request limit',c.limit,'number'),interval=field('Minimum interval per camera (seconds)',c.interval,'number'),language=field('Description language',c.language);
+    const urls={openai:'https://api.openai.com/v1',gemini:'https://generativelanguage.googleapis.com/v1beta/openai',anthropic:'https://api.anthropic.com/v1',ollama:'http://127.0.0.1:11434/v1',lmstudio:'http://127.0.0.1:1234/v1',custom:''};
+    const update=()=>{url.readOnly=!['custom','ollama','lmstudio'].includes(provider.value)};update();provider.onchange=()=>{url.value=urls[provider.value];model.value='';key.value='';update()};
+    root.append(node('h4','Channels'));const channels=names().map(n=>[n,toggle(root,channelName(n),c.channels.includes(n))]);
+    const save=node('button','Save semantic settings'),test=node('button','Test saved connection');root.append(save,test);
+    save.onclick=async()=>{if(enabled.checked&&!confirm('Allow event images to be sent to the selected provider?'))return;save.disabled=true;try{await api('/api/eagle/semantic',{provider:provider.value,url:url.value,model:model.value,key:key.value,clear_key:clear.checked,enabled:enabled.checked,channels:channels.filter(x=>x[1].checked).map(x=>x[0]),limit:Number(limit.value),interval:Number(interval.value),language:language.value});key.value='';el('semanticStatus').textContent='Saved';await semanticSettings()}catch(e){el('semanticStatus').textContent=e.message}finally{save.disabled=false}};
+    test.onclick=async()=>{test.disabled=true;try{el('semanticStatus').textContent=(await api('/api/eagle/semantic',{action:'test'})).result}catch(e){el('semanticStatus').textContent=e.message}finally{test.disabled=false}};
+  }
+  function schedule(d){
+    const b=d.backup;
+    choices(el('backupVolume'),d.volumes,b.volume);
+    el('backupHours').value=b.hours||24;
+    el('eSchedule').textContent=b.hours?'Every '+b.hours+' h · '+b.volume+(b.last.attempt?' · '+(b.last.ok?'Saved ':'Failed ')+new Date(b.last.attempt*1000).toLocaleString():''):'Automatic backups are off.';
+    el('eAutoStop').hidden=!b.hours;el('eAuto').disabled=!d.volumes.length;
+  }
+  function resetBackup(){verified='';el('eRestore').disabled=true;el('eSummary').textContent=''}
+  async function backup(action){
+    const file=el('eFile').files[0],msg=el('backupStatus');
+    const payload={action,admin:el('eAdmin').value,phrase:el('ePhrase').value};
+    const btns=Array.from(document.querySelectorAll('#page-backup button'));
+    try{
+      if(!payload.admin)throw Error('Enter your current VMS password.');
+      if(action!=='stop'&&payload.phrase.length<12)throw Error('Use a recovery passphrase of at least 12 characters.');
+      if(['export','schedule'].includes(action)&&payload.phrase!==el('eRepeat').value)throw Error('Recovery passphrases differ.');
+      if(['restore','inspect'].includes(action)){
+        if(!file||file.size>8388608)throw Error('Select a .eagle file up to 8 MiB.');
+        if(action==='restore'){
+          if(!verified||!confirm('Replace all VMS accounts, keys and settings now? Sign in with the restored account.'))return;
+          payload.digest=verified;payload.confirmed=true;
+        }
+        const bytes=new Uint8Array(await file.arrayBuffer());let raw='';
+        for(let i=0;i<bytes.length;i+=16384)raw+=String.fromCharCode(...bytes.subarray(i,i+16384));
+        payload.blob=btoa(raw);
+      }
+      if(action==='schedule'){payload.volume=el('backupVolume').value;payload.hours=Number(el('backupHours').value)}
+      msg.textContent='Processing…';btns.forEach(n=>n.disabled=true);
+      const r=await fetch('/api/eagle/backup',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Camera-Panel':'1'},body:JSON.stringify(payload)});
+      if(!r.ok)throw Error((await r.json()).error);
+      if(action==='export'){
+        const link=node('a');link.href=URL.createObjectURL(await r.blob());link.download='Eagle-AI-NVR-'+new Date().toISOString().replace(/[:.]/g,'-')+'.eagle';
+        document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+        msg.textContent='Encrypted backup prepared. Confirm that the file was saved.';
+      }else{
+        const result=await r.json();
+        if(action==='inspect'){
+          el('eSummary').textContent=new Date(result.created*1000).toLocaleString()+' · '+result.cameras+' cameras · '+result.users+' users · '+result.files+' files';
+          verified=result.digest;msg.textContent='Verified. Check the summary before restoring.';return;
+        }
+        if(action==='restore'){
+          msg.textContent='Settings restored. Reopen the panel and sign in again. Previous settings saved under .eagle-rollback/'+result.rollback;
+          resetBackup();
+        }else{schedule(await status());msg.textContent=action==='stop'?'Automatic backup disabled.':'Backup written and verified.'}
+      }
+      wipe();
+    }catch(e){msg.textContent=e.message;if(action==='inspect')resetBackup()}
+    finally{btns.forEach(n=>n.disabled=false);el('eRestore').disabled=!verified;el('eAuto').disabled=!el('backupVolume').value}
+  }
+  let eventSearchId=0;
+  function closeEvent(){
+    eventPreviewId++;const v=el('evVideo');invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();if(eventBlob){URL.revokeObjectURL(eventBlob);eventBlob=null}
+    el('evExport').hidden=true;el('evExport').removeAttribute('href');
+    el('evPosition').hidden=true;el('evPosition').onclick=null;
+    el('evHover').hidden=true;el('evRecognition').hidden=true;el('evRecognition').replaceChildren();el('evNameForm').hidden=true;el('evNameForm').onsubmit=null;
+    el('evTitle').textContent='Event preview';el('evError').textContent='Select an event to preview its recording.';el('evRows').querySelectorAll('.selected').forEach(r=>r.classList.remove('selected'));
+  }
+  let eventPreviewId=0,eventBlob=null;
+  const playbackRequests=new WeakMap();
+  function invalidateVideo(v){
+    playbackRequests.delete(v);
+    v.autoplay=false;
+  }
+  function startEventVideo(v,url,onBlocked){
+    const request={};
+    playbackRequests.set(v,request);
+    v.autoplay=true;v.playsInline=true;v.preload='auto';
+    v.src=url;
+    const source=v.src;
+    const active=()=>playbackRequests.get(v)===request&&v.src===source;
+    v.play().catch(err=>{
+      if(!active()||err.name==='AbortError')return;
+      if(err.name==='NotAllowedError'&&!v.muted){
+        v.muted=true;
+        v.play().catch(e=>{if(active()&&e.name!=='AbortError')onBlocked(e)});
+      }else onBlocked(err);
+    });
+  }
+  function recordingLookup(list){
+    const furthest=[];
+    for(const c of list)furthest.push(Math.max(furthest.at(-1)??-Infinity,c.end));
+    return at=>{
+      if(!Number.isFinite(at))return -1;
+      let lo=0,hi=list.length;
+      while(lo<hi){
+        const mid=(lo+hi)>>>1;
+        if(list[mid].at<=at)lo=mid+1;else hi=mid;
+      }
+      for(let i=lo-1;i>=0&&furthest[i]>at;i--){
+        if(list[i].end>at)return i;
+      }
+      return -1;
+    };
+  }
+  function recordingUrl(camera,clip,at){
+    const base='/api/eagle/clip?'+new URLSearchParams({camera,volume:clip.volume,file:clip.file});
+    return Number.isFinite(at)?base+'#t='+Math.max(0,at-clip.at).toFixed(3):base;
+  }
+  function seekOnMetadata(v,offset){
+    v.onloadedmetadata=()=>{
+      if(!Number.isFinite(offset)||offset<=0)return;
+      const target=Number.isFinite(v.duration)?Math.min(Math.max(0,v.duration-.05),offset):offset;
+      if(Math.abs(v.currentTime-target)>.06)v.currentTime=target;
+    };
+  }
+  function eventResult(e){
+    if(e.label==='license_plate'&&e.plate)return e.display_name?e.plate+' · '+e.display_name:e.plate;
+    return e.display_name||e.description||'';
+  }
+  function recognitionRow(e){
+    if(e.label==='face'||e.label==='license_plate')return e;
+    return e.nearby||null;
+  }
+  function recognitionCard(parent,e){
+    parent.replaceChildren();
+    const r=recognitionRow(e);
+    if(!r){parent.hidden=true;return false}
+    const info=node('div');
+    if(currentRole==='admin'){
+      const photo=r.image_available&&r.recognition_id?{id:r.recognition_id}:r.portrait_profile?{profile:r.portrait_profile}:null;
+      if(photo){
+        const img=node('img');img.alt=r.label==='face'?'Face portrait':'License plate close-up';
+        img.onerror=()=>img.remove();
+        img.src='/api/eagle/recognition-image?'+new URLSearchParams(photo);parent.append(img);
+      }
+    }
+    info.append(node('strong',eventResult(r)||'No name assigned'));
+    if(r.detail)info.append(node('p',r.detail));
+    if(r!==e)info.append(node('p',r.label==='face'?'Nearby face match · verify in the video':'Nearby plate read · verify in the video'));
+    parent.append(info);parent.hidden=false;return true;
+  }
+  function hoverEvent(e,target){
+    const tip=el('evHover');
+    if(!recognitionCard(tip,e))return;
+    const rect=target.getBoundingClientRect();
+    const x=Math.max(8,Math.min(window.innerWidth-tip.offsetWidth-8,rect.right+8));
+    const y=Math.max(8,Math.min(window.innerHeight-tip.offsetHeight-8,rect.top));
+    tip.style.left=x+'px';tip.style.top=y+'px';
+  }
+  function assignEvent(e,id){
+    const form=el('evNameForm'),face=e.label==='face';
+    if(currentRole!=='admin'||!e.can_name){form.hidden=true;return}
+    form.hidden=false;
+    el('evAssignName').value=e.display_name||'';
+    el('evAssignNote').value=e.detail||'';
+    el('evConsentRow').hidden=!face;el('evConsent').checked=false;el('evConsent').required=face;
+    el('evAssignSave').disabled=false;el('evAssignStatus').textContent='';
+    form.onsubmit=async ev=>{
+      ev.preventDefault();const name=el('evAssignName').value.trim(),note=el('evAssignNote').value.trim();
+      const payload=face?{action:'face',id:e.recognition_id,name,note,consent:el('evConsent').checked}
+                        :{action:'plate',plate:e.plate,name,note};
+      el('evAssignSave').disabled=true;
+      try{
+        await api('/api/eagle/recognition-library',payload);
+        if(id!==eventPreviewId)return;
+        Object.assign(e,{display_name:name,detail:note,can_name:!face});
+        el('evTitle').textContent=channelName(e.camera)+' · '+eventResult(e);
+        recognitionCard(el('evRecognition'),e);
+        el('evAssignStatus').textContent='Saved to the library.';
+        if(face){el('evConsentRow').hidden=true;el('evConsent').required=false;el('evAssignSave').hidden=true}
+        await eventSearch();
+      }catch(err){if(id===eventPreviewId)el('evAssignStatus').textContent=err.message}
+      finally{if(id===eventPreviewId)el('evAssignSave').disabled=false}
+    };
+    el('evAssignSave').hidden=false;
+  }
+  async function loadLibrary(){
+    const rows=el('evLibraryRows'),msg=el('evLibraryStatus');
+    rows.replaceChildren();msg.textContent='Loading…';
+    try{
+      const data=await api('/api/eagle/recognition-library');
+      for(const [kind,title,profiles] of [['face','Faces',data.faces],['plate','Vehicles',data.plates]]){
+        rows.append(node('h3',title));
+        if(!profiles.length)rows.append(node('p','Nothing named yet.'));
+        for(const entry of profiles){
+          const form=node('form','','bar'),name=node('input'),note=node('input'),save=node('button','Save'),remove=node('button','Remove');
+          if(entry.code)form.append(node('strong',entry.code));
+          if(entry.portrait){
+            const img=node('img');img.alt='Enrolled portrait';img.width=52;img.height=52;
+            img.src='/api/eagle/recognition-image?'+new URLSearchParams({profile:entry.name});form.append(img);
+          }
+          name.value=entry.name;name.required=true;name.maxLength=64;name.setAttribute('aria-label','Name');
+          note.value=entry.note||'';note.maxLength=240;note.setAttribute('aria-label','Description');
+          remove.type='button';
+          form.onsubmit=async ev=>{
+            ev.preventDefault();save.disabled=true;
+            try{
+              await api('/api/eagle/recognition-library',{action:kind==='face'?'rename-face':'plate',old:entry.name,plate:entry.code,name:name.value.trim(),note:note.value.trim()});
+              await loadLibrary();await eventSearch();
+            }catch(e){msg.textContent=e.message;save.disabled=false}
+          };
+          remove.onclick=async()=>{
+            if(!confirm('Remove '+entry.name+' from the library? Recordings will not be deleted.'))return;
+            remove.disabled=true;
+            try {
+              await api('/api/eagle/recognition-library',{action:kind==='face'?'remove-face':'remove-plate',name:entry.name,plate:entry.code});
+              await loadLibrary();await eventSearch();
+            }catch(e){msg.textContent=e.message;remove.disabled=false}
+          };
+          form.append(name,note,save,remove);rows.append(form);
+        }
+      }
+      msg.textContent='';
+    }catch(e){msg.textContent=e.message}
+  }
+  function openEvent(e){
+    closeEvent();const id=++eventPreviewId;
+    el('evTitle').textContent=channelName(e.camera)+' · '+e.label.replaceAll('_',' ')+(eventResult(e)?' · '+eventResult(e):'')+' · '+clock(e.at);
+    recognitionCard(el('evRecognition'),e);assignEvent(e,id);
+    const v=el('evVideo'),msg=el('evError'),clip=e.recording;
+    if(!clip){msg.textContent='No completed recording covers this event yet.';return}
+    const offset=Math.max(0,e.at-clip.at),position=el('evPosition');
+    position.textContent='Event at '+clock(e.at);position.hidden=false;
+    position.onclick=()=>{if(v.readyState>=1)v.currentTime=Number.isFinite(v.duration)?Math.min(Math.max(0,v.duration-.05),offset):offset};
+    el('evExport').href=recordingUrl(e.camera,clip)+'&download=1';el('evExport').hidden=false;
+    msg.textContent='Opening original recording…';
+    seekOnMetadata(v,offset);
+    v.onplaying=()=>{if(id===eventPreviewId)msg.textContent=''};
+    v.onerror=()=>{if(id===eventPreviewId)msg.textContent='Recording unavailable.'};
+    startEventVideo(v,recordingUrl(e.camera,clip,e.at),err=>{if(id===eventPreviewId)msg.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Recording unavailable.'});
+  }
+  let eventCache=[],eventTypes=new Set(),eventCameras=null,knownEventCameras=new Set();
+  const eventLabels=['person','car','truck','bus','motorcycle','bicycle','pet','motion','face','license_plate','semantic'];
+  function eventChecks(parent,items,selected,change){
+    parent.replaceChildren();
+    const all=node('button','All'),none=node('button','None');
+    all.onclick=()=>change(new Set(items.map(x=>x[0])));
+    none.onclick=()=>change(new Set());
+    parent.append(all,none);
+    for(const [key,label] of items){
+      const wrap=node('label'),check=node('input');check.type='checkbox';check.checked=selected.has(key);
+      check.onchange=()=>{const next=new Set(selected);if(check.checked)next.add(key);else next.delete(key);change(next)};
+      wrap.style.cssText='display:inline-flex;align-items:center;gap:5px;padding:5px 8px';wrap.append(check,document.createTextNode(label));parent.append(wrap);
+    }
+  }
+  function syncEventCameras(){
+    const current=new Set(names());
+    for(const n of eventCameras)if(!current.has(n))eventCameras.delete(n);
+    for(const n of current)if(!knownEventCameras.has(n))eventCameras.add(n);
+    knownEventCameras=current;
+  }
+  function cameraChecks(){
+    eventChecks(el('evCam'),names().map(n=>[n,channelName(n)]),eventCameras,next=>{eventCameras=next;cameraChecks();eventSearch()});
+    el('evCameraPicker').textContent='Cameras ('+eventCameras.size+'/'+names().length+')';
+  }
+  function typeChecks(){
+    const types=[...new Set([...eventLabels,...eventCache.map(e=>e.label)])];
+    eventChecks(el('evTypes'),types.map(t=>[t,t.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase())]),eventTypes,next=>{eventTypes=next;typeChecks();renderEvents()});
+  }
+  function renderEvents(){
+    const rows=el('evRows');rows.replaceChildren();
+    const raw=el('evQuery').value.toLowerCase().trim();
+    const normalized=raw.replace(/(?:camera|cam|channel|камера|камере|камеры)\s*(\d+)/g,'cam$1').replace(/люди|человек|people|persons/g,'person').replace(/машины|машина|автомобиль|cars/g,'car').replace(/движение/g,'motion').replace(/собака|кошка|dog|cat/g,'pet');
+    const tokens=normalized.split(/[\s,]+/).filter(t=>t&&!['and','on','in','show','events','event','и','на','покажи','события'].includes(t));
+    const found=eventCache.filter(e=>eventTypes.has(e.label)&&tokens.every(t=>(e.camera+' '+channelName(e.camera)+' '+e.label+' '+eventResult(e)+' '+(e.nearby?eventResult(e.nearby):'')).toLowerCase().includes(t)));
+    for(const e of found.slice(0,1000)){
+      const tr=node('tr'),url=e.recording?recordingUrl(e.camera,e.recording,e.at):'#evDialog';
+      const date=new Date(e.at*1000).toLocaleDateString();
+      for(const [i,v] of [date,clock(e.at),channelName(e.camera),e.label.replaceAll('_',' '),eventResult(e)||'—',e.score+'%'].entries()){
+        const td=node('td');
+        if(i===3){const link=node('a',v);link.href=url;link.onfocus=()=>hoverEvent(e,tr);link.onblur=()=>{el('evHover').hidden=true};link.onclick=ev=>{ev.preventDefault();ev.stopPropagation();select()};td.append(link)}else td.textContent=v;
+        tr.append(td);
+      }
+      function select(){openEvent(e);tr.classList.add('selected')}
+      tr.onmouseenter=()=>hoverEvent(e,tr);tr.onmouseleave=()=>{el('evHover').hidden=true};
+      tr.onclick=select;rows.append(tr);
+    }
+    el('evStatus').textContent=found.length+' matching AI events'+(found.length>1000?' · Latest 1000 shown':'')+(eventFailures?' · Some channels or storage unavailable':'');
+  }
+  let eventFailures=0;
+  async function eventPage(){
+    if(eventCameras===null){eventCameras=new Set(names());eventTypes=new Set(eventLabels)}
+    syncEventCameras();cameraChecks();typeChecks();
+    const now=new Date();el('evDate').value||=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    el('evSearch').onclick=eventSearch;el('evDate').onchange=eventSearch;el('evQuery').oninput=renderEvents;
+    el('evClose').onclick=closeEvent;
+    const library=el('evLibrary'),dialog=el('evLibraryDialog');
+    library.hidden=currentRole!=='admin';
+    library.onclick=()=>{dialog.showModal();loadLibrary()};
+    el('evLibraryClose').onclick=()=>dialog.close();
+    await eventSearch();
+  }
+  async function eventSearch(){
+    syncEventCameras();cameraChecks();const id=++eventSearchId;eventCache=[];el('evRows').replaceChildren();el('evStatus').textContent='Loading events…';
+    const a=new Date(el('evDate').value+'T00:00:00'),b=new Date(a);b.setDate(b.getDate()+1);
+    if(!Number.isFinite(+a)){el('evStatus').textContent='Choose a date.';return}
+    const cams=names().filter(n=>eventCameras.has(n)),found=[];let failed=0;
+    for(let i=0;i<cams.length;i+=4){
+      await Promise.all(cams.slice(i,i+4).map(async camera=>{
+        try{const d=await api('/api/eagle/day?'+new URLSearchParams({volume:'*',camera,begin:a/1000,end:b/1000}));const at=recordingLookup(d.clips);found.push(...d.events.map(e=>({...e,camera,recording:d.clips[at(e.at)]||null})));if(d.offline?.length)failed++}catch(e){failed++}
+      }));
+      if(id!==eventSearchId)return;
+    }
+    eventCache=found.sort((a,b)=>b.at-a.at);eventFailures=failed;typeChecks();renderEvents();
+  }
+  let clips=[],events=[],current=-1,dayStart,dayEnd,byEvent=false,searchId=0,query,viewStart,viewEnd,cursor,archiveClipAt=()=>-1;
+  function clearVideo(){
+    const v=el('pbVideo');invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();v.hidden=true;
+    el('pbHint').hidden=false;el('pbTime').textContent='';el('pbExport').hidden=true;current=-1;
+  }
+  async function archive(name,id){
+    const view=el('archiveView');el('page-'+name).append(view);view.hidden=false;
+    byEvent=name==='events';el('archiveTitle').textContent=byEvent?'AI Events':'Playback';
+    const d=await status();if(id!==run)return;
+    view.dataset.volume='*';
+    const cam=el('pbCam'),old=cam.value;cam.replaceChildren();
+    names().forEach(n=>cam.add(new Option(channelName(n),n)));
+    if(names().includes(old))cam.value=old;
+    const now=new Date();el('pbDate').value||=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    await search();
+  }
+  function mark(at){
+    cursor=at;const line=el('pbMarker');if(line)line.setAttribute('x',at<viewStart||at>viewEnd?-10:Math.min(1197,Math.max(0,1200*(at-viewStart)/(viewEnd-viewStart))));
+  }
+  function timeline(){
+    const svg=el('pbLine');svg.replaceChildren();
+    const rect=(x,width,color)=>{
+      const r=document.createElementNS('http://www.w3.org/2000/svg','rect');
+      r.setAttribute('x',x);r.setAttribute('y',0);r.setAttribute('width',width);r.setAttribute('height',44);r.setAttribute('fill',color);
+      svg.append(r);return r;
+    };
+    const scale=1200/(viewEnd-viewStart);
+    for(const [i,v] of clips.entries()){
+      const a=Math.max(v.at,viewStart),b=Math.min(v.end,viewEnd);if(a>=b)continue;
+      const r=rect((a-viewStart)*scale,Math.max(1,(b-a)*scale),'#20bfae');
+      r.addEventListener('click',ev=>{ev.stopPropagation();const bounds=svg.getBoundingClientRect(),t=viewStart+(ev.clientX-bounds.left)/bounds.width*(viewEnd-viewStart);play(i,Math.max(0,Math.min(v.end-v.at-.05,t-v.at)))});
+    }
+    for(let x=0;x<1200;x+=200){const r=rect(x,1,'#ffffff36');r.setAttribute('pointer-events','none')}
+    for(const e of events){if(e.at<viewStart||e.at>viewEnd)continue;const r=rect((e.at-viewStart)*scale,3,'#ffb953');r.addEventListener('click',ev=>{ev.stopPropagation();playEvent(e.at)})}
+    rect(-10,3,'#fa4960').id='pbMarker';el('pbMarker').setAttribute('pointer-events','none');
+    el('pbTicks').replaceChildren(...Array.from({length:7},(_,i)=>node('span',clock(viewStart+(viewEnd-viewStart)*i/6))));
+    if(Number.isFinite(cursor))mark(cursor);
+  }
+  function zoom(center=cursor||dayStart,anchor=.5){
+    const span=Math.min(Number(el('pbZoom').value)||86400,dayEnd-dayStart);
+    viewStart=Math.min(dayEnd-span,Math.max(dayStart,center-span*anchor));viewEnd=viewStart+span;timeline();
+  }
+  function playEvent(t){
+    const i=archiveClipAt(t);
+    if(i<0){clearVideo();mark(t);el('pbHint').textContent='No completed recording covers this event yet.';return}
+    zoom(t);play(i,t-clips[i].at);
+  }
+  function play(index,offset=0,start=true){
+    if(!clips[index])return;
+    const c=clips[index],v=el('pbVideo'),hint=el('pbHint');
+    invalidateVideo(v);
+    current=index;
+    const url=recordingUrl(query.camera,{...c,volume:c.volume||query.volume},c.at+offset);
+    el('pbExport').href=recordingUrl(query.camera,{...c,volume:c.volume||query.volume})+'&download=1';
+    el('pbExport').textContent='Export recording';el('pbExport').hidden=false;
+    hint.textContent='Opening original recording…';hint.hidden=!start;v.hidden=false;
+    seekOnMetadata(v,offset);
+    v.onplaying=()=>{hint.hidden=true};
+    v.onerror=()=>{if(!v.hasAttribute('src'))return;hint.hidden=false;hint.textContent='Playback unavailable in this browser. Download the MP4 to view it locally.'};
+    if(start)startEventVideo(v,url,err=>{hint.hidden=false;hint.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Playback unavailable.'});else v.src=url;
+    el('pbTime').textContent=clock(c.at+offset);mark(c.at+offset);
+    el('pbPrev').disabled=!index;el('pbNext').disabled=index>=clips.length-1;
+  }
+  function jump(t){
+    const index=archiveClipAt(t);
+    if(index>=0){play(index,t-clips[index].at);return}
+    clearVideo();mark(t);el('pbHint').textContent='No completed recording at '+clock(t)+'.';
+  }
+  function listing(){
+    el('pbEvents').classList.toggle('active',byEvent);el('pbList').classList.toggle('active',!byEvent);
+    const filter=el('pbFilter');filter.hidden=!byEvent;
+    const list=el('pbItems');list.replaceChildren();
+    const rows=byEvent?events:clips;
+    let count=0;
+    for(let i=rows.length-1;i>=0;i--){
+      const r=rows[i];if(byEvent&&filter.value&&r.label!==filter.value)continue;
+      const b=node('button');b.append(node('span',clock(r.at)),node('strong',byEvent?(r.label==='semantic'?'Semantic · '+r.description:r.label+' · '+r.score+'%'):(r.size/1048576).toFixed(1)+' MB'));
+      b.onclick=()=>{if(byEvent)playEvent(r.at);else{zoom(r.at);play(i)}};list.append(b);count++;
+    }
+    if(!count)list.append(node('p',byEvent?'No matching AI events.':'No completed recordings.'));
+  }
+  async function search(){
+    const id=++searchId;
+    const a=new Date(el('pbDate').value+'T00:00:00'),b=new Date(a);b.setDate(b.getDate()+1);
+    dayStart=a/1000;dayEnd=b/1000;cursor=dayStart;viewStart=dayStart;viewEnd=dayEnd;
+    query={volume:'*',camera:el('pbCam').value};
+    clearVideo();clips=[];events=[];archiveClipAt=()=>-1;el('pbItems').replaceChildren();el('pbLine').replaceChildren();
+    el('pbHint').textContent=query.volume?'Select a channel and day.':'Set the storage destination in Recording.';el('archiveStatus').textContent='';
+    el('pbPrev').disabled=el('pbNext').disabled=true;
+    if(query.volume&&query.camera&&Number.isFinite(dayStart)){
+      try{
+        const result=await api('/api/eagle/day?'+new URLSearchParams({...query,begin:dayStart,end:dayEnd}));
+        if(id!==searchId)return;
+        ({clips,events}=result);archiveClipAt=recordingLookup(clips);
+        el('archiveStatus').textContent=clips.length+' recordings · '+events.length+' AI events'+(result.offline?.length?' · Offline: '+result.offline.join(', '):'');
+        el('pbHint').textContent=clips.length?'Select a recording or an event.':'No completed recording for this day.';
+      }catch(e){if(id!==searchId)return;el('archiveStatus').textContent=e.message}
+    }
+    const filter=el('pbFilter');filter.replaceChildren(new Option('All objects',''));
+    for(const label of new Set(events.map(e=>e.label)))filter.add(new Option(label,label));
+    if(clips.length)cursor=clips[clips.length-1].at;zoom(cursor);listing();
+  }
+  let diagEvents=[];
+  async function diagnostics(reset=false){
+    el('diagAdmin').hidden=currentRole!=='admin';if(currentRole!=='admin')return;
+    try{
+      const d=await api('/api/eagle/diagnostics?'+new URLSearchParams({source:el('diagSource').value.trim(),level:el('diagLevel').value}));
+      if(reset){const c=d.settings;el('diagDays').value=c.days;el('diagForward').checked=c.enabled;el('diagHost').value=c.host;el('diagPort').value=c.port}
+      const r=d.resources,m=r.mem,mb=v=>(v/1048576).toFixed(0)+' MB';
+      el('diagResources').textContent=r.cores+' CPU threads · load '+r.load.map(x=>x.toFixed(2)).join(' / ')+' · RAM '+mb(m.MemTotal-m.MemAvailable)+' used / '+mb(m.MemTotal)+' total';
+      el('diagProcesses').replaceChildren(...r.processes.map(p=>node('p',p.name+' · '+p.processes+' processes · '+mb(p.rss)+' RSS (shared pages may repeat)')));
+      diagEvents=d.events;const rows=el('diagRows');rows.replaceChildren();
+      for(const x of d.events){const tr=node('tr');for(const v of [new Date(x.at*1000).toLocaleString(),x.level,x.source,x.event,x.detail])tr.append(node('td',v));rows.append(tr)}
+      el('diagStatus').textContent=d.events.length+' recent events';
+    }catch(e){el('diagStatus').textContent=e.message}
+  }
+  function init(){
+    el('diagExport').onclick=()=>{
+      const url=URL.createObjectURL(new Blob([JSON.stringify(diagEvents,null,2)],{type:'application/json'}));
+      const a=node('a');a.href=url;a.download='eagle-diagnostics.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)
+    };
+    el('diagRefresh').onclick=()=>diagnostics();el('diagFilter').onclick=()=>diagnostics();
+    el('diagSave').onclick=async()=>{
+      try{
+        if(el('diagForward').checked&&!confirm('Forward diagnostic metadata to this internal UDP syslog collector?'))return;
+        await api('/api/eagle/diagnostics',{days:Number(el('diagDays').value),enabled:el('diagForward').checked,host:el('diagHost').value.trim(),port:Number(el('diagPort').value)});
+        await diagnostics(true);
+      }catch(e){el('diagStatus').textContent=e.message}
+    };
+    el('rtspMaster').onchange=e=>switchStream(e.target);
+    el('rtspReload').onclick=()=>rtsp().catch(error);
+    async function destinations(nas){
+      const rows=el('mountRows'),hint=el('mountInfo');rows.replaceChildren();hint.textContent='Checking storage…';
+      try{
+        const data=await api('/api/eagle/mounts'+(nas?'?nas=1':''));
+        hint.textContent=data.message;
+        for(const item of data.items){
+          const row=node('div','','e-row'),btn=node('button',item.mounted?'Register':'Connect');
+          row.append(node('p',item.label));rows.append(row);
+          if(!item.path)continue;
+          row.append(btn);
+          btn.onclick=async()=>{
+            if(!confirm('Check this destination carefully. '+btn.textContent+' '+item.label+'?'))return;
+            const name=item.mounted?prompt('Volume ID (letters, digits, dashes)'):null;
+            if(item.mounted&&!name)return;
+            btn.disabled=true;
+            try{await setting({action:'destination',path:item.path,mounted:item.mounted,name});rows.replaceChildren();hint.textContent=item.mounted?'Registered. Choose this destination below and save.':'Connected. Select Mounted disks to register.';enter('storage')}
+            catch(e){hint.textContent=e.message}finally{btn.disabled=false}
+          };
+        }
+      }catch(e){hint.textContent=e.message}
+    }
+    el('findMounts').onclick=()=>destinations(false);
+    async function scanNAS(){
+      el('nasStatus').textContent='Searching local network for SMB and NFS servers…';el('nasServers').replaceChildren();el('nasScan').disabled=true;
+      try{
+        const result=await api('/api/eagle/nas');
+        el('nasStatus').textContent=result.message;
+        for(const server of result.servers){
+          const row=node('div','','e-row'),pick=node('button','Browse shares');
+          row.append(node('strong',server.host+' · '+server.protocol.toUpperCase()),pick);
+          pick.onclick=()=>{el('nasHost').value=server.host;el('nasProto').value=server.protocol;el('nasShares').click()};
+          el('nasServers').append(row);
+        }
+      }catch(e){el('nasStatus').textContent=e.message}finally{el('nasScan').disabled=false}
+    }
+    el('nasShares').onclick=async()=>{
+      const rows=el('nasShareRows'),pass=el('nasPass');
+      rows.replaceChildren(node('p','Reading shares…'));
+      try{
+        const result=await api('/api/eagle/nas-shares',{host:el('nasHost').value.trim(),protocol:el('nasProto').value,username:el('nasUser').value,password:pass.value});
+        rows.replaceChildren(node('p',result.message));for(const share of result.shares)rows.append(node('div',share,'nas-share'));
+      }catch(e){rows.replaceChildren(node('p',e.message))}finally{pass.value=''}
+    };
+    el('nasClose').onclick=()=>{el('nasPass').value='';el('nasDialog').close()};
+    el('nasScan').onclick=scanNAS;
+    el('findNas').onclick=()=>{el('nasDialog').showModal();scanNAS();destinations(true)};
+
+    el('diskReload').onclick=()=>enter(page);
+    for(const [target,action] of Object.entries({eExport:'export',eAuto:'schedule',eAutoStop:'stop',eInspect:'inspect',eRestore:'restore'}))el(target).onclick=()=>backup(action);
+    el('eFile').onchange=resetBackup;el('ePhrase').oninput=resetBackup;
+    el('pbList').onclick=()=>{byEvent=false;listing()};el('pbEvents').onclick=()=>{byEvent=true;listing()};el('pbFilter').onchange=listing;
+    for(const id of ['pbCam','pbDate'])el(id).onchange=search;
+    el('pbLoad').onclick=search;el('pbPrev').onclick=()=>{zoom();play(current-1)};el('pbNext').onclick=()=>{zoom();play(current+1)};
+    el('pbZoom').onchange=()=>zoom();
+    const axis=el('pbLine');
+    let wheelSum=0,wheelAt=0;
+    axis.addEventListener('wheel',e=>{
+      if(!Number.isFinite(viewStart)||!Number.isFinite(viewEnd)||!axis.clientWidth)return;
+      e.preventDefault();
+      const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
+      const amount=delta*(e.deltaMode===1?16:e.deltaMode===2?axis.clientWidth:1);
+      if(!amount)return;
+      if(performance.now()-wheelAt>180||Math.sign(amount)!==Math.sign(wheelSum))wheelSum=0;
+      wheelAt=performance.now();wheelSum+=amount;
+      if(Math.abs(wheelSum)<40)return;
+      const select=el('pbZoom'),next=Math.max(0,Math.min(select.options.length-1,select.selectedIndex+(wheelSum<0?1:-1)));
+      wheelSum=0;
+      if(next===select.selectedIndex)return;
+      const r=axis.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));
+      const at=viewStart+fraction*(viewEnd-viewStart);
+      select.selectedIndex=next;zoom(at,fraction);
+    },{passive:false});
+    let drag=null,suppressClick=false;
+    axis.addEventListener('pointerdown',e=>{
+      if(e.button!==0||!Number.isFinite(viewStart))return;
+      drag={id:e.pointerId,x:e.clientX,start:viewStart,span:viewEnd-viewStart,moved:false};suppressClick=false;
+    });
+    axis.addEventListener('pointermove',e=>{
+      if(!drag||drag.id!==e.pointerId)return;
+      const dx=e.clientX-drag.x;
+      if(!drag.moved&&Math.abs(dx)<5)return;
+      if(!drag.moved){drag.moved=true;axis.setPointerCapture(e.pointerId);axis.classList.add('dragging')}
+      viewStart=Math.max(dayStart,Math.min(dayEnd-drag.span,drag.start-dx/axis.clientWidth*drag.span));
+      viewEnd=viewStart+drag.span;timeline();
+    });
+    const endDrag=e=>{if(!drag||drag.id!==e.pointerId)return;suppressClick=drag.moved;drag=null;axis.classList.remove('dragging')};
+    axis.addEventListener('pointerup',endDrag);axis.addEventListener('pointercancel',endDrag);axis.addEventListener('lostpointercapture',endDrag);
+    axis.addEventListener('click',e=>{if(suppressClick){e.preventDefault();e.stopImmediatePropagation();suppressClick=false}},true);
+    el('pbBack').onclick=()=>zoom((viewStart+viewEnd)/2-(viewEnd-viewStart));
+    el('pbForward').onclick=()=>zoom((viewStart+viewEnd)/2+(viewEnd-viewStart));
+    el('pbGo').onclick=()=>{const value=el('pbGoTime').value;if(value){const t=new Date(el('pbDate').value+'T'+value)/1000;zoom(t);jump(t)}};
+    el('pbVideo').ontimeupdate=e=>{const at=clips[current]?clips[current].at+e.target.currentTime:NaN;if(Number.isFinite(at)){mark(at);el('pbTime').textContent=clock(at)}};
+    el('pbVideo').onended=()=>{if(clips[current]&&clips[current+1]&&clips[current+1].at-clips[current].end<3)play(current+1)};
+    el('pbLine').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();jump(viewStart+(e.clientX-r.left)/r.width*(viewEnd-viewStart))};
+    const standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+    el('installApp').hidden=!!standalone;
+    if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});
+    addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e});
+    addEventListener('appinstalled',()=>{el('installApp').hidden=true;installPrompt=null});
+    el('installApp').onclick=async()=>{
+      if(installPrompt){const prompt=installPrompt;installPrompt=null;await prompt.prompt();return}
+      el('installText').textContent='Use a trusted HTTPS address. On iPhone or iPad open Safari, choose Share → Add to Home Screen and enable Open as Web App if offered. On Android open the Chrome menu → Install app or Add to Home screen. On desktop use the install option in your browser. An active connection to your recorder is required.';
+      el('installHelp').showModal();
+    };
+    el('installOK').onclick=()=>el('installHelp').close();
+    addEventListener('pagehide',()=>{wipe();resetBackup()});
+    for(const table of document.querySelectorAll('.device-table,#checksPane table,.update-list table')){
+      const labels=Array.from(table.querySelectorAll('thead th'),n=>n.textContent);
+      const body=table.querySelector('tbody');if(!body)continue;
+      new MutationObserver(changes=>{for(const change of changes)for(const row of change.addedNodes)Array.from(row.cells||[]).forEach((td,i)=>td.dataset.col=labels[i]||'')}).observe(body,{childList:true});
+    }
+  }
+  init();
+  return {enter,leave,role};
+})();

@@ -1,0 +1,22 @@
+.ssh-bar {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.ssh-endpoint {display:flex;flex-direction:column;gap:3px;flex:1 1 300px;overflow-wrap:anywhere}
+.ssh-endpoint small,#sshFingerprint,#sshPublic {font:12px/1.55 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+#sshStage {margin-top:14px;background:#0c1625;color:#d4e2f8;border-radius:6px;overflow:hidden}
+#sshTop {padding:6px 12px;background:#192840;display:flex;align-items:center;justify-content:space-between;gap:10px}
+#sshTop button {color:#c8dcf7;background:transparent;border:1px solid #415571;padding:4px 9px;font-size:12px}
+#sshState {font-size:13px;overflow-wrap:anywhere}
+#sshState::before {content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#859ebe;margin-right:9px}
+#sshState[data-state=connected]::before {background:#57dfa8}
+#sshState[data-state=error]::before {background:#fb947f}
+#sshConsole {height:clamp(290px,56vh,820px);padding:12px;overflow:hidden;position:relative}
+#sshPlaceholder {color:#a7bcd9;padding:12px}
+#sshConsole .xterm {height:100%}
+#sshConsole .xterm-helper-textarea {padding:0;border:0}
+.ssh-footer {margin-top:12px;font-size:12px;color:var(--muted)}
+.ssh-footer span {flex:1 1 240px}
+.ssh-footer button {padding:6px 9px}
+.ssh-card {min-width:0}
+.ssh-card p {margin:10px 0;color:#485f7b}
+.ssh-card output {padding:8px 9px;background:#eff4fa;border-radius:4px;overflow-wrap:anywhere;color:#233e62}
+#sshPublic {width:100%;padding:10px;border:1px solid var(--line);border-radius:4px;background:#f4f8fd;color:#224465}
+@media(max-width:920px){.system-grid.system-general-grid{grid-template-columns:minmax(0,1fr)}}

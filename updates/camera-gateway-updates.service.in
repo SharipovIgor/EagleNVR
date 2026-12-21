@@ -1,0 +1,15 @@
+[Unit]
+Description=Camera Gateway fixed APT operations
+Requires=camera-gateway-updates.socket
+After=camera-gateway-updates.socket network.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/
+ExecStart=/usr/bin/python3 -I -B /usr/local/libexec/camera-gateway-updates/worker.py @UID@
+Restart=on-failure
+RestartSec=3
+KillMode=mixed
+TimeoutStopSec=infinity

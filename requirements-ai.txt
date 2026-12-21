@@ -1,0 +1,14 @@
+ai-edge-litert==2.5.0
+backports.strenum==1.2.8
+cffi==2.1.1
+cryptography==51.0.1
+flatbuffers==26.12.11
+ml_dtypes==0.7.0
+numpy==2.5.5
+openvino==2026.5.1
+openvino-telemetry==2026.5.1
+protobuf==7.37.1
+pycparser==3.12
+tqdm==4.70.2
+typing_extensions==4.16.0
+opencv-python-headless==4.14.0.94

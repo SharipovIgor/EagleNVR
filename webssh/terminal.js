@@ -1,0 +1,166 @@
+'use strict';
+const GatewaySSH = (() => {
+  const el=id=>document.getElementById(id);
+  const get=async()=>{
+    if(location.protocol!=='https:')throw Error('Open the VMS over HTTPS to use WebSSH.');
+    return api('/api/webssh/info');
+  };
+  const endpoint=t=>t?t.user+'@'+(t.host.includes(':')?'['+t.host+']':t.host)+':'+t.port:'No destination selected';
+  const selected=d=>d.targets.find(t=>t.name===d.selected);
+  let urlState=null, socket=null, term=null, observer=null, generation=0, assets, loading=false;
+  const state=(message,kind='')=>{
+    el('sshState').textContent=message;
+    el('sshState').dataset.state=kind;
+  };
+  function buttons(busy){
+    el('sshConnect').disabled=busy||!urlState||!!urlState.issue;
+    el('sshMode').disabled=busy;
+    el('sshDisconnect').disabled=!busy;
+  }
+  const loadScript=src=>new Promise((resolve,reject)=>{
+    const s=document.createElement('script');s.src='/webssh/'+src;
+    s.onload=resolve;s.onerror=()=>reject(Error('Missing local terminal assets.'));document.head.append(s);
+  });
+  async function enter(){
+    if(socket||loading)return;
+    const id=++generation;urlState=null;buttons(false);
+    el('sshEndpoint').textContent=location.hostname;el('sshPin').textContent='';
+    state('Reading SSH settings…');
+    try{
+      const d=await get();if(id!==generation)return;
+      urlState=d;
+      const t=selected(d);
+      el('sshEndpoint').textContent=endpoint(t);
+      el('sshPin').textContent=t?'ED25519 · '+t.fingerprint:'';
+      el('sshMode').options[1].disabled=!d.key_matches;
+      el('sshMode').value=d.key_matches?'key':'password';
+      state(d.issue||'Ready to connect',d.issue?'error':'');
+      buttons(false);
+    }catch(e){if(id===generation)state(e.message,'error')}
+  }
+  function dispose(){
+    observer?.disconnect();observer=null;term?.dispose();term=null;
+    el('sshConsole').replaceChildren();
+  }
+  function disconnect(){
+    ++generation;loading=false;
+    const old=socket;socket=null;
+    if(old)old.close(1000,'User disconnected');
+    dispose();buttons(false);state('Disconnected');
+  }
+  function leave(){disconnect();urlState=null}
+  function connectConsole(ws,id){
+    const t=term;
+    const send=bytes=>{
+      if(id!==generation||ws.readyState!==WebSocket.OPEN)return;
+      if(bytes.length>65536||ws.bufferedAmount>131072){state('Input too large. Paste smaller blocks.','error');return}
+      for(let i=0;i<bytes.length;i+=16384)ws.send(bytes.slice(i,i+16384));
+    };
+    t.onData(s=>send(new TextEncoder().encode(s)));
+    t.onBinary(s=>send(Uint8Array.from(s,c=>c.charCodeAt(0))));
+    const resize=()=>{
+      if(ws.readyState===WebSocket.OPEN&&id===generation)ws.send(JSON.stringify({cols:t.cols,rows:t.rows}));
+    };
+    t.onResize(resize);
+    ws.onopen=()=>{resize();t.focus()};
+    ws.onmessage=e=>{
+      if(id!==generation)return;
+      if(typeof e.data==='string'){
+        const d=JSON.parse(e.data);
+        if(d.state==='connected')state('SSH connected','connected');
+        if(d.state==='authenticating')state('OpenSSH · Waiting for authentication');
+      }else t.write(new Uint8Array(e.data));
+    };
+    ws.onclose=e=>{
+      if(id!==generation)return;
+      socket=null;loading=false;t.options.disableStdin=true;
+      state(e.reason || 'Connection closed. Verify the HTTPS certificate and SSH settings.',e.code===1000?'':'error');
+      buttons(false);
+    };
+    ws.onerror=()=>{if(id===generation)state('WebSocket connection failed.','error')};
+  }
+  async function connect(){
+    if(!urlState||loading||socket||urlState.issue)return;
+    const id=++generation;
+    loading=true;buttons(true);dispose();state('Opening encrypted session…');
+    try{
+      assets ||= Promise.all([loadScript('xterm.js'),loadScript('addon-fit.js')]).catch(e=>{assets=null;throw e});
+      await assets;if(id!==generation)return;
+      term=new Terminal({cursorBlink:true,allowProposedApi:false,allowTransparency:false,
+        fontFamily:'ui-monospace, Menlo, Consolas, "Liberation Mono", monospace',
+        fontSize:14,scrollback:1800,theme:{background:'#0c1625',foreground:'#dce9ff',cursor:'#55dfbc'},
+        linkHandler:{activate:()=>{}},windowOptions:{}});
+      const fit=new FitAddon.FitAddon();term.loadAddon(fit);
+      term.open(el('sshConsole'));
+      const adjust=()=>{
+        if(id!==generation||!term||!el('sshConsole').clientWidth)return;
+        const size=fit.proposeDimensions();
+        if(size)term.resize(Math.max(2,Math.min(600,size.cols)),Math.max(2,Math.min(300,size.rows)));
+      };
+      adjust();observer=new ResizeObserver(adjust);observer.observe(el('sshConsole'));
+      const auth=await api('/api/webssh/ticket',{mode:el('sshMode').value,target_id:urlState.target_id});
+      if(id!==generation)return;
+      socket=new WebSocket('wss://'+location.host+'/api/webssh/socket',['camera-gateway.v1','ticket.'+auth.ticket]);
+      socket.binaryType='arraybuffer';
+      connectConsole(socket,id);
+    }catch(e){if(id===generation){loading=false;buttons(false);state(e.message,'error')}}
+  }
+  function drawTarget(d){
+    const box=el('sshTarget');box.replaceChildren();
+    for(const s of d.targets)box.add(new Option(s.name+' · '+endpoint(s),s.name));
+    if(d.selected)box.value=d.selected;
+    box.onchange=()=>{
+      const t=d.targets.find(t=>t.name===box.value);
+      el('sshHost').textContent=t.host;el('sshPort').textContent=t.port;el('sshUser').textContent=t.user;
+      el('sshFingerprint').textContent=t.fingerprint;
+      el('sshTargetInfo').textContent=d.issue||(t.automatic?'Uses the VMS DNS name or IP address. The SSH port is independent of HTTPS.':'Approved server profile. Only the host administrator can change its address and trusted host key.');
+      el('sshSave').disabled=box.value===d.selected;
+    };
+    box.onchange();
+    el('sshSave').onclick=async()=>{
+      try{drawTarget(await api('/api/webssh/target',{name:box.value}));el('sshTargetInfo').textContent='Destination saved.'}
+      catch(e){el('sshTargetInfo').textContent=e.message}
+    };
+  }
+  async function settings(){
+    try{drawTarget(await get())}catch(e){el('sshTargetInfo').textContent=e.message;el('sshSave').disabled=true}
+  }
+  function drawKey(d){
+    el('sshOwner').textContent=d.username+' · '+endpoint(selected(d));
+    el('sshPublic').value=d.key;el('sshPublic').hidden=!d.key;
+    el('sshCopy').hidden=el('sshRevoke').hidden=!d.key;
+    el('sshGenerate').disabled=!!d.issue;el('sshGenerate').hidden=!!d.key||d.linux;
+    el('sshKeyInfo').textContent=d.issue||(d.linux?'Use your own Linux SSH password. Linux permissions and sshd policy apply.':d.key?(d.key_matches?
+      'Add this public key to the system user’s authorized_keys file. The private key stays on the gateway.':
+      'This key belongs to another server profile. Switch back or revoke it before creating a new key.'):
+      'Optional. Sign in at the OpenSSH prompt or generate a key for your own VMS account.');
+    el('sshGenerate').onclick=async()=>{
+      el('sshGenerate').disabled=true;
+      try{drawKey(await api('/api/webssh/key',{action:'generate',target_id:d.target_id}))}
+      catch(e){el('sshKeyInfo').textContent=e.message;el('sshGenerate').disabled=false}
+    };
+    el('sshRevoke').onclick=async()=>{
+      if(!confirm('Delete this key from the VMS and end active WebSSH sessions? Also remove the public key from authorized_keys on the SSH server.'))return;
+      try{await api('/api/webssh/key',{action:'revoke'});await keys()}
+      catch(e){el('sshKeyInfo').textContent=e.message}
+    };
+  }
+  async function keys(){
+    el('sshPublic').value='';el('sshGenerate').disabled=true;
+    try{drawKey(await get())}catch(e){el('sshKeyInfo').textContent=e.message}
+  }
+  el('sshCopy').onclick=async()=>{
+    try{await navigator.clipboard.writeText(el('sshPublic').value);el('sshKeyInfo').textContent='Public key copied.'}
+    catch{el('sshPublic').focus();el('sshPublic').select()}
+  };
+  el('sshConnect').onclick=connect;el('sshDisconnect').onclick=disconnect;
+  el('sshClear').onclick=()=>{term?.clear();term?.focus()};
+  el('sshConsole').addEventListener('paste',e=>{
+    const value=e.clipboardData?.getData('text')||'';
+    if(value.length>65536||(/[\r\n\x1b]/.test(value)&&!confirm('This paste contains line breaks or control characters and may run commands. Continue?'))){
+      e.preventDefault();e.stopImmediatePropagation();
+    }
+  },true);
+  window.addEventListener('pagehide',leave);
+  return {enter,leave,settings,keys};
+})();

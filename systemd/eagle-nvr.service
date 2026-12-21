@@ -1,0 +1,17 @@
+[Unit]
+Description=Eagle AI NVR Core
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+[Service]
+EnvironmentFile=-/etc/default/eagle-nvr
+User=@USER@
+WorkingDirectory=@ROOT@
+ExecStart=/usr/bin/python3 -u @ROOT@/eaglectl.py run
+Restart=always
+RestartSec=2
+TimeoutStopSec=20
+KillMode=control-group
+UMask=0077
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,1275 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Eagle AI NVR · NVR Console</title>
+<style>
+:root{color-scheme:dark;font:14px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--bg:#11171d;--panel:#1b242c;--surface:#222e38;--line:#34424e;--text:#e5edf3;--muted:#9eafbd;--accent:#40bdb1;--active:#20413f;--good:#78d7a0;--warn:#e6bd73;--bad:#ee8a80;background:var(--bg);color:var(--text)}*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit;color:inherit;max-width:100%;border:1px solid var(--line);background:#202a33;border-radius:4px;padding:8px 12px}button{cursor:pointer;white-space:nowrap}button:hover{background:#30404c;border-color:#56717f}button:disabled{opacity:.5;cursor:wait}.primary{background:#207c72;border-color:#28978b;color:#fff}.primary:hover{background:#269589}.active{border-color:var(--accent)!important;background:var(--active)!important;color:#b5f8f1}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}small,.muted{color:var(--muted)}h1,h2,h3,p{margin:0}h1{font-size:18px;letter-spacing:.2px}h2{font-size:19px;font-weight:600}h3{font-size:15px;font-weight:600}label{display:flex;flex-direction:column;gap:7px;color:#c6d2dc}input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;flex:none;cursor:pointer}input[type=range]{width:100%;accent-color:var(--accent)}[hidden]{display:none!important}
+.topbar{height:64px;display:flex;align-items:center;justify-content:space-between;gap:22px;padding:0 20px;background:#19232b;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}.brand{display:flex;align-items:center;gap:10px;white-space:nowrap}.brandmark{width:33px;height:33px;border:2px solid var(--accent);display:grid;place-items:center;border-radius:7px;color:var(--accent);font-weight:800;letter-spacing:-1px;font-size:14px}.brand small{font-size:11px}.nav{display:flex;align-items:stretch;align-self:stretch;gap:4px}.nav button{background:transparent;border:0;border-radius:0;padding:0 17px;font-weight:550;color:var(--muted);position:relative}.nav button.active{color:#e9fffc!important;background:#22343b!important}.nav button.active:after{content:"";height:3px;background:var(--accent);position:absolute;left:0;right:0;bottom:0}.top-right{display:flex;align-items:center;gap:12px;white-space:nowrap}.status-dot{width:8px;height:8px;display:inline-block;border-radius:50%;background:#61717e;flex:none}.status-dot.online{background:var(--good)}.status-dot.partial{background:var(--warn)}.top-count{display:flex;align-items:center;gap:7px;color:#b8cbd5;font-size:12px}.clock{color:#a8b9c7;font-size:12px;font-variant-numeric:tabular-nums}
+.shell{display:grid;grid-template-columns:258px minmax(0,1fr);min-height:calc(100vh - 64px)}aside{background:#19232b;border-right:1px solid var(--line);padding:17px 13px;position:sticky;top:64px;max-height:calc(100vh - 64px);overflow:auto;align-self:start}.aside-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.aside-head h2{font-size:15px}.select-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:9px 0}.select-tools button{font-size:11px;padding:5px 9px}.select-tools small{font-size:11px}.cam{display:flex;align-items:flex-start;flex-direction:row;gap:9px;padding:10px 9px;margin:5px 0;cursor:pointer;background:#202b34;border:1px solid #2f3c46;border-radius:4px}.cam.active{background:#203334!important;border-color:#365b58!important}.cam.focused{box-shadow:inset 3px 0 var(--accent)}.cam input{margin:3px 0 0}.cam-body{flex:1;min-width:0}.cam-head{display:flex;align-items:center;justify-content:space-between;gap:5px}.cam-head strong{font-size:13px;overflow-wrap:anywhere}.cam small{display:block;line-height:1.5;font-size:11px}.cam .ssid{overflow-wrap:anywhere;margin-top:2px}.cam .latency{margin-top:2px}.signal{display:inline-flex;align-items:center;gap:4px;flex-shrink:0}.signal-bars{display:inline-flex;align-items:flex-end;gap:2px;height:17px}.signal-bars i{background:#49545c;display:block;width:4px;border-radius:1px}.signal-bars i:nth-child(1){height:4px}.signal-bars i:nth-child(2){height:8px}.signal-bars i:nth-child(3){height:12px}.signal-bars i:nth-child(4){height:17px}.signal-bars[data-level="4"],.signal-bars[data-level="3"]{--signal:var(--good)}.signal-bars[data-level="2"]{--signal:var(--warn)}.signal-bars[data-level="1"]{--signal:var(--bad)}.signal-bars i.on{background:var(--signal)}.signal-unknown,.signal-value{font-size:11px;color:var(--muted)}.signal-help{font-size:11px;color:var(--warn);margin:10px 0}
+.workspace{min-width:0;padding:18px 20px 24px;max-width:1800px;width:100%;margin:auto;align-self:start}.page{min-width:0}.page-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}.page-head p{font-size:12px;color:var(--muted);margin-top:3px}.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}.pill{font-size:12px;color:#b6c8d4;background:#273843;border:1px solid #384d5b;padding:5px 9px;border-radius:4px;font-variant-numeric:tabular-nums}.video-wall{background:#090f14;border:1px solid #384954;border-radius:5px;overflow:hidden}.wall-top,.wall-bottom{background:#202c35;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;flex-wrap:wrap}.wall-top{border-bottom:1px solid var(--line)}.wall-bottom{border-top:1px solid var(--line)}.toolbar-group{display:flex;align-items:center;gap:5px;flex-wrap:wrap}.toolbar-group button{font-size:12px;padding:6px 10px}.tool-label{font-size:11px;color:var(--muted);margin-right:4px}.video-grid{display:grid;grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));gap:2px;background:#29343d;padding:2px}.tile{min-width:0;aspect-ratio:16/9;position:relative;overflow:hidden;background:#060a0e;cursor:zoom-in;border:1px solid transparent;touch-action:manipulation}.tile.focused{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.tile img{width:100%;height:100%;object-fit:contain;display:block}.tile img:not([src]){visibility:hidden}.tile .rtc-preview{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}.tile .rtc-preview[hidden]{display:none}.tile-head,.tile-rate,.tile-status{z-index:2}.tile-head{position:absolute;top:0;left:0;right:0;padding:9px 10px;display:flex;align-items:center;justify-content:space-between;gap:6px;background:linear-gradient(#070b10d9,#070b1000);font-size:12px;color:#f5f8fa}.tile-head b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tile-head .signal-bars{height:15px}.tile-actions{display:flex;align-items:center;gap:6px}.tile-mode{border:1px solid #9db2b76e;background:#0e181bd9;padding:3px 6px;font-size:11px;color:#d2e5e8;line-height:1.1}.tile-status,.tile-rate{position:absolute;bottom:7px;background:#0d161cdb;white-space:nowrap;padding:4px 7px;border-radius:3px;font-size:11px;color:#b6c6cf;font-variant-numeric:tabular-nums}.tile-status{left:8px}.tile-status.live{color:var(--good)}.tile-rate{right:8px}.tile.empty{display:grid;place-items:center;color:#60717e;cursor:default}.grid-empty{padding:60px 20px!important;text-align:center;color:var(--muted);grid-column:1/-1}.video-grid.zoomed{grid-template-columns:minmax(0,1fr)!important}.video-grid.zoomed .tile.empty,.video-grid.zoomed .tile.zoom-hidden{display:none}.video-grid.zoomed .tile{cursor:zoom-out}.video-wall:fullscreen{display:flex;flex-direction:column;background:#070b0e}.video-wall:fullscreen .video-grid{flex:1;min-height:0;align-content:center;justify-content:center;overflow:hidden}.video-wall:fullscreen .tile{max-height:calc(100vh - 100px)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:5px;margin-top:14px}.panel-head{padding:13px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.panel-body{padding:17px}.config-nav{display:flex;gap:3px;flex-wrap:wrap;border-bottom:1px solid var(--line);background:#19232b;padding:5px 8px 0}.config-nav button{border:0;border-radius:3px 3px 0 0;background:transparent;color:var(--muted);padding:10px 13px;font-size:13px}.config-nav button.active{box-shadow:inset 0 -2px var(--accent)}.selection-note{background:#1c3536;border-left:3px solid var(--accent);padding:10px 12px;color:#d3eae8;font-size:12px;margin:12px 0}.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:18px 20px;max-width:1000px}.fields input,.fields select{width:100%;min-height:37px}.fields input[type=checkbox]{width:18px;min-height:18px}.field-group{grid-column:1/-1;font-size:12px;color:#8faab6;padding-bottom:7px;border-bottom:1px solid var(--line);margin-top:9px;text-transform:uppercase;letter-spacing:.5px}.config-block{padding:18px}.config-block h3{margin-bottom:13px}.config-block .bar{margin-top:18px}.config-block .fields{margin:16px 0}.subtle{font-size:12px;color:var(--muted)}.form-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:20px}.table-scroll{overflow-x:auto}.device-table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:13px}.device-table th,.device-table td{padding:12px 14px;border-bottom:1px solid #303f4a;text-align:left;vertical-align:middle}.device-table th{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#a9bdca;background:#202e37;font-weight:500}.device-table tr:last-child td{border-bottom:0}.device-table tr.selected{background:#1c3637}.device-table button{padding:5px 9px;font-size:12px}.device-table .state{display:flex;gap:6px;align-items:center}.note-row{padding:12px 15px;color:var(--muted);font-size:12px}.metrics-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.metric{border:1px solid var(--line);background:#1b242c;border-radius:4px;padding:14px}.metric small{display:block;font-size:11px}.metric strong{display:block;font-size:24px;font-variant-numeric:tabular-nums;margin-top:4px}.system-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.system-grid .panel{margin-top:0}.system-grid label{margin-bottom:12px}.signal-status{display:flex;gap:7px;align-items:center;flex-wrap:wrap}code{color:#92ded8;overflow-wrap:anywhere}#links p{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line)}#error{color:var(--bad);font-size:13px;margin:8px 0}#error:empty,#notice:empty,#results:empty{display:none}#notice,#results{font:13px system-ui;color:#a4d9e2;white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:23px;width:min(540px,92vw)}dialog::backdrop{background:#000a}dialog h2{margin-bottom:20px}
+@media(max-width:1050px){.topbar{gap:10px;padding:0 12px}.nav button{padding:0 10px}.clock{display:none}.shell{grid-template-columns:225px minmax(0,1fr)}.workspace{padding:12px}.device-table th,.device-table td{padding:10px}.system-grid{grid-template-columns:1fr}}@media(max-width:760px){.topbar{height:auto;flex-wrap:wrap;padding:10px 12px 0;gap:6px}.brand{flex:1}.nav{width:100%;order:3;overflow:auto;height:44px}.nav button{flex:1;padding:0 11px}.shell{display:block}.workspace{padding:12px}aside{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);padding:12px}#list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.cam{margin:0;padding:7px}.cam-head strong{font-size:12px}.tile-head{padding:4px;font-size:10px}.tile-rate,.tile-status{font-size:9px;padding:2px 3px;bottom:4px}.tile-rate{right:4px}.tile-status{left:4px}.wall-top,.wall-bottom{padding:7px}.top-right{gap:6px}.fields{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.config-block{padding:12px}}
+.tile-actions{display:flex;align-items:center;gap:8px}.tile-actions button{padding:2px 7px;font-size:11px}.video-wall:fullscreen{display:flex;flex-direction:column;background:#10151a}.video-wall:fullscreen .video-grid{flex:1;min-height:0}.video-wall:fullscreen .tile{min-height:0;aspect-ratio:auto}.video-wall:fullscreen .tile img{object-fit:contain}.network-value{display:block;padding:9px 10px;min-height:37px;background:#182129;border:1px solid var(--line);border-radius:4px;color:var(--muted);font-variant-numeric:tabular-nums}.general-divider{border-top:1px solid var(--line);margin:20px 0}.system-general-grid{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}@media(max-width:1050px){.system-general-grid{grid-template-columns:1fr}} 
+:root{color-scheme:light;--bg:#e9edf2;--panel:#fff;--surface:#f4f6f9;--line:#cbd3dd;--text:#233247;--muted:#596a7e;--accent:#2469c8;--active:#dceaff;--good:#16834b;--warn:#a66b10;--bad:#bd3038}
+.topbar{background:#f8fafc;height:76px;justify-content:flex-start;gap:24px}.top-right{margin-left:auto}.brandmark{background:#2469c8;color:white;border:0}.nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:85px;color:#45566a}.nav button.active{background:#2469c8!important;color:white!important}.nav button.active:after{display:none}.nav svg,.home-tile svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.shell{grid-template-columns:minmax(0,1fr) 250px;min-height:calc(100vh - 76px)}aside{grid-column:2;grid-row:1;top:76px;background:#f8fafc;border-right:0;border-left:1px solid var(--line);max-height:calc(100vh - 76px)}.workspace{grid-column:1;grid-row:1;max-width:none;margin:0}.shell.no-sidebar{grid-template-columns:minmax(0,1fr)}.no-sidebar aside{display:none}
+button,input,select{background:#fff;color:var(--text)}button:hover{background:#e4edf9;border-color:#8da8ca}.primary{background:#2469c8;border-color:#2469c8;color:white}.primary:hover{background:#1957aa}.active{color:#164c9c!important}.cam{background:white;border-color:var(--line)}.cam.active{background:#eaf2ff!important;border-color:#a6c4ec!important}.config-nav,.wall-top,.wall-bottom{background:#f1f4f8}.device-table th{background:#e6ebf2;color:#43546b}.device-table td,.device-table th{border-color:var(--line)}.device-table tr.selected{background:#e1edff}.metric{background:white}.selection-note{background:#e8f1ff;color:#25446c}.pill,.network-value{background:#edf2f8;color:#40566f;border-color:var(--line)}label,.top-count,.clock,.field-group,code,#notice,#results{color:#43566d}.video-wall{border-color:#aab7c7}.tile-status.live{color:#79e4a7}.tile-actions button{background:#182333;color:white}.home-group{background:#f8fafc;border:1px solid var(--line);margin-bottom:14px;padding:18px 22px;border-radius:5px}.home-group h3{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:18px}.home-tiles{display:flex;flex-wrap:wrap;gap:14px}.home-tile{width:145px;min-height:110px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;white-space:normal;border-color:transparent;background:transparent}.home-tile svg{width:38px;height:38px;color:#2469c8}.home-tile small{font-size:11px}.home-tile:hover{border-color:#b4c9e5}.home-tile strong{font-size:13px}
+@media(max-width:760px){.topbar{height:auto}.nav button{min-width:70px;font-size:11px}.shell{display:flex;flex-direction:column}.workspace{order:1}aside{order:2;max-height:none}.home-tile{width:115px}}
+#config-discover .table-scroll,#config-registration .table-scroll{min-height:170px;max-height:34vh;overflow:auto;border:1px solid var(--line);background:white}#config-discover{border-bottom:1px solid var(--line)}#config-discover h3,#config-registration h3{margin-bottom:8px}#config-discover th,#config-registration th{position:sticky;top:0;z-index:1}.row-operations{display:flex;gap:5px;flex-wrap:wrap}.row-operations button{min-width:32px;height:32px;padding:3px 7px;font-size:18px;color:#2469c8;background:#f4f7fc;border:1px solid #cbd3dd;border-radius:4px}.row-operations button:hover{background:#dceaff}.nav button[hidden]{display:none!important}.nav-tab{position:relative;display:flex;align-items:stretch}.nav-tab[hidden]{display:none!important}.nav .nav-tab>button[data-page]{padding-right:22px}.nav .tab-close{position:absolute;right:3px;top:3px;display:flex;min-width:0;width:18px;height:18px;padding:0;align-items:center;justify-content:center;font-size:16px;line-height:1;border:0;background:transparent;color:#64748b;z-index:2}.nav .nav-tab:has(button.active) .tab-close{color:white}.nav .tab-close:hover{background:#b83242;color:white;border-radius:3px}#page-security table{width:100%;table-layout:fixed;min-width:0}#page-security th:nth-child(1){width:23%}#page-security th:nth-child(2){width:12%}#page-security th:nth-child(3){width:32%}#page-security th:nth-child(4){width:20%}#page-security th:nth-child(5){width:13%}#page-security td{white-space:normal;overflow-wrap:anywhere;vertical-align:middle}#page-security td button{white-space:normal;max-width:100%}.security-short{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.security-more{font-size:11px;margin-top:3px}#securityReview{max-width:min(680px,90vw);width:680px}#securityReview pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto}#videoGrid.zoomed .tile.zoom-hidden,#videoGrid.zoomed .tile.empty{display:none!important}
+</style>
+<link rel="stylesheet" href="/webssh/xterm.css">
+<link rel="stylesheet" href="/webssh/terminal.css">
+<link rel="stylesheet" href="/updates/updates.css">
+<link rel="stylesheet" href="/eagle/app.css">
+<link rel="icon" href="/eagle.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/eagle.svg">
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0c2036">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Eagle AI NVR">
+</head><body>
+<header class="topbar"><div class="brand"><img class="e-logo" src="/eagle.svg" width="49" height="49" alt=""><div><h1>Eagle AI NVR</h1><small>VIDEO MANAGEMENT</small></div></div><nav class="nav" aria-label="Main menu"><button data-page="home" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v11H3z M9 21v-7h6v7"/></svg>Home</button><button data-page="live" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>Monitor</button><button data-page="camera" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/></svg>Device Manager</button><button data-page="settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/></svg>Settings</button><button data-page="system" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M19 5l-3 3M8 16l-3 3"/></svg>System Config</button><button data-page="health" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Diagnostics</button><button data-page="account" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3"/></svg>Users &amp; Permissions</button><button data-page="security" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 6v6c0 5-4 8-9 10-5-2-9-5-9-10V6z"/><path d="m8 12 3 3 5-6"/></svg>Security Center</button><button data-page="playback" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M28 16a12 12 0 1 1-4-9M28 3v8h-8M13 10l9 6-9 6z"/></svg>Playback</button><button data-page="events" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3v5M16 24v5M3 16h5M24 16h5M7 7l4 4M21 21l4 4M7 25l4-4M21 11l4-4"/><circle cx="16" cy="16" r="5"/></svg>AI Events</button><button data-page="storage" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 5h24v9H4zm0 13h24v9H4zM8 9.5h2m4 0h1m-7 13h2m4 0h1m6-13h3m-3 13h3"/></svg>Recording</button><button data-page="ai" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 8h16v16H8zM12 12h8v8h-8zM12 3v5m8-5v5M12 24v5m8-5v5M3 12h5m-5 8h5m16-8h5m-5 8h5"/></svg>AI Settings</button><button data-page="backup" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 28V12m-6 6 6-6 6 6M9 23H7a6 6 0 0 1-1-12 10 10 0 0 1 19-1 7 7 0 0 1 0 13h-2"/></svg>Backup & Restore</button></nav><div class="top-right">
+<button id="installApp" type="button" title="Install app" aria-label="Install app"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15v5h14v-5M12 3v12m-4-4 4 4 4-4"/></svg><span>Install app</span></button>
+<span id="onlineCount" class="top-count">Checking channels</span>
+<time id="systemClock" class="clock"><strong id="headerTime"></strong><span id="headerDate"></span></time>
+<div id="userArea">
+<button type="button" id="userCenter" aria-label="User Center" aria-expanded="false" aria-controls="userMenu" disabled>
+<span class="avatar"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4.5 20a7.6 6 0 0 1 15 0"/></svg></span><span class="user-meta"><strong id="signedName"></strong><small id="signedRole"></small></span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg></button>
+<div id="userMenu" hidden role="region" aria-label="User Center">
+<div class="identity"><span class="avatar"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4.5 20a7.6 6 0 0 1 15 0"/></svg></span><div><strong id="menuName"></strong><small id="menuRole"></small></div></div>
+<button type="button" id="manageAccounts" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M1 20a6 6 0 0 1 12 0m2-15a4 4 0 0 1 0 7m2 2a6 6 0 0 1 5 6"/></svg>Users &amp; Permissions<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m10 7 5 5-5 5"/></svg></button>
+<p id="accessNote" hidden></p><button type="button" id="signOut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4H4v16h5M13 8l5 4-5 4M8 12h14"/></svg>Sign out</button></div></div></div></header>
+<div class="shell no-sidebar"><aside id="channelsPane"><div class="aside-head"><h2>Device channels</h2></div><div class="select-tools"><button id="selectAll">Select all</button><button id="clearAll">Clear</button><small id="checkedCount">0 selected</small></div><div id="list"></div><p id="signalHelp" class="signal-help" hidden></p><div class="bar"><button id="refreshStatus">Refresh status</button></div></aside>
+<main class="workspace"><nav id="nvrSettings" class="nvr-settings" aria-label="Recorder settings" hidden><strong>Settings</strong><span class="settings-group-label">DEVICES & NETWORK</span><button data-workspace="camera" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="7" width="15" height="10" rx="2"/><path d="m18 10 4-2v8l-4-2M7 20h7M10 17v3"/><circle cx="10.5" cy="12" r="3"/></svg>Camera / Devices</button><button data-workspace="system" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5m-7 5v-5h14v5"/></svg>Network</button><span class="settings-group-label">RECORDING & AI</span><button data-workspace="storage" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h2m-2 9h2M16 7.5h2m-2 9h2"/></svg>Storage & Recording</button><button data-workspace="ai" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 2v4m4-4v4m-4 12v4m4-4v4M2 10h4m-4 4h4m12-4h4m-4 4h4"/><circle cx="12" cy="12" r="2.5"/></svg>AI & Events</button><span class="settings-group-label">SYSTEM CONTROL</span><button data-workspace="account" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 9a3 3 0 0 0 0-6m2 10a5 5 0 0 1 3 5v2"/></svg>Users & Permissions</button><button data-workspace="security" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="m12 2 8 4v5c0 5-3.3 8.6-8 11-4.7-2.4-8-6-8-11V6zM8 12l3 3 5-6"/></svg>Security</button><button data-workspace="backup" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9V4h5m11 11v5h-5M4 4l5 5m11 11-5-5"/><path d="M5 16a8 8 0 0 0 11 3M19 8A8 8 0 0 0 8 5"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>Backup & Restore</button></nav><button id="changeWarning" hidden>Change the initial administrator password now ›</button><p id="error" role="alert"></p>
+<section id="page-home" class="page"><div class="e-hero"><svg class="e-city" aria-hidden="true" viewBox="0 0 760 224" preserveAspectRatio="xMaxYMid slice">
+<defs>
+<pattern id="mesh" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" stroke="#79c8f0" stroke-opacity=".15" fill="none"/></pattern>
+<linearGradient id="ceramic" x2=".15" y2="1"><stop stop-color="#fff"/><stop offset=".32" stop-color="#d7e8f7"/><stop offset=".74" stop-color="#95b2c7"/><stop offset="1" stop-color="#506e85"/></linearGradient>
+<linearGradient id="rim" x2=".6" y2="1"><stop stop-color="#f6fcff"/><stop offset=".55" stop-color="#aac4d6"/><stop offset="1" stop-color="#385872"/></linearGradient>
+<radialGradient id="optic" cx=".36" cy=".3" r=".73"><stop stop-color="#7ac5ff"/><stop offset=".22" stop-color="#29517e"/><stop offset=".51" stop-color="#04101e"/><stop offset=".72" stop-color="#0c3848"/><stop offset="1" stop-color="#020815"/></radialGradient>
+<linearGradient id="field"><stop stop-color="#3cecd0" stop-opacity="0"/><stop offset="1" stop-color="#27d6d4" stop-opacity=".22"/></linearGradient>
+</defs>
+<path fill="url(#mesh)" d="M0 0h760v224H0z"/>
+<g fill="none" stroke="#42decf" stroke-opacity=".22"><circle cx="468" cy="117" r="154"/><circle cx="468" cy="117" r="144" stroke-dasharray="1 6"/><path d="M90 0 418 126 96 224M440 0v224M0 112h760"/></g>
+<path fill="url(#field)" d="M0 13 412 108v46L0 275z"/>
+<g transform="translate(451 127) rotate(-13)">
+<path fill="url(#ceramic)" d="M169 1h56l20 88-24 10-28-71h-24z"/>
+<ellipse cx="246" cy="95" rx="23" ry="55" fill="#53748d"/><ellipse cx="239" cy="94" rx="21" ry="54" fill="url(#rim)"/>
+<path d="M0-69h157q50 4 50 68t-50 68H0z" fill="url(#ceramic)"/>
+<path d="M58-67q48 52 3 126m100-123q43 60 1 125" fill="none" stroke="#6d8a9f" stroke-opacity=".55"/>
+<path d="M-27-56Q-7-80 43-76l142 3 22 16L55-50 43-20-44-14z" fill="url(#rim)"/>
+<path d="M70-43h115" stroke="#fff" stroke-width="3" opacity=".6"/>
+<text x="103" y="4" font-family="Arial,sans-serif" font-weight="bold" font-size="11" letter-spacing="2.5" fill="#29455d">EAGLE</text>
+<g transform="scale(.84 1)">
+<circle r="71" fill="url(#rim)"/><circle r="63" fill="#0a1825" stroke="#4d6476" stroke-width="3"/>
+<circle r="54" stroke="#456078" fill="none"/><circle r="49" stroke="#7fa5c5" stroke-dasharray="2 6.1" stroke-width="4" opacity=".6"/>
+<circle r="41" stroke="#52718a" stroke-width="2" fill="url(#optic)"/><circle r="29" stroke="#3e919c" fill="none"/><circle r="20" fill="#030b18"/>
+<ellipse cx="-11" cy="-18" rx="12" ry="6" transform="rotate(-30)" fill="#c5efff" opacity=".67"/>
+<path d="M5 32q22-4 26-24" fill="none" stroke="#5dfbe1" stroke-width="3"/><circle cy="58" r="2.7" fill="#32fbd4"/>
+</g></g></svg>
+<div class="e-intro"><div class="e-kicker">EAGLE &nbsp; / &nbsp; CONTROL CENTER</div>
+<h2>System overview</h2><div class="e-counters"><div><strong id="eCount">—</strong><span>Channels</span></div><div><strong id="eOnline">—</strong><span>Receiving</span></div><div id="eRecBox"><strong id="eRecording">—</strong><span>Ready to record</span></div><div id="eAiBox"><strong id="eDetect">—</strong><span>AI active</span></div></div></div></div>
+<div class="e-group"><h3>Operation</h3><div class="e-tiles"><button data-home="live" class="e-tile"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 4h26v19H3zM10 28h12m-6-5v5M3 13h26M16 4v19"/></svg></span><strong>Monitor</strong><small>Live view</small></button><button data-home="playback" class="e-tile"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M28 16a12 12 0 1 1-4-9M28 3v8h-8M13 10l9 6-9 6z"/></svg></span><strong>Playback</strong><small>Video archive</small></button><button data-home="events" class="e-tile"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3v5M16 24v5M3 16h5M24 16h5M7 7l4 4M21 21l4 4M7 25l4-4M21 11l4-4"/><circle cx="16" cy="16" r="5"/></svg></span><strong>AI Events</strong><small>Detection history</small></button><button data-home="camera" data-tab="registration" class="e-tile"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 8h18v15H3zM21 13l8-5v15l-8-5M7 12h6"/></svg></span><strong>Device Manager</strong><small>Registered channels</small></button><button data-home="health" class="e-tile"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l4-11 6 20 4-9h6M4 5h4M24 27h4"/></svg></span><strong>Diagnostics</strong><small>Stream health</small></button></div></div>
+<div class="e-group" id="eSettings"><h3>Administration</h3><div class="e-tiles"><button data-home="settings" class="e-tile"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/></svg></span><strong>Settings</strong><small>Camera · Network · Storage · AI · System</small></button></div></div></section>
+<section id="page-storage" class="page" hidden><div class="page-head"><div><h2 id="storageTitle">Recording</h2><p id="storageDesc"></p></div><button id="diskReload">Refresh</button></div>
+<div class="recordOnly e-box"><h3>Host disks</h3><label>Physical disk or partition<select id="allDisks"><option>Reading devices…</option></select></label><p class="e-note">System and read-only disks are visible but protected. Select a storage device to see its filesystem and mount options.</p><div id="diskProposal"></div><dialog id="formatDialog"><h3>Review disk preparation</h3><p id="formatTarget"></p><p>Formatting will permanently erase this partition. Review backups, unmount the selected partition and prepare it on the host. Mount it at /mnt/eagle-recordings and register it here. This preview does not format or enable recording.</p><form method="dialog"><button>Close</button></form></dialog><strong>Check the destination carefully before saving.</strong><p>Verify the mount path, available space and retention period. New recordings will go to the selected volume. Existing files will stay on the previous volume.</p>
+<div class="bar"><button id="findMounts">Mounted disks</button><button id="findNas">Find NAS · SMB / NFS</button></div><p id="mountInfo" role="status"></p><div id="mountRows"></div>
+<dialog id="nasDialog"><div class="page-head"><h2>Discover network storage</h2><button type="button" id="nasClose" aria-label="Close NAS search">×</button></div>
+<p id="nasStatus" role="status"></p><div class="bar"><button type="button" id="nasScan">Scan network</button></div><div id="nasServers"></div>
+<div class="fields"><label>NAS hostname or IP<input id="nasHost" placeholder="nas.example.local"></label><label>Protocol<select id="nasProto"><option value="smb">SMB</option><option value="nfs">NFS</option></select></label></div>
+<div class="fields"><label>SMB username (optional)<input id="nasUser" autocomplete="off"></label><label>SMB password (optional)<input type="password" id="nasPass" autocomplete="off"></label></div><button id="nasShares" type="button">List shares</button><div id="nasShareRows"></div>
+<p class="e-note">SMB share visibility depends on credentials. NFS servers may restrict export listings. Mounts configured on this host can be registered for recording.</p></dialog></div>
+<div class="aiOnly e-box"><h3>AI Models</h3><p>Local detector catalog</p><div id="aiModels"></div><p id="aiModelStatus" role="status"></p></div>
+<div class="aiOnly e-box"><h3>Semantic Analysis</h3><p>Optional: sends event frames to the selected provider. Local detection remains independent.</p><div id="semanticForm"></div><p id="semanticStatus" role="status"></p></div>
+<div class="aiOnly e-box"><h3>GPT · Daily summary</h3><p>Optional. Sends object counts for the last 24 hours only when requested. No video, camera names or addresses are sent.</p><button id="gptRun" disabled>Summarize detections</button><p id="gptOutput" role="status"></p></div>
+<div id="eDisks" class="e-disks"></div>
+<div class="panel"><div class="panel-head"><h3>Channel policy</h3><span id="eWorker" role="status"></span></div><div class="panel-body">
+<div class="fields"><p class="recordOnly e-note">Recording pool is shared by all channels. New recordings automatically move to the next available disk when space runs low.</p>
+<label class="recordOnly">Video file duration<select id="recSegment"><option value="60">1 minute</option><option value="300">5 minutes</option><option value="1800">30 minutes</option><option value="600">10 minutes</option><option value="300">5 minutes</option></select></label><label class="recordOnly">Keep video for (days)<input type="number" min="0" max="365" id="recDays" value="0"></label><label class="recordOnly">When storage is full<select id="recOverwrite"><option value="stop">Stop recording</option><option value="overwrite">Overwrite oldest video</option></select></label>
+<label class="recordOnly">Event recording hold (seconds)<input id="recHold" type="number" min="10" max="300" step="5"></label><label class="recordOnly">Motion sensitivity (%)<input id="recMotion" type="number" min="1" max="100"></label><label class="aiOnly">AI detector<select id="recEngine"><option value="auto">Auto · Coral if available</option><option value="cpu">CPU · LiteRT</option><option value="coral-usb">Coral · USB</option><option value="coral-pci">Coral · PCIe / M.2</option></select></label>
+<label class="aiOnly">Minimum confidence (%)<input id="recConfidence" type="number" min="25" max="99"></label></div>
+<p class="e-note recordOnly">0 days means no age limit. Overwrite oldest also deletes completed Eagle video when free space falls below 512 MB, attempting to reclaim 1 GB. With stop mode, recording pauses when the disk reaches its safety reserve. Event metadata is kept separately.</p>
+<p class="e-note recordOnly">Continuous, weekly schedule, motion or AI can be assigned per camera. Events start recording on detection and extend the hold time; pre-event video is not yet buffered. Schedule uses recorder local time.</p><div id="recClasses" class="e-chips"></div><div id="recChannels"></div>
+<div class="bar"><button class="primary" id="recSave">Save settings</button><span id="recStatus" role="status"></span></div>
+</div></div></section>
+<section id="page-backup" class="page" hidden><div class="page-head"><div><h2>Backup &amp; Restore</h2><p>Encrypted settings · Cameras, users, credentials, streams, TLS and recorder policies</p></div></div>
+<div class="e-band"><div><h3>Recovery credentials</h3><p>Keep the recovery passphrase outside the VM. Video and event logs stay on the storage volume.</p></div></div>
+<div class="e-box"><div class="fields">
+<label>Current VMS password<input type="password" id="eAdmin" autocomplete="current-password"></label>
+<label>Recovery passphrase · 12+ characters<input type="password" id="ePhrase" autocomplete="new-password" minlength="12"></label>
+<label>Repeat for new backups<input type="password" id="eRepeat" autocomplete="new-password"></label></div>
+<div id="backupStatus" role="status"></div></div>
+<div class="e-backgrid">
+<div class="e-box"><h3>Manual backup</h3><p>Download an encrypted .eagle file to this device. Store a copy outside the recorder.</p><button class="primary" id="eExport">Download backup</button></div>
+<div class="e-box"><h3>Automatic backup</h3><label>Destination<select id="backupVolume"></select></label><label>Save every<select id="backupHours"><option value="1">Hour</option><option value="6">6 hours</option><option value="12">12 hours</option><option value="24">Day</option></select></label><p id="eSchedule"></p><div class="bar"><button class="primary" id="eAuto">Enable &amp; save now</button><button id="eAutoStop">Disable</button></div></div>
+<div class="e-box"><h3>Restore settings</h3><p>Verify a trusted backup before replacing current settings. For a new VM use restore.sh.</p><input type="file" id="eFile" accept=".eagle,application/octet-stream"><p id="eSummary"></p><div class="bar"><button id="eInspect">Verify backup</button><button class="primary" id="eRestore" disabled>Restore</button></div></div></div></section>
+<section id="page-playback" class="page" hidden></section><section id="page-events" class="page" hidden><div class="page-head"><div><h2>AI Events</h2><p id="evStatus" role="status"></p></div><div class="bar"><input id="evQuery" type="search" placeholder="Search: camera 1 person, car" aria-label="Search events"><label>Local date<input type="date" id="evDate"></label><button id="evSearch" class="primary">Search</button><button id="evLibrary" type="button" hidden>Face &amp; vehicle library</button></div></div><div style="border:1px solid var(--line);border-radius:6px;padding:12px;margin:12px 0"><strong>Event types</strong><div class="bar" id="evTypes" style="flex-wrap:wrap;margin:8px 0"></div><div style="border-top:1px solid var(--line);padding-top:10px"><strong id="evCameraPicker">Cameras</strong><div id="evCam" class="bar" style="flex-wrap:wrap;margin-top:8px"></div></div></div><style>
+.ev-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,1fr);gap:16px;align-items:start}
+.ev-table{border:1px solid var(--line);border-radius:6px;overflow:auto;max-height:65vh}
+.ev-table table{width:100%;border-collapse:collapse}.ev-table th{position:sticky;top:0;background:#e9eef3;color:#243444;text-align:left;white-space:nowrap}.ev-table td,.ev-table th{padding:10px 12px;border-bottom:1px solid var(--line)}
+.ev-table tbody tr{cursor:pointer}.ev-table tbody tr:hover,.ev-table tbody tr.selected{background:#dcecf8;color:#163b59}.ev-table a{color:inherit;text-decoration:none}
+.ev-preview{border:1px solid var(--line);border-radius:6px;padding:12px;position:sticky;top:12px}.ev-preview video{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;background:#101820;border-radius:4px}
+@media(max-width:900px){.ev-layout{grid-template-columns:1fr}.ev-preview{position:static}.ev-table{max-height:45vh}}
+</style><div class="ev-layout"><div class="ev-table"><table><thead><tr><th>Date</th><th>Time</th><th>Camera</th><th>Event type</th><th>Result</th><th>Confidence</th></tr></thead><tbody id="evRows"></tbody></table></div><div class="ev-preview" id="evDialog"><div class="page-head"><h3 id="evTitle">Event preview</h3><div class="bar"><button id="evPosition" type="button" hidden>Jump to event</button><a id="evExport" hidden>Export recording</a><button id="evClose">Clear</button></div></div><video id="evVideo" controls playsinline preload="metadata"></video>
+<div id="evRecognition" class="rec-card" hidden></div>
+<form id="evNameForm" class="rec-form" hidden>
+<label>Name <input id="evAssignName" maxlength="64" required placeholder="e.g. Our car"></label>
+<label>Description <input id="evAssignNote" maxlength="240" placeholder="Optional"></label>
+<label id="evConsentRow" hidden><input id="evConsent" type="checkbox"> This person gave permission to enroll.</label>
+<div class="bar"><button id="evAssignSave" type="submit">Save name</button><span id="evAssignStatus" role="status"></span></div>
+</form><div id="evHover" role="tooltip" class="rec-card rec-hover" hidden></div><p id="evError" role="status">Select an event to preview its recording.</p></div></div></section>
+<div id="archiveView" hidden><div class="page-head"><div><h2 id="archiveTitle">Playback</h2><p id="archiveStatus" role="status"></p></div>
+<div class="bar"><label>Channel<select id="pbCam"></select></label>
+<label>Local date<input type="date" id="pbDate"></label><button id="pbLoad" class="primary">Search</button></div></div>
+<div class="pb-grid"><div class="pb-left"><div class="pb-screen"><video controls playsinline id="pbVideo" preload="metadata"></video>
+<div id="pbHint">Select a recording to start playback.</div></div>
+<div class="pb-toolbar"><button id="pbPrev" aria-label="Previous recording">Previous</button><button id="pbNext">Next</button><span id="pbTime"></span><a id="pbExport" hidden download>Download MP4</a></div>
+<div class="pb-axis"><div class="pb-zoom bar"><button id="pbBack" title="Earlier">‹</button><label>Timeline scale<select id="pbZoom"><option value="86400">Day</option><option value="43200">12 hours</option><option value="21600">6 hours</option><option value="10800">3 hours</option><option value="3600">1 hour</option><option value="1800">30 minutes</option><option value="600">10 minutes</option><option value="300">5 minutes</option><option value="60">1 minute</option></select></label><button id="pbForward" title="Later">›</button><label>Go to time<input type="time" id="pbGoTime" step="1"></label><button id="pbGo">Go</button></div><svg id="pbLine" viewBox="0 0 1200 44" preserveAspectRatio="none" role="img" aria-label="Recording timeline: scroll to zoom, drag to pan"></svg>
+<div class="pb-ticks" id="pbTicks"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div></div>
+<p class="e-note"><i></i> Video &nbsp; <i></i> AI event · Scroll to zoom · Drag to pan · Click to seek</p></div>
+<div class="pb-side"><div class="bar"><button id="pbList">Recordings</button><button id="pbEvents">AI Events</button></div><select id="pbFilter" aria-label="Object type" hidden></select><div id="pbItems"></div></div></div>
+</div>
+<dialog id="installHelp"><h2>Install Eagle AI NVR</h2><p id="installText"></p><div class="bar"><button id="installOK" class="primary">Close</button></div></dialog><section id="page-live" class="page" hidden>
+<div class="page-head"><h2>Live View</h2><p id="liveSummary">Live video channels</p></div>
+<div class="video-wall" id="videoWall">
+<div class="wall-top"><div class="toolbar-group"><button id="liveMain">Main</button><button id="liveSub" class="active">Sub</button><button id="stopLive">Stop</button></div>
+<button type="button" id="showRates" title="Show FPS and bitrate" aria-pressed="true">FPS / kbps</button><span id="liveLabel">Sub stream</span><span id="visibleChannels"></span><button type="button" id="openChannels" aria-controls="channelsPane" aria-expanded="false">☷ Show channels</button></div>
+<div id="videoGrid" class="video-grid"><p class="grid-empty">Select a camera</p></div>
+<div class="wall-bottom">
+<div class="toolbar-group layouts" role="group" aria-label="Layout"><span class="tool-label">Layout</span><button type="button" data-layout="auto" aria-pressed="true" title="Automatic layout" class="active">Auto</button>
+<button type="button" data-layout="4" aria-label="2 × 2 grid" title="2 × 2 · 4 cameras" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true" stroke="currentColor" stroke-width="1.7" fill="none"><rect x="4" y="4" width="24" height="24" rx="1.5"/><path d="M16 4v24M4 16h24"/></svg></button><button type="button" data-layout="16" aria-label="4 × 4 grid" title="4 × 4 · 16 cameras" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true" stroke="currentColor" stroke-width="1.7" fill="none"><rect x="4" y="4" width="24" height="24" rx="1.5"/><path d="M10 4v24M4 10h24M16 4v24M4 16h24M22 4v24M4 22h24"/></svg></button><button type="button" data-layout="64" aria-label="8 × 8 grid" title="8 × 8 · 64 cameras" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true" stroke="currentColor" stroke-width="1" fill="none"><rect x="4" y="4" width="24" height="24" rx="1.5"/><path d="M7 4v24M4 7h24M10 4v24M4 10h24M13 4v24M4 13h24M16 4v24M4 16h24M19 4v24M4 19h24M22 4v24M4 22h24M25 4v24M4 25h24"/></svg></button></div>
+<div id="wallPager" role="group" aria-label="Camera pages">
+<button id="wallPrevious" type="button" title="Previous page (←)" aria-label="Previous page" disabled><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></button>
+<output id="wallIndicator" aria-live="polite">0 / 0</output>
+<button id="wallNext" type="button" title="Next page (→)" aria-label="Next page" disabled><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button></div>
+<div class="toolbar-group wall-actions">
+<button id="restoreGrid" hidden title="Restore grid" aria-label="Restore grid"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4zM12 4v16M4 12h16"/></svg></button>
+<button id="captureFrame" title="Save current preview frame" aria-label="Snapshot"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg><span>Snapshot</span></button>
+<button id="fullScreen" aria-pressed="false" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg><span id="screenText">Full screen</span></button>
+</div></div></div>
+</section>
+<section id="page-camera" class="page" hidden><div class="page-head"><div><h2>Camera configuration</h2><p>Manage registered channels and camera parameters</p></div></div>
+<div class="panel">
+<div id="config-discover" class="config-block" hidden><h3>Discovered devices</h3><p id="searchStatus" class="muted">Run a search to discover cameras on the network.</p><div class="table-scroll"><table class="device-table"><thead><tr><th>Select</th><th>IP address</th><th>MAC address</th><th>Model / Serial</th><th>Protocol / Status</th><th>Action</th></tr></thead><tbody id="foundRows"></tbody></table></div><div class="bar"><button id="searchCameras" class="primary">Search cameras</button><button id="addFound" disabled>Add selected</button></div></div>
+<div id="config-registration" class="config-block"><h3>Registered devices</h3><div class="table-scroll"><table class="device-table"><thead><tr><th>Channel</th><th>Status</th><th>IP address</th><th>MAC address</th><th>Connection</th><th>Operation</th></tr></thead><tbody id="registeredRows"></tbody></table></div><p class="note-row" id="registeredCount"></p><div class="bar"><button id="addCamera">Manual Add</button><button id="refreshRegistered">Refresh status</button></div></div>
+<div id="detail" hidden><div class="panel-body" id="referenceBar"><div class="bar"><button id="deviceBack">‹ Device Manager</button><strong id="configCameraName"></strong></div><div class="selection-note" id="selectionNote"></div><form id="channelNameForm" class="channel-name-form"><label>Channel name<input id="channelNameInput" maxlength="48" placeholder="Camera name"></label><button type="submit" class="primary">Save name</button><span id="channelNameStatus" role="status"></span></form><nav class="camera-settings-tabs" aria-label="Camera settings"><button type="button" data-config="connection">Username &amp; Password</button><button type="button" data-config="network">Network</button><button type="button" data-config="encode">Video Settings</button><button type="button" data-config="image">Image Settings</button><button type="button" data-config="time">Date &amp; Time</button><button type="button" data-config="osd">OSD</button></nav></div>
+<div class="config-block" id="config-osd" hidden><h3>Live View OSD</h3><p class="e-note">Overlay on this recorder only. Recordings and camera firmware stay unchanged.</p>
+<form id="osdForm"><div class="fields"><label>Channel label<input id="osdTitle" maxlength="48" placeholder="Camera name"></label><label>Position<select id="osdPosition"><option value="left">Top left</option><option value="center">Top center</option></select></label></div>
+<label><input type="checkbox" id="osdName"> Show name</label><label><input type="checkbox" id="osdTime"> Show local date and time</label><button class="primary">Save OSD</button></form></div>
+<div id="config-encode" class="config-block" hidden><h3>Video encoding</h3><div class="bar"><button id="mainTab" class="active">Main stream</button><button id="subTab">Sub stream</button><button id="refresh">Read settings</button></div><p id="codec" class="muted"></p><form id="settings"><div class="fields" id="fields"></div><div class="form-actions"><button class="primary" type="submit">Apply encoding</button></div></form></div>
+<div id="config-image" class="config-block" hidden><h3>Image parameters</h3><p class="subtle">Controls reported as writable by the camera.</p><div class="bar"><button id="readImage">Read image settings</button></div><form id="imageForm"><div id="imageFields" class="fields"></div><div class="form-actions"><button class="primary">Apply image settings</button></div></form></div>
+<div id="config-time" class="config-block" hidden><h3>Camera time synchronization</h3><form id="ntpForm"><div class="fields"><label>NTP server<input id="ntp" placeholder="IP or DNS name" required></label><label>Camera timezone<select id="timezone"></select></label></div><div class="form-actions"><button type="button" id="timeBtn">Read camera time</button><button class="primary" type="submit">Configure NTP</button><button type="button" id="browserSync">Sync with browser (NTP off)</button></div><p id="clock" class="muted"></p></form></div>
+<div id="config-network" class="config-block" hidden><h3>IPv4 network configuration</h3><p id="networkCurrent" class="muted"></p><form id="networkForm"><div class="fields"><label>Addressing mode<select id="networkMode"><option value="dhcp">DHCP</option><option value="static">Static IP</option></select></label><label id="networkStaticIP">IP address<input id="networkIP" required placeholder="172.20.14.50"></label><label id="networkStaticMask">Subnet mask<input id="networkMask" required placeholder="255.255.255.0"></label><label id="networkStaticGateway">Default gateway<input id="networkGateway" required placeholder="172.20.14.1"></label><label id="networkDHCPIP" hidden>Current IP address<output class="network-value" id="networkCurrentIP">—</output></label><label id="networkDHCPMask" hidden>Reported subnet mask<output class="network-value" id="networkCurrentMask">—</output></label><label id="networkDHCPGateway" hidden>Reported gateway<output class="network-value" id="networkCurrentGateway">—</output></label></div><div class="form-actions"><button id="readNetwork" type="button">Read network settings</button><button id="saveNetwork" class="primary" type="submit" disabled>Apply network settings</button></div><p class="subtle">IP settings apply only to the selected camera. Changing its address may temporarily disconnect video. The gateway permits addresses in its configured camera subnet.</p></form><form id="reconnectForm" hidden><h3>Reconnect camera</h3><div class="fields"><label>New camera IP address<input id="reconnectIP" required></label></div><div class="form-actions"><button class="primary">Verify and reconnect</button></div></form><p id="networkStatus" role="status"></p></div>
+<div id="config-connection" class="config-block" hidden><h3>Camera connection credentials</h3><form id="camAuth"><div class="fields"><label>Username<input id="camUser" required autocomplete="off"></label><label>Password<input id="camPass" type="password" autocomplete="new-password" placeholder="Empty if camera has no password"></label></div><div class="form-actions"><button class="primary">Verify and save</button><small>Updates gateway login, not the account on the camera.</small></div></form><h3 style="margin-top:24px">Device information</h3><p id="deviceInfo" class="muted"></p><button id="readDevice">Read device information</button></div>
+
+<div class="panel-body"><p id="notice" role="status"></p><pre id="results" role="status"></pre></div></div><p id="noSelection" class="note-row" hidden>Select a camera in the channel list.</p></div></section>
+<section id="page-security" class="page" hidden>
+  <div class="page-head"><div><h2>Security Center</h2><p>System security &amp; maintenance</p></div></div>
+  <nav id="maintenanceTabs" aria-label="Security Center">
+    <button id="securityChecks" data-view="checks" aria-pressed="true">Статус</button>
+    <button id="securityUpdates" data-view="updates" aria-pressed="false">Обновления</button>
+    <button id="securitySSH" data-view="terminal" aria-pressed="false">WebSSH</button>
+  </nav>
+  <div id="updatesPane" class="maintenance-pane" hidden lang="ru">
+    <div class="updates-head">
+      <div><h3>Обновления системы</h3><div id="updateMeta" class="muted"></div></div>
+      <button id="updateScan">Проверить обновления</button>
+    </div>
+    <p id="updateMessage" role="status" aria-live="polite"></p>
+    <progress id="updateProgress" max="100" hidden></progress>
+    <div class="update-list" id="updateList" hidden>
+      <table aria-label="Доступные обновления">
+        <thead><tr><th>Пакет</th><th>Текущая версия</th><th>Новая версия</th><th>Действие</th><th>Репозиторий</th></tr></thead>
+        <tbody id="updateRows"></tbody>
+      </table>
+    </div>
+    <div id="updateFoot" hidden>
+      <button id="updateApply" class="primary" disabled>Обновить</button>
+      <button id="updateCancel">Отмена</button>
+      <strong id="updateCount"></strong>
+    </div>
+    <p id="updateNotice"></p>
+    <p id="updateRestart" hidden>Система сообщает, что требуется перезагрузка. Запланируйте её отдельно.</p>
+  </div>
+  <div id="terminalPane" class="maintenance-pane" hidden>
+    <div class="ssh-bar">
+      <div class="ssh-endpoint"><strong id="sshEndpoint"></strong><small id="sshPin"></small></div>
+      <select aria-label="SSH authentication" id="sshMode">
+        <option value="password">SSH password</option>
+        <option value="key">Personal SSH key</option>
+      </select>
+      <button class="primary" id="sshConnect" disabled>Connect</button>
+      <button id="sshDisconnect" disabled>Disconnect</button>
+    </div>
+    <div id="sshStage">
+      <div id="sshTop"><span id="sshState" role="status"></span><button id="sshClear">Clear</button></div>
+      <div id="sshConsole" aria-label="WebSSH terminal"><p id="sshPlaceholder">Select a sign-in method, then choose Connect.</p></div>
+    </div>
+    <div class="ssh-bar ssh-footer"><span>OpenSSH · 15 min idle timeout · Leaving this tab ends the session.</span>
+      <button id="sshConfigure">System Config</button><button id="sshManage">My SSH key</button></div>
+  </div>
+  <div id="checksPane" class="maintenance-pane">
+  <div class="updates-head"><h3>Security checks</h3><div class="ssh-bar">
+    <button id="securityRefresh">Run security check</button>
+    <button class="primary" id="quickUpdate">Проверить обновления</button>
+  </div></div><p id="securityStatus"></p><pre id="securityPlan" hidden style="white-space:pre-wrap"></pre><dialog id="securityReview"><h3 id="securityReviewTitle"></h3><p id="securityReviewDetail"></p><p id="securityUpdateNotice"></p><div class="form-actions"><button type="button" id="securityReviewClose">Close</button></div></dialog><dialog id="securityConfirm"><form id="securityFixForm"><h3>Confirm security action</h3><p id="securityFixLabel"></p><label>VMS administrator password<input id="securityPassword" type="password" autocomplete="current-password" required></label><button type="submit">Confirm</button><button type="button" id="securityCancel">Cancel</button></form></dialog><div class="table-scroll"><table class="device-table"><thead><tr><th>Check</th><th>Status</th><th>Details</th><th>Recommendation</th><th>Action</th></tr></thead><tbody id="securityRows"></tbody></table></div></div></section>
+<section id="page-system" class="page" hidden><div class="page-head"><h2>System Configuration</h2></div>
+<section id="networkConfig" aria-labelledby="networkHeading">
+<div class="net-head"><h3 id="networkHeading">Network Configuration</h3>
+<div role="group" aria-label="Network Configuration">
+<button type="button" data-network="general" aria-controls="networkGeneral" aria-pressed="true">General</button>
+<button type="button" data-network="rtsp" aria-controls="networkRtsp" aria-pressed="false">RTSP Server</button>
+</div></div>
+<div id="networkGeneral" class="system-grid system-general-grid"><div class="panel"><div class="panel-head"><h3>IP settings &amp; time</h3></div><div class="panel-body"><form id="panelSettings"><label>Default NTP server<input id="defaultNtp" placeholder="IP or DNS name"></label><button class="primary">Save &amp; apply to all cameras</button><p id="ntpGlobalStatus" class="note-row" style="white-space:pre-wrap" role="status"></p></form><div class="general-divider"></div><div id="interfaceCards"></div>
+<div class="network-section"><h3>Traffic separation</h3><p class="e-note">Select the camera input and client output independently. Both may use the same physical Ethernet port with different VLAN IDs.</p>
+<div class="network-role-grid">
+<div class="fields"><label>Camera input<select id="inputNic"></select></label><label>RTSP output<select id="outputNic"></select></label></div>
+</div>
+<button id="saveRoles">Apply roles</button><button id="autoRoles">Automatic</button><p id="roleResult" role="status"></p></div>
+<div class="network-section"><div class="page-head"><h3>802.1Q VLANs</h3><button type="button" id="vlanNew">Add VLAN</button></div>
+<div class="table-scroll"><table class="device-table"><thead><tr><th>Interface</th><th>Parent</th><th>Tag</th><th>Address</th><th>Role</th></tr></thead><tbody id="vlanRows"></tbody></table></div>
+<p id="vlanResult" role="status"></p><dialog id="vlanDialog"><form id="vlanForm"><h2>Add VLAN interface</h2><p>Prepare the tagged VLAN on your switch. This creates a new static interface without changing the parent or default gateway.</p><div class="fields"><label>Ethernet parent interface<select id="vlanParent" required></select></label><p class="e-note">Create multiple tagged VLANs on the same Ethernet port. Wi-Fi station interfaces are not offered for VLAN creation.</p><label>VLAN ID<input id="vlanTag" type="number" min="1" max="4094" required></label><label>IPv4 address / prefix<input id="vlanAddress" placeholder="172.20.15.1/24" required></label></div><div class="bar"><button class="primary">Create VLAN</button><button type="button" id="vlanCancel">Cancel</button></div><p id="vlanDialogStatus" role="status"></p></form></dialog></div>
+<details id="editInterface"><summary>Edit selected interface</summary><form id="hostNetwork"><div class="fields"><label>Hostname<input id="hostName" required maxlength="63"></label><label hidden>Network interface<select id="hostInterface"></select></label><label>Addressing mode<select id="hostMode"><option value="static">Static IP</option><option value="dhcp">DHCP</option></select></label><label id="hostStaticIP">IP address<input id="hostIP" required></label><label id="hostStaticMask">Subnet mask<input id="hostMask" required></label><label id="hostStaticGateway">Default gateway<input id="hostGateway"></label><label id="hostDHCPIP" hidden>Current IP address<output class="network-value" id="hostCurrentIP">—</output></label><label id="hostDHCPMask" hidden>Current subnet mask<output class="network-value" id="hostCurrentMask">—</output></label><label id="hostDHCPGateway" hidden>Current gateway<output class="network-value" id="hostCurrentGateway">—</output></label></div><div class="form-actions"><button id="refreshHost" type="button">Read system settings</button><button class="primary" id="saveHost" type="submit" disabled>Apply network settings</button></div></form></details>
+<details id="dhcpPanel"><summary>Camera DHCP server · Manual only</summary><p id="dhcpLabel"></p>
+<div class="fields"><label>First address<input id="leaseFirst"></label><label>Last address<input id="leaseLast"></label></div>
+<button id="dhcpPlan">Review DHCP configuration</button><pre id="dhcpPreview"></pre>
+<p class="e-note">Use only on an isolated camera network with no other DHCP server. Apply the reviewed range on the host using eagle-host.py. This preview never starts DHCP.</p></details>
+<div id="hostPending" class="bar" hidden><button class="primary" id="confirmHost">Confirm new settings</button><button id="rollbackHost">Restore previous settings</button></div><p id="hostReason" class="note-row"></p><p id="hostStatus" role="status"></p></div></div>
+  <div class="panel ssh-card"><div class="panel-head"><h3>WebSSH · Server</h3></div><div class="panel-body">
+    <label>Approved destination<select id="sshTarget"></select></label>
+    <div class="fields"><label>DNS name or IP address<output id="sshHost"></output></label>
+      <label>SSH port<output id="sshPort"></output></label><label>System user<output id="sshUser"></output></label></div>
+    <label>Host key · Ed25519<code id="sshFingerprint"></code></label>
+    <p id="sshTargetInfo" role="status"></p>
+    <div class="form-actions"><button id="sshSave" class="primary" disabled>Save destination</button>
+    <button id="sshFromConfig">Open WebSSH</button></div>
+  </div></div></div>
+<section id="networkRtsp" aria-label="RTSP Server" hidden>
+<div class="e-band"><div><h3>RTSP Server</h3><p id="rtspInfo" role="status"></p></div><div class="e-row"><button type="button" id="rtspReload">Refresh</button><label class="e-toggle"><input id="rtspMaster" aria-label="Publish RTSP streams" type="checkbox" role="switch" disabled><span id="rtspMasterText">Server</span></label></div></div>
+<p class="e-note">Controls external access to both streams. Local monitoring, recording and AI continue independently.</p>
+<div id="eStreams" class="e-stack"></div></section>
+</section>
+</section><section id="page-account" class="page" hidden><div class="page-head"><div><h2>Users &amp; Permissions</h2><p>Manage users and access roles</p></div></div><div class="panel"><div class="panel-head"><h3>Users</h3><button id="newUser">Add user</button></div><div class="panel-body"><table class="device-table"><thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Operation</th></tr></thead><tbody id="userRows"></tbody></table><dialog id="deleteDialog"><form id="deleteUser"><h3>Delete <span id="deleteName"></span>?</h3><label>Password of your signed-in administrator (not the user being deleted)<input type="password" required id="deleteConfirm" autocomplete="current-password"></label><button class="primary">Delete</button><button type="button" id="deleteCancel">Cancel</button><p id="deleteMsg" role="status"></p></form></dialog><dialog id="userAdminDialog"><form id="userAdminAuth"><h3>Administrator confirmation</h3><p>Enter the password of your signed-in administrator account.</p><label>Administrator password<input id="userAdminPassword" type="password" autocomplete="current-password" required></label><div class="bar"><button class="primary">Confirm</button><button type="button" id="userAdminCancel">Cancel</button></div></form></dialog><form id="userForm" hidden><h3 id="userEditTitle">Edit user</h3><p id="userEditNote" class="e-note"></p><div class="fields"><div style="min-width:0"><label>Username<input id="userName" required></label><small class="e-note" style="display:block;max-width:240px;white-space:normal;line-height:1.5;margin-top:10px">Password requirements:<br>At least 8 characters<br>Uppercase and lowercase letters<br>At least one number<br>At least one special character<br>Recommended: 12+ characters</small></div><div style="display:flex;flex-direction:column;gap:10px"><label id="oldUserField">Current password<input type="password" id="oldUserPass" autocomplete="current-password"></label><label>New password<input id="userPassword" type="password" autocomplete="new-password"></label><label id="repeatUserField">Repeat password<input type="password" id="repeatUserPass" autocomplete="new-password"></label></div><label id="adminConfirmField">Confirm your admin password<input type="password" id="adminConfirm" required autocomplete="current-password"></label><label>Role<select id="userRole"><option value="admin">Administrator</option><option value="operator">Operator</option><option value="viewer">Viewer</option></select></label><label><input type="checkbox" id="userEnabled" checked> Enabled</label></div><div class="bar"><button class="primary">Save user</button><button type="button" id="cancelUserEdit">Cancel</button></div></form><p id="userStatus" role="status"></p></div></div>
+  <div class="panel ssh-card"><div class="panel-head"><h3>My WebSSH key</h3><small id="sshOwner"></small></div>
+    <div class="panel-body">
+      <p id="sshKeyInfo" role="status"></p>
+      <textarea id="sshPublic" readonly hidden rows="3" aria-label="OpenSSH public key"></textarea>
+      <div class="form-actions"><button id="sshGenerate" class="primary" disabled>Generate Ed25519 key</button>
+      <button id="sshCopy" hidden>Copy public key</button><button id="sshRevoke" hidden>Revoke key</button>
+      <button id="sshFromAccount">Open WebSSH</button></div>
+    </div>
+  </div></section>
+<section id="page-health" class="page" hidden><div class="page-head"><div><h2>Channel diagnostics</h2><p>Live measurements from camera and gateway</p></div><button id="refreshHealth">Refresh</button></div><div class="metrics-grid"><div class="metric"><small>Registered channels</small><strong id="metricRegistered">—</strong></div><div class="metric"><small>Channels receiving video</small><strong id="metricOnline">—</strong></div><div class="metric"><small>Active streams</small><strong id="metricStreams">—</strong></div><div class="metric"><small>Total video ingress</small><strong id="metricRate">—</strong></div></div><div class="panel"><div class="panel-head"><h3>Channel status</h3></div><div class="table-scroll"><table class="device-table"><thead><tr><th>Channel</th><th>SSID</th><th>Connection</th><th>Ping</th><th>Main bitrate / FPS</th><th>Sub bitrate / FPS</th><th>Max gap</th></tr></thead><tbody id="healthRows"></tbody></table></div></div>
+<div id="diagAdmin" class="panel" hidden><div class="panel-head"><h3>System resources and event logs</h3><div class="bar"><button id="diagExport">Export shown logs</button><button id="diagRefresh">Refresh logs</button></div></div><div class="panel-body">
+<p id="diagResources" role="status"></p><div id="diagProcesses"></div>
+<div class="fields"><label>Log retention (days)<input id="diagDays" type="number" min="1" max="365" required></label><label><input id="diagForward" type="checkbox"> Forward to syslog (UDP)</label><label>Collector IP<input id="diagHost" placeholder="192.168.1.100"></label><label>Port<input id="diagPort" type="number" min="1" max="65535"></label></div>
+<p class="e-note">UDP syslog is unencrypted and delivery is not guaranteed. Use a trusted internal collector. Local logs are kept independently (up to 200,000 entries).</p><button id="diagSave" class="primary">Save log settings</button><p id="diagStatus" role="status"></p>
+<div class="bar"><label>Severity<select id="diagLevel"><option value="">All</option><option>info</option><option>warning</option><option>error</option></select></label><label>Source<input id="diagSource" placeholder="cam1_main"></label><button id="diagFilter">Filter</button></div>
+<div class="table-scroll"><table class="device-table"><thead><tr><th>Time</th><th>Level</th><th>Source</th><th>Event</th><th>Detail</th></tr></thead><tbody id="diagRows"></tbody></table></div></div></div></section>
+</main></div>
+<dialog id="discoveredIP">
+<h2>Configure discovered camera</h2><p id="discIdentity"></p>
+<form id="discForm"><div class="fields">
+<label>Protocol<select id="discProtocol"><option value="auto">Auto</option><option value="onvif">ONVIF</option><option value="netsdk">NetSDK</option></select></label>
+<label>Detected protocol<output id="discDetected"></output></label>
+<label>Camera username<input id="discUser" value="admin" autocomplete="off" required></label>
+<label>Camera password<input id="discPass" type="password" autocomplete="new-password"></label>
+<label>New IP<input id="discIP" inputmode="decimal" required></label>
+<label>Subnet mask<input id="discMask" required></label>
+<label>Gateway<input id="discGW" required></label></div>
+<p id="discStatus" role="status" class="note-row"></p>
+<div class="form-actions"><button type="button" id="discRead">Read camera</button><button id="discApply" type="submit">Apply IP</button><button class="primary" id="discRegister" type="submit">Apply IP &amp; register</button><button type="button" id="discCancel">Cancel</button></div></form></dialog>
+<dialog id="addDialog"><h2>Register camera</h2>
+<p id="addIdentity" class="note-row"></p><form id="addForm"><div class="fields">
+<label>Protocol<select id="newProtocol"><option value="auto">Auto</option><option value="onvif">ONVIF</option><option value="netsdk">NetSDK</option><option value="rtsp">Generic RTSP</option><option value="samsung">Samsung / Hanwha</option><option value="hikvision">Hikvision</option><option value="dahua">Dahua</option><option value="axis">Axis</option><option value="reolink">Reolink</option></select></label>
+<label>IP address<input id="newIP" inputmode="decimal" required></label>
+<label>Connection<select id="newMedium"><option value="auto">Auto</option><option value="ethernet">Ethernet</option><option value="wifi">Wi-Fi</option></select></label>
+<label id="portField" hidden>ONVIF port<input id="newPort" type="number" min="1" max="65535" placeholder="80"></label>
+<label id="mainField">Main RTSP URL<input id="newMain" placeholder="Optional for brand preset"></label>
+<label id="subField">Sub RTSP URL<input id="newSub" placeholder="Optional"></label>
+<label>Camera username<input id="newCameraUser" value="admin" required></label><label>Camera password<input id="newPass" type="password" autocomplete="new-password"></label></div>
+<div class="form-actions"><button class="primary">Verify and add</button><button type="button" id="addCancel">Cancel</button></div><p id="addStatus" class="note-row" role="status"></p></form></dialog>
+<dialog id="evLibraryDialog"><div class="page-head"><h2>Face &amp; vehicle library</h2><button id="evLibraryClose">Close</button></div>
+<p>Open a face or license plate in AI Events to add it to this library.</p><p id="evLibraryStatus" role="status"></p>
+<div id="evLibraryRows"></div></dialog>
+<script src="/eagle/app.js"></script>
+<script src="/updates/updates.js"></script>
+<script src="/webssh/terminal.js"></script>
+<script nonce="__PANEL_NONCE__">
+const $=id=>document.getElementById(id);let cameras={},stats={},selected='',checked=new Set(),stream='main',live='sub',seq=0,layout='auto',gridController=null,gridEpoch=0,gridTimer,tiles=new Map(),busy=false,zoomed='',page='home',configTab='registration',streamModes=new Map(),imageSeq=0;
+$('discCancel').onclick=()=>$('discoveredIP').close();
+$('addCancel').onclick=()=>$('addDialog').close();
+const modeFor=n=>streamModes.get(n)||live||'sub';
+async function api(path,body){const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Camera-Panel':'1'},body:JSON.stringify(body)});if(r.status===401&&location.protocol==='https:'){location.replace('/login');throw Error('Session expired')}let d;try{d=await r.json()}catch{throw Error('HTTP '+r.status)}if(!r.ok)throw Error(d.error||r.status);return d}
+function error(e){$('error').textContent=e.message||String(e)}
+const signalReasons={camera_no_rssi:'Camera does not report RSSI',camera_unreachable:'Camera telemetry unavailable'};
+function ethernetIcon(showValue){
+  const wrap=document.createElement('span'),ns='http://www.w3.org/2000/svg';
+  wrap.className='signal';wrap.title='Ethernet';wrap.setAttribute('role','img');wrap.setAttribute('aria-label','Ethernet');
+  const icon=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+  for(const [key,value] of Object.entries({width:21,height:21,viewBox:'0 0 24 24',stroke:'#2675bb',fill:'none','stroke-linecap':'round','stroke-linejoin':'round','stroke-width':'1.8','aria-hidden':'true'}))icon.setAttribute(key,value);
+  path.setAttribute('d','M3 4h18v12h-4v4H7v-4H3z M7 4v5m3-5v5m4-5v5m3-5v5 M10 16h4');
+  icon.append(path);wrap.append(icon);if(showValue)wrap.append('Ethernet');return wrap
+}
+function signal(n,showValue=false){if(stats[n]?.medium==='ethernet')return ethernetIcon(showValue);const d=stats[n]||{},level=d.bars,known=Number.isInteger(level)&&level>=1&&level<=4;const wrap=document.createElement('span'),bars=document.createElement('span');wrap.className='signal';bars.className='signal-bars';bars.dataset.level=known?level:'unknown';let title=known?d.rssi+' dBm · '+level+'/4 bars':(d.station_signal_raw!=null?'Camera reports signal '+d.station_signal_raw+' (scale unconfirmed)':signalReasons[d.signal_state]||'Checking Wi-Fi signal');wrap.title=title;wrap.setAttribute('aria-label',title);wrap.setAttribute('role','img');for(let i=1;i<=4;i++){let bar=document.createElement('i');if(known&&i<=level)bar.className='on';bars.append(bar)}wrap.append(bars);if(!known||showValue){let label=document.createElement('span');label.className=known?'signal-value':'signal-unknown';label.textContent=known?d.rssi+' dBm':'?';wrap.append(label)}return wrap}
+function rate(n,mode){const d=stats[n]?.[mode];return d?.kbps!=null?(d.kbps>=1000?(d.kbps/1000).toFixed(2)+' Mbps':Math.round(d.kbps)+' kbps')+' · '+d.fps+' fps':d?.fps?d.fps+' fps':'—'}
+function latency(n){const d=stats[n];return !d?'Checking…':d.ping_ms==null?'No ping reply':d.ping_ms+' ms'}
+function previewStats(n,img){
+  const size=img.naturalWidth?img.naturalWidth+'×'+img.naturalHeight+' · ':'';
+  return size+rate(n,modeFor(n));
+}
+function render(){
+  $('list').replaceChildren();
+  for(const [n,ip] of Object.entries(cameras)){
+    const row=document.createElement('label'),check=document.createElement('input'),body=document.createElement('div'),head=document.createElement('div'),t=document.createElement('strong'),ssid=document.createElement('small'),lat=document.createElement('small');
+    row.className='cam'+(checked.has(n)?' active':'')+(n===selected?' focused':'');check.type='checkbox';check.checked=checked.has(n);check.disabled=busy;check.setAttribute('aria-label','Select '+n);check.onchange=()=>toggle(n,check.checked);
+    body.className='cam-body';head.className='cam-head';t.textContent=channelName(n)+' · '+ip;ssid.className='ssid';ssid.textContent=stats[n]?.ssid||'Wi-Fi';lat.className='latency';lat.textContent=latency(n);const flows=document.createElement('small');flows.className='latency channel-rates';flows.textContent='Main '+rate(n,'main')+' / Sub '+rate(n,'sub');head.append(t,signal(n));body.append(head,ssid,lat,flows);row.append(check,body);$('list').append(row);
+  }
+  $('checkedCount').textContent=checked.size+' selected';$('selectAll').disabled=busy;$('clearAll').disabled=busy;
+  for(const [n,t] of tiles){t.sig.replaceChildren(signal(n));t.el.classList.toggle('focused',n===selected);if(t.rate)t.rate.textContent=previewStats(n,t.img)}
+  if(selected){$('configCameraName').textContent=channelName(selected)+' · '+cameras[selected];$('selectionNote').hidden=true}
+  renderTables();renderReference();
+  const reason=Object.values(stats).find(d=>d.signal_state&&d.signal_state!=='ok')?.signal_state,help=$('signalHelp');help.hidden=!reason;help.textContent=reason?signalReasons[reason]||'Wi-Fi measurements unavailable':'';
+}
+async function refreshStatus(){try{stats=await api('/api/status');render()}catch(e){error(e)}}
+function focus(n){if(!checked.has(n)||busy||n===selected)return;selected=n;++seq;++imageSeq;$('clock').textContent='';$('camPass').value='';render();if(page==='camera')loadConfig()}
+const wall=$('videoWall'),grid=$('videoGrid');
+const chosenNames=()=>Object.keys(cameras).filter(n=>checked.has(n)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+let wallPage=0,wallPageCount=0,gridLimit=0,gridFirst=0;
+const layoutChoices=[...document.querySelectorAll('[data-layout]')];
+function markLayout(){
+  for(const b of layoutChoices){
+    b.classList.toggle('active',layout===b.dataset.layout);
+    b.setAttribute('aria-pressed',String(layout===b.dataset.layout));
+  }
+}
+function initChannels(user){
+  const channelsKey='channels.'+user+(matchMedia('(max-width:760px)').matches?'.mobile':'.desktop');
+  function channels(on){
+    document.querySelector('.shell').classList.toggle('closedChannels',!on);
+    $('openChannels').textContent=on?'☷ Hide channels':'☷ Show channels';
+    $('openChannels').setAttribute('aria-expanded',String(on));
+    try{localStorage.setItem(channelsKey,on?'open':'closed')}catch{}
+  }
+  let saved;try{saved=localStorage.getItem(channelsKey)}catch{}
+  channels(saved?saved==='open':innerWidth>760);
+  $('openChannels').onclick=()=>channels($('openChannels').getAttribute('aria-expanded')!=='true');
+}
+initChannels('default');
+function restoreLayout(user){
+  initChannels(user);
+  const key='eagle.monitor.layout.'+user;
+  const toggle=$('showRates'),pref='eagle.monitor.stats.'+user;
+  function rates(on){
+    document.body.classList.toggle('hide-rates',!on);
+    toggle.setAttribute('aria-pressed',String(on));
+    toggle.title=(on?'Hide':'Show')+' FPS and bitrate';
+  }
+  try{rates(localStorage.getItem(pref)!=='off')}catch{rates(true)}
+  toggle.onclick=()=>{
+    const on=toggle.getAttribute('aria-pressed')!=='true';
+    rates(on);try{localStorage.setItem(pref,on?'on':'off')}catch{}
+  };
+  try{
+    const saved=localStorage.getItem(key);
+    if(layoutChoices.some(b=>b.dataset.layout===saved))layout=saved;
+  }catch{}
+  markLayout();
+  for(const b of layoutChoices)b.onclick=()=>{
+    const changed=layout!==b.dataset.layout;
+    if(!changed){exitZoom();return}
+    layout=b.dataset.layout;markLayout();zoomed='';
+    try{localStorage.setItem(key,layout)}catch{}
+    if(changed)wallPage=0;
+    buildGrid();
+  };
+}
+function choose(name){
+  checked.add(name);focus(name);zoomed='';buildGrid(name);
+}
+function toggle(name,on){
+  if(on)checked.add(name);else checked.delete(name);
+  selectionChanged(on?name:null);
+}
+function selectionChanged(preferred){
+  if(preferred||!checked.has(zoomed))zoomed='';
+  if(!checked.size){
+    selected='';wallPage=0;++seq;++imageSeq;$('detail').hidden=true;
+  }else if(preferred||!checked.has(selected))focus(preferred||chosenNames()[0]);
+  render();buildGrid(preferred);
+}
+function gridCapacity(n){
+  if(layout!=='auto')return Number(layout);
+  const max=matchMedia('(max-width: 760px)').matches?2:4;
+  return Math.min(max,Math.ceil(Math.sqrt(Math.max(1,n))))**2;
+}
+function updatePager(count,first){
+  $('wallPrevious').disabled=!count||wallPage===0;
+  $('wallNext').disabled=!count||wallPage>=wallPageCount-1;
+  $('wallIndicator').textContent=(count?wallPage+1:0)+' / '+wallPageCount;
+  const range=count?(first+1)+'–'+Math.min(first+gridLimit,count)+' of '+count:'No cameras selected';
+  $('wallPager').setAttribute('aria-label','Camera pages · '+range);
+  $('wallIndicator').title=range;
+  $('visibleChannels').textContent=range;
+}
+function turnPage(step){
+  if(page!=='live'||!wallPageCount||wallPage+step<0||wallPage+step>=wallPageCount)return;
+  wallPage+=step;
+  if(zoomed)zoomed=chosenNames()[wallPage];
+  buildGrid();
+}
+function toggleZoom(name){
+  if(!tiles.has(name))return;
+  zoomed=zoomed===name?'':name;
+  buildGrid(name);
+}
+function exitZoom(){
+  if(!zoomed)return;
+  const anchor=zoomed;zoomed='';buildGrid(anchor);
+}
+$('restoreGrid').onclick=exitZoom;
+$('wallPrevious').onclick=()=>turnPage(-1);
+$('wallNext').onclick=()=>turnPage(1);
+$('selectAll').onclick=()=>{checked=new Set(Object.keys(cameras));zoomed='';wallPage=0;selectionChanged()};
+$('clearAll').onclick=()=>{checked.clear();selectionChanged()};
+const liveAudio=new Audio();
+let audioChannel='';
+function stopAudio(){
+  for(const t of tiles.values())if(t.rtc)t.rtc.video.muted=true;
+  audioChannel='';liveAudio.pause();liveAudio.removeAttribute('src');liveAudio.load();
+  for(const t of tiles.values())if(t.audioBtn){t.audioBtn.textContent='🔇';t.audioBtn.title='Unmute';t.audioBtn.setAttribute('aria-label','Unmute')}
+}
+liveAudio.addEventListener('error',()=>{if(audioChannel){const t=tiles.get(audioChannel);stopAudio();if(t?.audioBtn)t.audioBtn.title='Audio unavailable'}});
+let rtcEnabled=false;
+const failedRtc=new Set();
+function stopRtc(session){
+  if(!session)return;
+  session.cancelled=true;session.abort.abort();session.pc.close();session.video.remove();
+  if(session.location)fetch(session.location,{method:'POST',headers:{'X-Camera-Panel':'1'},keepalive:true}).catch(()=>{});
+}
+function iceReady(pc){
+  if(pc.iceGatheringState==='complete')return Promise.resolve();
+  return new Promise(resolve=>{
+    const timer=setTimeout(done,1800);
+    function done(){clearTimeout(timer);pc.removeEventListener('icegatheringstatechange',check);resolve()}
+    function check(){if(pc.iceGatheringState==='complete')done()}
+    pc.addEventListener('icegatheringstatechange',check);check();
+  });
+}
+async function connectRtc(name,t,mode){
+  if(t.rtc?.mode===mode)return true;
+  if(t.pendingRtc?.mode===mode)return t.pendingRtc.result;
+  stopRtc(t.pendingRtc);
+  const pc=new RTCPeerConnection({iceServers:[]}),video=document.createElement('video');
+  video.className='rtc-preview';video.dataset.pending='true';video.style.opacity='0';video.defaultMuted=true;video.muted=true;video.autoplay=true;video.playsInline=true;video.setAttribute('playsinline','');
+  const session={pc,video,mode,cancelled:false,location:null,abort:new AbortController()};
+  t.pendingRtc=session;t.el.insertBefore(video,t.img.nextSibling);
+  session.result=(async()=>{
+    let timer,connectTimeout=setTimeout(()=>session.abort.abort(),16500);
+    try{
+      const stream=new MediaStream();video.srcObject=stream;
+      const received=new Promise(resolve=>pc.addEventListener('track',e=>{stream.addTrack(e.track);if(e.track.kind==='video')resolve()},{signal:session.abort.signal}));
+      const painted=new Promise(resolve=>video.addEventListener('playing',resolve,{once:true}));
+      pc.addTransceiver('video',{direction:'recvonly'});
+      pc.addTransceiver('audio',{direction:'recvonly'});
+      await pc.setLocalDescription(await pc.createOffer());await iceReady(pc);
+      if(session.cancelled)return false;
+      const answer=await fetch('/api/whep/'+name+'/'+mode,{method:'POST',headers:{'Content-Type':'application/sdp','X-Camera-Panel':'1'},body:pc.localDescription.sdp,signal:session.abort.signal});
+      if(!answer.ok)throw Error('WebRTC unavailable');
+      const loc=answer.headers.get('Location');
+      if(!loc||!/^\/api\/whep\/stop\/[A-Za-z0-9_-]{32}$/.test(loc))throw Error('Invalid preview session');
+      session.location=loc;
+      if(session.cancelled){stopRtc(session);return false}
+      await pc.setRemoteDescription({type:'answer',sdp:await answer.text()});
+      await Promise.race([
+        (async()=>{await received;await video.play();await painted})(),
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('No decoded frame')),4500)})
+      ]);
+      if(t.pendingRtc!==session||session.cancelled)return false;
+      const old=t.rtc;t.rtc=session;t.pendingRtc=null;delete video.dataset.pending;video.style.opacity='';t.img.hidden=true;stopRtc(old);
+      t.status.textContent='WebRTC · '+mode.toUpperCase();t.status.classList.add('live');
+      if(audioChannel===name)video.muted=false;
+      pc.addEventListener('connectionstatechange',()=>{
+        if(t.rtc===session&&['failed','closed'].includes(pc.connectionState)){
+          t.rtc=null;stopRtc(session);t.status.classList.remove('live');t.status.textContent='WebRTC · reconnecting';failedRtc.add(name);updateFallback();
+        }
+      });
+      return true;
+    }catch(e){
+      stopRtc(session);
+      if(t.pendingRtc===session)t.pendingRtc=null;
+      return false;
+    }finally{clearTimeout(timer);clearTimeout(connectTimeout)}
+  })();
+  return session.result;
+}
+let rtcRetry=null;
+function updateFallback(){
+  if(rtcRetry)return;
+  rtcRetry=setTimeout(()=>{
+    rtcRetry=null;
+    if(live&&page==='live')applyRtcZoom();
+  },4000);
+}
+function applyRtcZoom(){
+  if(!rtcEnabled||!live)return;
+  if(!window.RTCPeerConnection){
+    for(const t of tiles.values())t.status.textContent='WebRTC unavailable in this browser';
+    return;
+  }
+  const epoch=gridEpoch;
+  for(const [name,t] of tiles){
+    const desired=zoomed===name?'main':modeFor(name);
+    t.modeBtn.textContent=desired==='main'?'M':'S';
+    connectRtc(name,t,desired).then(ok=>{
+      if(epoch!==gridEpoch||tiles.get(name)!==t||desired!==(zoomed===name?'main':modeFor(name)))return;
+      if(ok){failedRtc.delete(name);return}
+      failedRtc.add(name);
+      t.status.textContent=t.rtc?'WebRTC · '+t.rtc.mode.toUpperCase()+' (switch retrying)':'WebRTC unavailable · retrying';
+      updateFallback();
+    }).catch(()=>{failedRtc.add(name);updateFallback()});
+  }
+}
+function stopGrid(){
+  stopAudio();
+  activeGridKey='';
+  clearTimeout(rtcRetry);rtcRetry=null;
+  clearTimeout(gridTimer);++gridEpoch;
+  if(gridController)gridController.abort();
+  gridController=null;
+  failedRtc.clear();
+  for(const t of tiles.values()){
+    stopRtc(t.pendingRtc);stopRtc(t.rtc);t.pendingRtc=t.rtc=null;
+    if(t.url)URL.revokeObjectURL(t.url);
+    t.img.removeAttribute('src');
+  }
+}
+function makeTile(name){
+  const el=document.createElement('div'),img=document.createElement('img'),head=document.createElement('div');
+  const label=document.createElement('b'),sig=document.createElement('span'),status=document.createElement('span'),flow=document.createElement('span');
+  el.className='tile'+(name===selected?' focused':'');el.tabIndex=0;
+  el.title=channelName(name)+' · Double-click to '+(zoomed?'restore':'enlarge');
+  el.setAttribute('role','group');el.setAttribute('aria-label',channelName(name));
+  img.alt='Live '+name;img.draggable=false;
+  head.className='tile-head';label.textContent=channelName(name);sig.append(signal(name));
+  const actions=document.createElement('span'),modeBtn=document.createElement('button');
+  actions.className='tile-actions';modeBtn.textContent=modeFor(name)==='main'?'M':'S';
+  modeBtn.title='Switch stream · '+name.toUpperCase();modeBtn.setAttribute('aria-label',modeBtn.title);modeBtn.disabled=!live;
+  modeBtn.onclick=e=>{
+    e.stopPropagation();streamModes.set(name,modeFor(name)==='main'?'sub':'main');buildGrid();
+  };
+  modeBtn.ondblclick=e=>e.stopPropagation();
+  const audioBtn=document.createElement('button');
+  audioBtn.textContent='🔇';audioBtn.title='Unmute';audioBtn.setAttribute('aria-label','Unmute');audioBtn.disabled=!live;
+  audioBtn.onclick=e=>{
+    e.stopPropagation();const was=audioChannel===name;stopAudio();if(was)return;
+    if(rtcEnabled){
+      const current=tiles.get(name)?.rtc?.video;
+      if(!current?.srcObject?.getAudioTracks().length){audioBtn.title='No WebRTC-compatible audio on this stream';return}
+      current.muted=false;
+    }
+    audioChannel=name;audioBtn.textContent='🔊';audioBtn.title='Mute';audioBtn.setAttribute('aria-label','Mute');
+    if(rtcEnabled)return;
+    liveAudio.src='/api/'+name+'/audio-'+modeFor(name);
+    liveAudio.play().catch(()=>{if(audioChannel===name){stopAudio();audioBtn.title='Audio unavailable'}});
+  };
+  audioBtn.ondblclick=e=>e.stopPropagation();
+  actions.append(sig,modeBtn,audioBtn);head.append(label,actions);
+  img.onload=()=>{
+    const label=previewStats(name,img);
+    if(flow.textContent!==label)flow.textContent=label;
+    modeBtn.title=(modeFor(name)==='main'?'Main':'Sub')+' · '+img.naturalWidth+'×'+img.naturalHeight+' · Switch stream';
+  };
+  flow.className='tile-rate';flow.textContent=rate(name,modeFor(name));
+  status.className='tile-status';status.textContent=live?'Connecting…':'Stopped';
+  el.append(img,head,status,flow);paintOverlay(name,label);
+  el.onclick=()=>focus(name);
+  el.ondblclick=e=>{e.preventDefault();toggleZoom(name)};
+  el.onkeydown=e=>{
+    if(e.target!==el)return;
+    if(e.key==='Enter'||e.key===' '){
+      e.preventDefault();focus(name);
+      if(e.key==='Enter'){toggleZoom(name);tiles.get(name)?.el.focus({preventScroll:true})}
+    }
+  };
+  grid.append(el);tiles.set(name,{el,img,sig,status,rate:flow,audioBtn,modeBtn,url:null,last:0});
+}
+let activeGridKey='';
+function buildGrid(anchor){
+  if(page!=='live')return;
+  const all=chosenNames(),total=all.length;
+  if(zoomed&&!all.includes(zoomed))zoomed='';
+  gridLimit=zoomed?1:gridCapacity(total);
+  wallPageCount=Math.ceil(total/gridLimit);
+  const i=all.indexOf(zoomed||anchor);
+  if(i>=0)wallPage=Math.floor(i/gridLimit);
+  wallPage=Math.max(0,Math.min(wallPage,wallPageCount-1));
+  gridFirst=wallPage*gridLimit;
+  // Keep the whole underlying page subscribed, even when one tile fills the wall.
+  const capacity=gridCapacity(total);
+  const start=Math.floor(gridFirst/capacity)*capacity;
+  const names=all.slice(start,start+capacity);
+  const key=JSON.stringify([live,names,rtcEnabled?null:names.map(modeFor)]);
+  const reuse=total>0&&key===activeGridKey&&tiles.size===names.length;
+  if(!reuse){
+    stopGrid();tiles.clear();grid.replaceChildren();activeGridKey=key;
+    for(const name of names)makeTile(name);
+  }
+  if(zoomed)focus(zoomed);
+  else if(names.length&&!names.includes(selected))focus(names[0]);
+  for(const [name,t] of tiles){
+    t.el.classList.toggle('zoom-hidden',!!zoomed&&name!==zoomed);
+    t.el.title=channelName(name)+' · Double-click to '+(zoomed?'restore':'enlarge');
+  }
+  if(grid.childElementCount!==capacity){
+    for(const pad of grid.querySelectorAll('.empty'))pad.remove();
+    for(let i=names.length;i<capacity&&total;i++){
+      const pad=document.createElement('div');pad.className='tile empty';pad.setAttribute('aria-hidden','true');
+      grid.append(pad);
+    }
+  }
+  grid.style.setProperty('--cols',Math.sqrt(gridLimit));grid.dataset.count=total?gridLimit:0;
+  grid.classList.toggle('zoomed',!!zoomed);$('restoreGrid').hidden=!zoomed;
+  updatePager(total,gridFirst);
+  const variants=new Set((zoomed?[zoomed]:names).map(modeFor));
+  $('liveLabel').textContent=live?(variants.size>1?'Mixed streams':(modeFor(zoomed||names[0])==='main'?'Main stream':'Sub stream')):'Paused';
+  if(!total){
+    const p=document.createElement('p');p.className='grid-empty';
+    p.textContent='Select a camera in Device channels';grid.append(p);return;
+  }
+  if(live&&rtcEnabled)applyRtcZoom();
+  else if(live&&!reuse)startGrid(names,gridEpoch);
+}
+document.addEventListener('keydown',e=>{
+  if(page!=='live'||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||e.defaultPrevented||
+     e.target.closest('input,select,textarea,[contenteditable],dialog')||document.querySelector('dialog[open]')||!$('userMenu').hidden)return;
+  if(e.key==='Escape'){
+    if(wall.classList.contains('expanded'))setExpanded(false);
+    else exitZoom();
+  }else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+    e.preventDefault();if(!e.repeat)turnPage(e.key==='ArrowRight'?1:-1);
+  }
+});
+let swipe=null,lastTap=null;
+grid.addEventListener('touchstart',e=>{
+  const t=e.touches[0];
+  swipe=e.touches.length===1&&!e.target.closest('button')?{x:t.clientX,y:t.clientY,at:performance.now(),tile:e.target.closest('.tile:not(.empty)')}:null;
+},{passive:true});
+grid.addEventListener('touchcancel',()=>swipe=null,{passive:true});
+grid.addEventListener('touchend',e=>{
+  const start=swipe;swipe=null;
+  if(!start||e.touches.length||!e.changedTouches.length)return;
+  const t=e.changedTouches[0],x=t.clientX-start.x,y=t.clientY-start.y,now=performance.now();
+  if(Math.abs(x)>=42&&Math.abs(x)>1.5*Math.abs(y)&&now-start.at<950){
+    if(e.cancelable)e.preventDefault();
+    lastTap=null;turnPage(x<0?1:-1);
+  }else if(start.tile&&Math.hypot(x,y)<12&&now-start.at<360){
+    if(lastTap?.tile===start.tile&&now-lastTap.at<360){
+      if(e.cancelable)e.preventDefault();lastTap=null;
+      const match=[...tiles].find(([,v])=>v.el===start.tile);
+      if(match)toggleZoom(match[0]);
+    }else lastTap={tile:start.tile,at:now};
+  }
+},{passive:false});
+matchMedia('(max-width: 760px)').addEventListener('change',()=>{
+  if(page==='live'&&!zoomed&&layout==='auto'&&gridCapacity(checked.size)!==gridLimit)buildGrid(selected);
+});
+function syncFullscreen(){
+  const full=!!document.fullscreenElement||wall.classList.contains('expanded');
+  $('fullScreen').setAttribute('aria-pressed',String(full));
+  $('fullScreen').title=$('screenText').textContent=full?'Exit full screen':'Full screen';
+}
+function setExpanded(on){
+  wall.classList.toggle('expanded',on);
+  document.body.classList.toggle('wall-expanded',on);syncFullscreen();
+}
+$('fullScreen').onclick=async()=>{
+  if(wall.classList.contains('expanded')){setExpanded(false);return}
+  if(document.fullscreenElement){await document.exitFullscreen();return}
+  try{await wall.requestFullscreen()}catch{setExpanded(true)}
+};
+document.addEventListener('fullscreenchange',syncFullscreen);
+async function startGrid(names,epoch){if(epoch!==gridEpoch||!live)return;const controller=new AbortController();gridController=controller;const mode=live;
+  try{const r=await fetch('/api/grid?cams='+encodeURIComponent(names.join(','))+'&modes='+encodeURIComponent(names.map(modeFor).join(',')),{signal:controller.signal,cache:'no-store'});if(!r.ok)throw Error(r.status===503?'Preview busy':'Preview unavailable');if(!r.body)throw Error('Streaming preview not supported');const reader=r.body.getReader();let buf=new Uint8Array(0);
+    while(epoch===gridEpoch){const {value,done}=await reader.read();if(done)break;const joined=new Uint8Array(buf.length+value.length);joined.set(buf);joined.set(value,buf.length);buf=joined;let offset=0;
+      while(buf.length-offset>=5){const i=buf[offset],len=new DataView(buf.buffer,buf.byteOffset+offset+1,4).getUint32(0);if(len>12*1024*1024)throw Error('Invalid preview frame');if(buf.length-offset<5+len)break;if(i!==255&&i<names.length&&len){const t=tiles.get(names[i]);if(t&&epoch===gridEpoch){const blob=new Blob([buf.slice(offset+5,offset+5+len)],{type:'image/jpeg'}),url=URL.createObjectURL(blob),old=t.url;t.url=url;t.img.src=url;if(old)URL.revokeObjectURL(old);t.last=Date.now();t.status.textContent='Live';t.status.classList.add('live')}}offset+=5+len}
+      buf=buf.slice(offset);for(const t of tiles.values())if(!t.rtc&&t.last&&Date.now()-t.last>6000){t.status.textContent='Reconnecting…';t.status.classList.remove('live')}
+    }
+  }catch(e){if(e.name==='AbortError'||epoch!==gridEpoch)return;for(const n of names){const t=tiles.get(n);if(!t||t.rtc)continue;t.status.textContent=e.message==='Preview busy'?'Preview busy':'Reconnecting…';t.status.classList.remove('live')}}finally{controller.abort();if(gridController===controller&&epoch===gridEpoch&&live&&page==='live'){gridTimer=setTimeout(()=>startGrid(names,epoch),1500)}}
+}
+function preview(mode){live=mode;streamModes.clear();$('liveLabel').textContent=mode?'Live · '+mode.toUpperCase():'Preview stopped';$('liveSub').classList.toggle('active',mode==='sub');$('liveMain').classList.toggle('active',mode==='main');buildGrid()}
+function copy(s){const t=document.createElement('textarea');t.value=s;document.body.append(t);t.select();document.execCommand('copy');t.remove()}
+async function settings(){if(!selected)return;const g=++seq,n=selected,s=stream;$('fields').replaceChildren();$('codec').textContent='';$('error').textContent='';$('notice').textContent='Reading settings…';$('mainTab').classList.toggle('active',s==='main');$('subTab').classList.toggle('active',s==='sub');try{let d=await api('/api/'+n+'/'+s);if(g!==seq)return;$('codec').textContent=d.settings.codecType+' · '+d.settings.resolution+' · '+s.toUpperCase();for(const k of ['frameRate','constantBitRate','keyFrameInterval','bitRateControlType','resolution']){let p=d.properties[k+'Property'];if(!p||p.mode!=='rw')continue;let l=document.createElement('label'),i=document.createElement(p.opt?'select':'input');l.textContent=({frameRate:'FPS',constantBitRate:'Bitrate (kbps)',keyFrameInterval:'Keyframe interval',bitRateControlType:'Bitrate mode',resolution:'Resolution'})[k];i.name=k;i.dataset.original=String(d.settings[k]);i.dataset.kind=typeof d.settings[k];if(p.opt){for(const v of p.opt){let o=document.createElement('option');o.value=v;o.textContent=v;i.append(o)}}else{i.type='number';i.min=p.min;i.max=p.max;i.required=true}i.value=d.settings[k];l.append(i);$('fields').append(l)}$('notice').textContent=''}catch(e){if(g===seq){error(e);$('notice').textContent=''}}}
+async function apply(action,data){const names=selected?[selected]:[];if(!names.length||busy)return;if(!confirm('Apply '+action+' to '+names.map(n=>n.toUpperCase()).join(', ')+'?'))return;busy=true;render();const buttons=[...$('detail').querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);$('results').textContent='Applying…';try{let d=await api('/api/'+names[0]+'/'+action,data);$('results').textContent=Object.entries(d).map(([n,r])=>n.toUpperCase()+': '+(r.ok?'OK — '+(typeof r.result==='object'?JSON.stringify(r.result):r.result):'FAILED — '+r.error)).join('\n')}catch(e){$('results').textContent=e.message}finally{busy=false;buttons.forEach(b=>b.disabled=false);render()}}
+$('mainTab').onclick=()=>{stream='main';settings()};$('subTab').onclick=()=>{stream='sub';settings()};$('refresh').onclick=settings;$('refreshStatus').onclick=refreshStatus;$('liveSub').onclick=()=>preview('sub');$('liveMain').onclick=()=>preview('main');$('stopLive').onclick=()=>preview('');
+$('settings').onsubmit=async e=>{e.preventDefault();let d={};for(const i of $('fields').querySelectorAll('input,select'))if(i.value!==i.dataset.original)d[i.name]=i.dataset.kind==='number'?Number(i.value):i.value;if(Object.keys(d).length){await apply(stream,d);settings()}};
+const zones=['-12:00','-11:00','-10:00','-09:00','-08:00','-07:00','-06:00','-05:00','-04:30','-04:00','-03:30','-03:00','-02:00','-01:00','','+01:00','+02:00','+03:00','+03:30','+04:00','+04:30','+05:00','+05:30','+05:45','+06:00','+06:30','+07:00','+08:00','+09:00','+09:30','+10:00','+11:00','+12:00','+13:00'];for(const z of zones){let o=document.createElement('option');o.value=o.textContent='GMT'+z;$('timezone').append(o)}{const z=-new Date().getTimezoneOffset(),a=Math.abs(z);$('timezone').value='GMT'+(z?(z>0?'+':'-')+String(Math.floor(a/60)).padStart(2,'0')+':'+String(a%60).padStart(2,'0'):'')}
+$('timeBtn').onclick=async()=>{try{let d=await api('/api/'+selected+'/time');$('clock').textContent=d.localTime+' · '+d.timeZone+' · NTP: '+(d.ntp?.ntpEnabled?'on / '+d.ntp.ntpServerDomain:'off')+' · '+(d.verification?.state||'')+(d.verification?.offset_seconds!=null?' ('+d.verification.offset_seconds+' s)':'');$('timezone').value=d.timeZone;if(d.ntp?.ntpServerDomain)$('ntp').value=d.ntp.ntpServerDomain}catch(e){error(e)}};
+$('browserSync').onclick=()=>apply('sync',{timestamp:Date.now(),offset:-new Date().getTimezoneOffset()});
+$('ntpForm').onsubmit=async e=>{e.preventDefault();await apply('ntp',{server:$('ntp').value.trim(),timezone:$('timezone').value})};$('camAuth').onsubmit=async e=>{e.preventDefault();await apply('credentials',{username:$('camUser').value,password:$('camPass').value});$('camPass').value=''};
+let currentRole='viewer';
+function roleUI(role){currentRole=role;
+if(role!=='admin'){
+  $('config-discover').style.display='none';$('addCamera').hidden=true;
+
+}
+Eagle.role(role);for(const b of document.querySelectorAll('[data-home]')){const n=b.dataset.home;if(role==='admin'&&n==='camera')b.hidden=true;if(role!=='admin'&&(n==='system'||n==='account'||n==='security'||(role==='viewer'&&n==='camera')))b.style.display='none';}}
+let editingUser=null;
+function closeUserEditor(){
+  $('userForm').reset();$('userForm').hidden=true;editingUser=null;
+  for(const b of $('userRows').querySelectorAll('button[data-edit]')){b.textContent='Edit';b.setAttribute('aria-expanded','false')}
+}
+function editUser(u){
+  if(editingUser&&u&&editingUser.username===u.username&&!$('userForm').hidden){closeUserEditor();return}
+  editingUser=u;
+  for(const b of $('userRows').querySelectorAll('button[data-edit]')){const open=b.dataset.edit===u?.username;b.textContent=open?'Collapse':'Edit';b.setAttribute('aria-expanded',String(open))}
+  const own=!!u&&u.username===$('signedName').textContent;
+  $('adminConfirmField').hidden=true;$('adminConfirm').required=false;
+  $('userEditTitle').textContent=u?'Edit '+u.username:'Add Linux user';
+  $('userEditNote').textContent=u?(u.linux?'Linux account · Changes use the existing Linux password.':'Local NVR account. Change permissions or password here.'):'A new Linux account will be created with the selected NVR role. It will not receive sudo or shell access.';
+  $('oldUserField').hidden=!u;
+  $('oldUserPass').value=$('adminConfirm').value=$('repeatUserPass').value=$('userPassword').value='';
+  $('userPassword').required=!u;$('oldUserPass').required=own;$('repeatUserPass').required=!u;
+  $('userForm').hidden=false;$('userName').value=u?.username||'';$('userName').readOnly=!!u;
+  $('userRole').value=u?.role||'viewer';$('userEnabled').checked=u?.enabled??true;
+  $('userForm').scrollIntoView({block:'nearest'});
+}
+$('userPassword').oninput=()=>{
+  $('oldUserPass').required=!!editingUser&&(!!$('userPassword').value||editingUser.username===$('signedName').textContent);
+  $('repeatUserPass').required=!!$('userPassword').value;
+};
+$('cancelUserEdit').onclick=closeUserEditor;
+$('deleteCancel').onclick=()=>$('deleteDialog').close();
+$('deleteUser').onsubmit=async e=>{e.preventDefault();const btn=e.submitter;btn.disabled=true;$('deleteMsg').textContent='Deleting…';try{await api('/api/users',{action:'delete',username:$('deleteName').textContent,adminConfirm:$('deleteConfirm').value});$('deleteDialog').close();await loadUsers();$('userStatus').textContent='User deleted.'}catch(err){$('deleteMsg').textContent=err.message}finally{btn.disabled=false;$('deleteConfirm').value=''}};
+$('newUser').onclick=()=>editUser(null);
+async function loadUsers(){
+ try{const rows=$('userRows');rows.replaceChildren();for(const u of await api('/api/users')){
+   const tr=document.createElement('tr');for(const v of [u.username+(u.linux?' · Linux':' · Local'),u.role,u.enabled?'Enabled':'Disabled']){
+     const td=document.createElement('td');td.textContent=v;tr.append(td)
+   }
+   const td=document.createElement('td'),edit=document.createElement('button'),del=document.createElement('button');
+   edit.textContent='Edit';edit.dataset.edit=u.username;edit.setAttribute('aria-expanded','false');edit.onclick=()=>editUser(u);del.textContent='Delete';
+   del.onclick=()=>{$('deleteName').textContent=u.username;$('deleteConfirm').value='';$('deleteMsg').textContent='';$('deleteDialog').showModal()};
+   td.append(edit);if(u.username!==$('signedName').textContent&&(!u.linux||u.managed))td.append(del);
+   tr.append(td);rows.append(tr)
+ }}catch(e){$('userStatus').textContent=e.message}
+}
+function requestUserAdminPassword(){
+ return new Promise(resolve=>{
+  const d=$('userAdminDialog'),f=$('userAdminAuth'),p=$('userAdminPassword');
+  let answer=null;p.value='';
+  d.onclose=()=>{p.value='';resolve(answer)};
+  f.onsubmit=e=>{e.preventDefault();answer=p.value;d.close()};
+  $('userAdminCancel').onclick=()=>d.close();
+  d.showModal();p.focus();
+ });
+}
+$('userForm').onsubmit=async e=>{
+ e.preventDefault();const pw=$('userPassword').value;
+ if(pw!==$('repeatUserPass').value){$('userStatus').textContent='New passwords do not match.';return}
+ if(editingUser&&pw&&!$('oldUserPass').value){$('userStatus').textContent='Enter the current password.';return}
+ try{
+   const own=editingUser?.username===$('signedName').textContent;
+   const confirmation=own?$('oldUserPass').value:await requestUserAdminPassword();
+   if(confirmation===null)return;
+   await api('/api/users',{action:'save',username:$('userName').value,password:pw,current:$('oldUserPass').value,adminConfirm:confirmation,role:$('userRole').value,enabled:$('userEnabled').checked});
+   closeUserEditor();
+   if(own&&pw){location.replace('/login');return}
+   $('userStatus').textContent='User saved.';loadUsers()
+ }catch(err){$('userStatus').textContent=err.message}
+};
+let pendingSecurity=null;
+function showSecurityReview(c,notice=''){
+  $('securityReviewTitle').textContent=c.name;
+  $('securityReviewDetail').textContent=c.detail+' '+c.recommendation;
+  $('securityUpdateNotice').textContent=notice;
+  $('securityReview').showModal();
+}
+$('securityReviewClose').onclick=()=>$('securityReview').close();
+function securityAction(c){
+  if(c.action==='account'){showPage('account');return}
+  if(c.action==='guide'){showSecurityReview(c);return}
+  if(c.action.startsWith('update:')){maintenance('updates',true);return}
+  if(location.protocol!=='https:'){showSecurityReview(c,'HTTPS required for password confirmation.');return}
+  pendingSecurity=c;$('securityFixLabel').textContent=c.name+' — '+c.button;
+  $('securityPassword').value='';$('securityConfirm').showModal()
+}
+$('securityCancel').onclick=()=>{$('securityPassword').value='';$('securityConfirm').close()};
+$('securityFixForm').onsubmit=async e=>{e.preventDefault();const password=$('securityPassword').value;$('securityPassword').value='';$('securityConfirm').close();try{const d=await api('/api/security/fix',{action:pendingSecurity.action,password});await loadSecurity();$('securityPlan').hidden=false;$('securityPlan').textContent=[d.message,d.plan,d.command].filter(Boolean).join('\n')}catch(e){$('securityStatus').textContent=e.message}};
+async function loadSecurity(){const b=$('securityRefresh');b.disabled=true;$('securityStatus').textContent='Checking…';try{const d=await api('/api/security');$('securityRows').replaceChildren();for(const c of d.checks){const tr=document.createElement('tr');for(const [i,v] of [c.name,c.state.toUpperCase(),c.detail,c.recommendation].entries()){const td=document.createElement('td');if(i>=2){const d=document.createElement('div');d.className='security-short';d.textContent=v;d.title=v;td.append(d);if(i===2){const more=document.createElement('button');more.type='button';more.className='security-more';more.textContent='Details';more.onclick=()=>showSecurityReview(c);td.append(more)}}else td.textContent=v;tr.append(td)}const td=document.createElement('td');if(c.action){const b=document.createElement('button');b.textContent=c.button;b.onclick=()=>securityAction(c);td.append(b)}tr.append(td);$('securityRows').append(tr)}$('securityStatus').textContent='Last checked: '+new Date(d.checked_at).toLocaleString()}catch(e){$('securityStatus').textContent=e.message}finally{b.disabled=false}}
+$('securityRefresh').onclick=loadSecurity;
+let maintenanceView='checks';
+function maintenance(view,scan=false){
+  if(currentRole!=='admin'||page!=='security')return;
+  if(maintenanceView==='terminal'&&view!=='terminal')GatewaySSH.leave();
+  if(maintenanceView==='updates'&&view!=='updates')GatewayUpdates.leave();
+  maintenanceView=view;
+  for(const b of document.querySelectorAll('#maintenanceTabs button')){
+    b.setAttribute('aria-pressed',String(b.dataset.view===view));
+    $(b.dataset.view+'Pane').hidden=b.dataset.view!==view;
+  }
+  if(view==='checks')loadSecurity();
+  if(view==='updates')GatewayUpdates.enter(scan);
+  if(view==='terminal')GatewaySSH.enter();
+}
+for(const b of document.querySelectorAll('#maintenanceTabs button'))b.onclick=()=>maintenance(b.dataset.view);
+$('quickUpdate').onclick=()=>maintenance('updates',true);
+function openWebSSH(){showPage('security','terminal')}
+$('sshFromConfig').onclick=$('sshFromAccount').onclick=openWebSSH;
+$('sshManage').onclick=()=>{showPage('account');$('sshOwner').scrollIntoView({block:'center'})};
+$('sshConfigure').onclick=()=>showPage('system','general');
+
+async function loadPanel(){try{let d=await api('/api/panel');setProfile(d);$('defaultNtp').value=d.ntp||'';}catch(e){error(e)}}
+$('panelSettings').onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;$('ntpGlobalStatus').textContent='Applying to all registered cameras…';try{let d=await api('/api/panel/settings',{ntp:$('defaultNtp').value});$('ntp').value=$('defaultNtp').value;$('ntpGlobalStatus').textContent=[d.message,...Object.entries(d.cameras||{}).map(([n,r])=>n.toUpperCase()+': '+(r.ok?'OK — '+r.result:'FAILED — '+r.error))].join('\n');refreshStatus()}catch(e){$('ntpGlobalStatus').textContent=e.message}finally{b.disabled=false}};
+
+let networkTab='general';
+function selectNetwork(tab){
+  networkTab=tab==='rtsp'?'rtsp':'general';
+  for(const button of document.querySelectorAll('[data-network]')){
+    const chosen=button.dataset.network===networkTab;
+    button.setAttribute('aria-pressed',String(chosen));
+    $(button.getAttribute('aria-controls')).hidden=!chosen;
+  }
+}
+for(const button of document.querySelectorAll('[data-network]')){
+  button.onclick=()=>{if(networkTab!==button.dataset.network)showPage('system',button.dataset.network)};
+}
+function renderReference(){
+  const kind=stats[selected]?.protocol;
+  for(const b of document.querySelectorAll('[data-config]')){
+    const tab=b.dataset.config;
+    b.hidden=(currentRole!=='admin'&&['connection','streams','osd'].includes(tab))||
+      (!!kind&&!['netsdk','onvif'].includes(kind)&&tab!=='osd');
+  }
+  $('detail').hidden=['registration','discover'].includes(configTab)||!selected;$('referenceBar').hidden=false;$('noSelection').hidden=['registration','discover'].includes(configTab)||!!selected;
+}
+const receiving=d=>d?.kbps>0||d?.state==="receiving"&&d?.fps>0;
+function renderTables(){
+  let online=0,streams=0,total=0;const reg=$('registeredRows'),health=$('healthRows');reg.replaceChildren();health.replaceChildren();
+  function cell(row,value){let c=document.createElement('td');if(typeof value==='object'&&value!==null)c.append(value);else c.textContent=value??'—';row.append(c)}
+  for(const [n,ip] of Object.entries(cameras)){
+    const d=stats[n]||{},a=receiving(d.main),b=receiving(d.sub);online+=Number(a||b);streams+=Number(a)+Number(b);total+=(a?d.main.kbps:0)+(b?d.sub.kbps:0);
+    let r=document.createElement('tr'),h=document.createElement('tr'),btn=document.createElement('button');btn=document.createElement('div');btn.className='row-operations';
+    const supported=!d.protocol||['netsdk','onvif'].includes(d.protocol);
+    if(currentRole==='admin'||supported){
+      const action=document.createElement('button');action.type='button';action.textContent='✎';action.title='Edit camera settings';action.setAttribute('aria-label','Edit camera settings '+n);action.disabled=busy;
+      action.onclick=()=>{if(busy)return;choose(n);showConfig(currentRole!=='admin'?'encode':supported?'connection':'osd')};
+      btn.append(action);
+    }
+    if(currentRole==='admin'){
+      const del=document.createElement('button');del.type='button';del.textContent='×';del.title='Delete camera';del.setAttribute('aria-label','Delete camera '+n);del.className='camera-delete';del.disabled=busy;
+      del.onclick=async()=>{
+        if(!confirm('Delete '+n.toUpperCase()+' ('+ip+') from Eagle? Recording will stop. Existing recordings will remain on disk.'))return;
+        del.disabled=true;
+        try{
+          await api('/api/remove',{camera:n,ip,confirmed:true});
+          cameras=await api('/api/cameras');checked.delete(n);delete stats[n];delete overlays[n];delete channelNames[n];if(selected===n)selected='';
+          selectionChanged();showConfig('registration');await refreshStatus();
+        }catch(err){alert(err.message);del.disabled=false}
+      };
+      btn.append(del);
+    }
+    for(const v of [channelName(n),a||b?'Receiving':stats[n]?'No video':'Checking…',ip,d.mac||'—',signal(n,true),btn])cell(r,v);reg.append(r);
+    const gaps=[d.main?.max_gap_ms,d.sub?.max_gap_ms].filter(Number.isFinite);
+    for(const v of [channelName(n),d.ssid||'—',signal(n,true),latency(n),rate(n,'main'),rate(n,'sub'),gaps.length?Math.round(Math.max(...gaps))+' ms':'—'])cell(h,v);health.append(h);
+  }
+  const count=Object.keys(cameras).length;$('registeredCount').textContent=count+' registered channels';
+  $('eCount').textContent=count;$('eOnline').textContent=online;
+  $('metricRegistered').textContent=count;$('metricOnline').textContent=online;$('metricStreams').textContent=streams;$('metricRate').textContent=(total/1000).toFixed(2)+' Mbps';$('onlineCount').textContent=online+'/'+count+' receiving';$('liveSummary').textContent=checked.size+' selected · '+online+' channels receiving video';
+}
+const settingsPages=['camera','system','storage','ai','account','security','backup'];
+let lastSettings='system';
+function showPage(name,view){
+  userMenuVisible(false);
+  if(name==='settings'){
+    if(currentRole!=='admin')return;
+    name=lastSettings;
+  }
+  const inSettings=settingsPages.includes(name)&&currentRole==='admin';
+  if(inSettings)lastSettings=name;
+  if(['account','security','system','storage','ai','backup'].includes(name)&&currentRole!=='admin')return;
+  if(['events','playback'].includes(name)&&currentRole==='viewer')return;
+  if(page!==name)Eagle.leave(page);
+  if(name==='system')selectNetwork(view||networkTab);
+  if(page==='security'&&name!=='security'){
+    GatewaySSH.leave();GatewayUpdates.leave();maintenanceView='checks';
+  }
+  if(name==='storage'||name==='ai'){
+    $('storageTitle').textContent=name==='ai'?'AI Settings':'Recording';
+    $('storageDesc').textContent=name==='ai'?'Object detection on substreams; faces and plates use the main stream':'Main stream recording';
+    $('page-storage').hidden=false;
+  }
+  const tabName=inSettings?'settings':name;
+  const tab=document.querySelector('[data-page='+tabName+']');if(tab){tab.hidden=false;if(tab.parentElement.classList.contains('nav-tab'))tab.parentElement.hidden=false;}
+  page=name;document.querySelector('.shell').classList.toggle('no-sidebar',name!=='live');for(const n of ['home','live','camera','system','health','account','security','backup','storage','events','playback'])$('page-'+n).hidden=n!==(name==='ai'?'storage':name);
+  for(const b of document.querySelectorAll('[data-page]'))b.classList.toggle('active',b.dataset.page===tabName);
+  if(inSettings)for(const p of settingsPages){const b=document.querySelector('[data-page='+p+']');if(b){b.hidden=true;if(b.parentElement.classList.contains('nav-tab'))b.parentElement.hidden=true}}
+  document.body.dataset.screen=name;
+  document.querySelector('.workspace').classList.toggle('settings-mode',inSettings);
+  $('nvrSettings').hidden=!inSettings;
+  for(const b of document.querySelectorAll('#nvrSettings [data-workspace]')){
+    b.hidden=(b.hasAttribute('data-admin')&&currentRole!=='admin')||(currentRole==='viewer'&&['events','playback'].includes(b.dataset.workspace));
+    b.classList.toggle('active',b.dataset.workspace===name);
+    b.onclick=()=>showPage(b.dataset.workspace);
+  }
+  Eagle.enter(name);
+  if(name==='live')buildGrid(selected);else {stopGrid();tiles.clear();setExpanded(false);if(name==='camera')showConfig(configTab);if(name==='system'&&networkTab==='general'){loadPanel();readHostNetwork();GatewaySSH.settings()}if(name==='account'){closeUserEditor();window.scrollTo(0,0);loadPanel();loadUsers();GatewaySSH.keys()}if(name==='security')maintenance(view||maintenanceView)}
+}
+function showConfig(name){
+  if(name==='streams'){showPage('system','rtsp');return}
+  $('results').textContent='';$('notice').textContent='';
+  if(name==='discover')name='registration';configTab=name;document.querySelector('.shell').classList.toggle('no-sidebar',page!=='live');for(const b of document.querySelectorAll('[data-config]'))b.classList.toggle('active',b.dataset.config===name);
+  for(const n of ['registration','discover','encode','image','time','network','connection','osd'])$('config-'+n).hidden=n!==name&&!(n==='discover'&&name==='registration');
+  render();loadConfig();window.scrollTo(0,0);
+}
+function loadConfig(){
+  if(!selected)return;
+  $('channelNameForm').hidden=currentRole!=='admin';$('channelNameInput').value=channelNames[selected]||'';$('channelNameInput').placeholder=selected.toUpperCase();$('channelNameStatus').textContent='';
+  if(configTab==='osd'){
+    const o=overlays[selected]||{};
+    $('osdName').checked=o.name!==false;$('osdTime').checked=!!o.clock;$('osdTitle').value=o.title||'';$('osdPosition').value=o.position||'left';
+  }
+  if(configTab==='time'){
+    const onvif=stats[selected]?.protocol==='onvif';
+    $('timezone').closest('label').hidden=onvif;
+    $('timezone').disabled=onvif;
+    $('browserSync').textContent=onvif?'Sync with recorder (NTP off)':'Sync with browser (NTP off)';
+    $('timeBtn').click();
+  }
+  if(configTab==='encode')settings();
+  if(configTab==='image')readImage();
+  if(configTab==='network')readNetwork();
+  if(configTab==='connection'){$('camUser').value='';const n=selected;api('/api/'+n+'/credentials').then(d=>{if(selected===n)$('camUser').value=d.username}).catch(error);readDevice()}
+}
+async function readImage(){
+  if(!selected)return;const n=selected,g=++imageSeq;$('imageFields').replaceChildren();$('notice').textContent='Reading image settings…';
+  try{const fields=await api('/api/'+n+'/image');if(g!==imageSeq||n!==selected)return;let group='';
+    for(const f of fields){const p=f.property,v=f.value;if(group!==f.group){group=f.group;const h=document.createElement('h4');h.textContent=group;h.style.gridColumn='1 / -1';$('imageFields').append(h)}
+      const l=document.createElement('label'),i=document.createElement(p.opt?'select':'input');l.textContent=f.label;i.name=f.key;i.dataset.original=JSON.stringify(v);i.dataset.kind=typeof v;
+      if(p.opt){for(const val of p.opt){const o=document.createElement('option');o.value=String(val);o.textContent=String(val);i.append(o)}i.value=String(v)}
+      else if(typeof v==='boolean'){i.type='checkbox';i.checked=v}
+      else if(typeof v==='number'){i.type='number';i.step='any';if(p.min!=null)i.min=p.min;if(p.max!=null)i.max=p.max;i.value=v;i.required=true}
+      else{i.type='text';i.value=v}
+      l.append(i);$('imageFields').append(l)
+    }$('notice').textContent='';
+  }catch(e){if(g===imageSeq){error(e);$('notice').textContent=''}}
+}
+async function readDevice(){if(!selected)return;const n=selected;$('deviceInfo').textContent='Reading…';try{const d=await api('/api/'+n+'/device');if(n===selected)$('deviceInfo').textContent=Object.entries(d).map(([k,v])=>k+': '+v).join(' · ')||'No device details reported'}catch(e){if(n===selected)$('deviceInfo').textContent=e.message}}
+for(const b of document.querySelectorAll('.nav [data-page]:not([data-page="home"])')){
+ const wrap=document.createElement('div');wrap.className='nav-tab';wrap.hidden=b.hidden;b.before(wrap);wrap.append(b);
+ const close=document.createElement('button');close.type='button';close.className='tab-close';close.textContent='×';close.title='Close '+b.textContent.trim();close.setAttribute('aria-label',close.title);
+ close.onclick=e=>{e.stopPropagation();if(page===b.dataset.page||(b.dataset.page==='settings'&&settingsPages.includes(page)))showPage('home');b.hidden=true;wrap.hidden=true};wrap.append(close);
+}
+for(const b of document.querySelectorAll('[data-page]'))b.onclick=()=>{if(b.dataset.page==='camera')configTab='registration';showPage(b.dataset.page)};for(const b of document.querySelectorAll('[data-home]'))b.onclick=()=>{if(b.dataset.tab)configTab=b.dataset.tab;showPage(b.dataset.home,b.dataset.home==='system'?'general':undefined)};
+for(const b of document.querySelectorAll('[data-config]'))b.onclick=()=>showConfig(b.dataset.config);
+
+$('refreshRegistered').onclick=refreshStatus;$('refreshHealth').onclick=refreshStatus;
+$('readImage').onclick=readImage;$('readDevice').onclick=readDevice;
+$('imageForm').onsubmit=async e=>{e.preventDefault();const d={};for(const i of $('imageFields').querySelectorAll('input,select')){const v=i.type==='checkbox'?i.checked:i.dataset.kind==='number'?Number(i.value):i.dataset.kind==='boolean'?i.value==='true':i.value;if(JSON.stringify(v)!==i.dataset.original)d[i.name]=v}if(Object.keys(d).length){await apply('image',d);readImage()}};
+$('captureFrame').onclick=()=>{const n=zoomed||selected,t=tiles.get(n);if(!t?.url)return error(Error('No live frame to save'));const a=document.createElement('a');a.href=t.url;a.download=n+'-'+new Date().toISOString().replace(/[:.]/g,'-')+'.jpg';a.click()};
+let networkSeq=0,networkWritable=false;
+function showNetworkFields(prefix,isStatic,disabled){
+ for(const suffix of ['IP','Mask','Gateway']){
+  $(prefix+'Static'+suffix).hidden=!isStatic;$(prefix+'DHCP'+suffix).hidden=isStatic;
+  $(prefix+suffix).disabled=!isStatic||disabled;
+ }
+}
+function networkModeChanged(){showNetworkFields('network',$('networkMode').value==='static',busy||!networkWritable);$('networkMode').disabled=busy||!networkWritable}
+async function readNetwork(){
+  if(!selected)return;const n=selected,g=++networkSeq;networkWritable=false;$('saveNetwork').disabled=true;$('networkCurrent').textContent='Reading camera network…';$('networkStatus').textContent='';$('reconnectForm').hidden=true;
+  try{const d=await api('/api/'+n+'/network');if(g!==networkSeq||selected!==n)return;
+    $('networkCurrent').textContent='Current registered IP: '+d.ip+' · Camera mode: '+(d.addressingType??'unknown')+' · DHCP flag: '+(d.dhcp===true?'enabled':d.dhcp===false?'disabled':'unknown');
+    $('networkMode').value=d.dhcp===true?'dhcp':'static';$('networkCurrentIP').textContent=d.ip||'—';$('networkCurrentMask').textContent=d.staticNetmask||'—';$('networkCurrentGateway').textContent=d.staticGateway||'—';$('networkIP').value=d.staticIP||d.ip;$('networkMask').value=d.staticNetmask||'';$('networkGateway').value=d.staticGateway||'';
+    $('reconnectForm').hidden=!d.pending;$('reconnectIP').value='';networkWritable=d.writable&&(d.staticOnly||d.dhcp_writable)&&!d.pending;$('networkMode').querySelector('[value=dhcp]').disabled=!!d.staticOnly;
+    $('saveNetwork').disabled=!networkWritable;if(d.error)$('networkStatus').textContent=d.error;if(d.pending)$('networkStatus').textContent='Network change pending. Enter the new IP to verify and reconnect this camera.';networkModeChanged()
+  }catch(e){if(g===networkSeq&&selected===n)$('networkStatus').textContent=e.message}
+}
+async function changeNetwork(action,data){
+  if(!selected||busy)return;const n=selected;if(!confirm((action==='network'?'Change network settings for ':'Reconnect ')+n.toUpperCase()+'?'))return;
+  busy=true;render();$('saveNetwork').disabled=true;$('readNetwork').disabled=true;networkModeChanged();$('networkStatus').textContent='Waiting for camera connection…';
+  try{const r=await api('/api/'+n+'/'+action,data);cameras=await api('/api/cameras');await refreshStatus();if(selected===n){await readNetwork();$('networkStatus').textContent=r.message+(r.reachable?' · '+r.ip:'');}}
+  catch(e){$('networkStatus').textContent=e.message}
+  finally{busy=false;render();$('readNetwork').disabled=false;$('saveNetwork').disabled=!networkWritable;networkModeChanged()}
+}
+$('networkMode').onchange=networkModeChanged;$('readNetwork').onclick=readNetwork;
+$('networkForm').onsubmit=e=>{e.preventDefault();const mode=$('networkMode').value,d={mode};if(mode==='static')Object.assign(d,{ip:$('networkIP').value.trim(),netmask:$('networkMask').value.trim(),gateway:$('networkGateway').value.trim()});changeNetwork('network',d)};
+$('reconnectForm').onsubmit=e=>{e.preventDefault();changeNetwork('reconnect',{ip:$('reconnectIP').value.trim()})};
+
+
+let hostInfo=null,hostBusy=false;
+function hostModeChanged(){
+ const selectable=!!hostInfo?.interfaces?.some(i=>i.name===$('hostInterface').value)&&!hostInfo?.pending&&!hostBusy;
+ const valid=selectable&&!!hostInfo?.editable&&!!hostInfo?.modes?.[$('hostInterface').value];
+ $('hostName').disabled=!selectable;$('hostMode').disabled=!selectable;$('hostInterface').disabled=hostBusy||!!hostInfo?.pending;$('saveHost').disabled=!valid;
+ showNetworkFields('host',$('hostMode').value==='static',!selectable);
+ $('hostPending').hidden=!hostInfo?.pending;$('confirmHost').disabled=hostBusy;$('rollbackHost').disabled=hostBusy;
+}
+function hostInterfaceChanged(){
+ for(const b of $('interfaceCards').querySelectorAll('[data-iface]'))b.setAttribute('aria-pressed',String(b.dataset.iface===$('hostInterface').value));
+ const d=hostInfo?.interfaces.find(v=>v.name===$('hostInterface').value);if(!d)return;
+ const a=d.addresses[0]||{};$('hostCurrentIP').textContent=a.ip||'—';$('hostCurrentMask').textContent=a.netmask||'—';$('hostCurrentGateway').textContent=d.gateway||'—';$('hostIP').value=a.ip||'';$('hostMask').value=a.netmask||'';$('hostGateway').value=d.gateway||'';$('hostMode').value=hostInfo.modes?.[d.name]||(a.dynamic?'dhcp':'static');hostModeChanged();
+}
+async function readHostNetwork(){
+ $('saveHost').disabled=true;try{const d=await api('/api/system/network');hostInfo=d;$('hostName').value=d.hostname;$('hostReason').textContent=d.reason||'';const sel=$('hostInterface'),old=sel.value;sel.replaceChildren();
+ const cards=$('interfaceCards');cards.replaceChildren();
+ $('vlanParent').replaceChildren();$('vlanRows').replaceChildren();
+ for(const i of d.interfaces){
+   if(i.vlan==null&&i.linkType==='ether'&&i.kind!=='vlan'&&!i.wireless)$('vlanParent').add(new Option(i.name,i.name));
+   if(i.vlan!=null){
+     const tr=document.createElement('tr');for(const v of [i.name,i.parent,i.vlan,i.addresses.map(a=>a.ip+'/'+a.prefix).join(', '),i.purpose]){const td=document.createElement('td');td.textContent=v;tr.append(td)}$('vlanRows').append(tr);
+   }
+ }
+ if(!$('vlanRows').children.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=5;td.textContent='No VLAN interfaces configured.';tr.append(td);$('vlanRows').append(tr)}
+ $('vlanNew').disabled=!$('vlanParent').options.length;
+ $('inputNic').replaceChildren();$('outputNic').replaceChildren();
+ const lan=d.interfaces.filter(i=>i.camera&&!i.default&&!i.output);
+ $('dhcpPanel').hidden=lan.length!==1;
+ if(lan.length===1){
+   $('dhcpLabel').textContent=lan[0].purpose+' · '+lan[0].name;
+   $('dhcpPlan').onclick=async()=>{
+     try{const result=await api('/api/system/dhcp-plan',{device:lan[0].name,first:$('leaseFirst').value,last:$('leaseLast').value});$('dhcpPreview').textContent=result.plan+'\nHost activation only after confirming network isolation.\n'+result.command}
+     catch(e){$('dhcpPreview').textContent=e.message}
+   }
+ }
+ for(const iface of d.interfaces){
+   const b=document.createElement('button'),heading=document.createElement('strong'),line=document.createElement('span');
+   const label=iface.name+(iface.vlan!=null?' · VLAN '+iface.vlan+' on '+iface.parent:'');
+   iface.addresses.forEach((a,index)=>{
+     for(const [id,chosen] of [['inputNic',iface.camera],['outputNic',iface.output]]){
+       if(id==='outputNic'&&index>0)continue;
+       $(id).add(new Option(label+' · '+a.ip,label.split(' · ')[0]+'@'+a.ip,false,chosen&&index===0));
+     }
+   });
+   heading.textContent=iface.purpose;line.textContent=label+' · '+(iface.addresses.map(a=>a.ip+'/'+a.prefix).join(', ')||'No IPv4');
+   b.type='button';b.dataset.iface=iface.name;b.append(heading,line);
+   b.onclick=()=>{if(hostBusy||d.pending)return;sel.value=iface.name;hostInterfaceChanged();$('editInterface').open=true};
+   const card=document.createElement('div');card.className='network-iface-card';card.append(b);
+   if(iface.vlan==null&&iface.linkType==='ether'&&!iface.wireless&&iface.kind!=='vlan'){
+     const add=document.createElement('button');add.type='button';add.textContent='+ Add VLAN on '+iface.name;
+     add.onclick=()=>{$('vlanForm').reset();$('vlanParent').value=iface.name;$('vlanDialogStatus').textContent='';$('vlanDialog').showModal()};card.append(add)
+   }
+   cards.append(card)
+ }
+ for(const iface of d.interfaces){const o=document.createElement('option');o.value=iface.name;o.textContent=iface.name+(iface.default?' · default route':'');sel.append(o)}
+ sel.value=d.interfaces.some(i=>i.name===old)?old:(d.interfaces.find(i=>i.default)?.name||d.interfaces[0]?.name||'');hostInterfaceChanged();
+ }catch(e){$('hostStatus').textContent=e.message}
+}
+async function applyRoles(automatic){
+ if(!confirm('Change camera and RTSP interface roles?'))return;
+ try{const r=await api('/api/system/roles',{automatic,camera:$('inputNic').value,output:$('outputNic').value});$('roleResult').textContent=r.message;await readHostNetwork()}
+ catch(e){$('roleResult').textContent=e.message}
+}
+$('vlanNew').onclick=()=>{$('vlanForm').reset();$('vlanDialogStatus').textContent='';$('vlanDialog').showModal()};
+$('vlanCancel').onclick=()=>$('vlanDialog').close();
+$('vlanForm').onsubmit=async e=>{
+ e.preventDefault();$('vlanDialogStatus').textContent='Creating interface…';
+ try{
+   const r=await api('/api/system/vlan',{parent:$('vlanParent').value,tag:Number($('vlanTag').value),address:$('vlanAddress').value.trim()});
+   $('vlanDialog').close();$('vlanResult').textContent=r.message;await readHostNetwork()
+ }catch(err){$('vlanDialogStatus').textContent=err.message}
+};
+$('autoRoles').onclick=()=>applyRoles(true);$('saveRoles').onclick=()=>applyRoles(false);
+async function changeHost(action,data={}){
+ if(hostBusy)return;hostBusy=true;hostModeChanged();$('hostStatus').textContent='Working…';
+ try{const d=await api('/api/system/network',{action,...data});$('hostStatus').textContent=d.message;
+ if(d.pending){hostInfo.pending=true;hostModeChanged();if(d.new_ip){const a=document.createElement('a');a.href=location.protocol+'//'+d.new_ip+':'+(location.port||8088)+'/';a.textContent=' Open new address';$('hostStatus').append(a)}}
+ else await readHostNetwork()
+ }catch(e){$('hostStatus').textContent=e.message}
+ finally{hostBusy=false;hostModeChanged()}
+}
+$('hostMode').onchange=hostModeChanged;$('hostInterface').onchange=hostInterfaceChanged;$('refreshHost').onclick=readHostNetwork;
+$('hostNetwork').onsubmit=e=>{e.preventDefault();if($('saveHost').disabled)return;if(!confirm('Change the container network and hostname? Reconnect to the new address and confirm within 150 seconds.'))return;changeHost('stage',{interface:$('hostInterface').value,hostname:$('hostName').value.trim(),mode:$('hostMode').value,ip:$('hostIP').value.trim(),netmask:$('hostMask').value.trim(),gateway:$('hostGateway').value.trim()})};
+$('confirmHost').onclick=()=>changeHost('confirm');$('rollbackHost').onclick=()=>{if(confirm('Restore previous system network settings?'))changeHost('rollback')};
+let discoveredSelection=null,ipDevice=null,addDevice=null,results=[],networkHint={},configuring=false;
+const protoName=v=>v==='onvif'?'ONVIF':'NetSDK';
+const autoName=item=>item?.onvif?'ONVIF':'NetSDK';
+const macKey=mac=>(mac||'').replace(/[:-]/g,'').toLowerCase();
+const sameDevice=(a,b)=>a.ip===b.ip||!!a.mac&&macKey(a.mac)===macKey(b.mac);
+function alreadyAdded(item){
+  return item.channel||Object.entries(cameras).some(([key,ip])=>sameDevice(item,{ip,mac:stats[key]?.mac}));
+}
+function setWorking(form,value){
+  configuring=value;
+  for(const control of $(form).elements)control.disabled=value;
+}
+function showFound(note=''){
+  results=results.filter(item=>!alreadyAdded(item));
+  discoveredSelection=null;$('addFound').disabled=true;
+  $('foundRows').replaceChildren();
+  $('searchStatus').textContent=[note,results.length?results.length+' new camera'+(results.length===1?'':'s'):'No new cameras',networkHint.subnet,...(networkHint.warnings||[])].filter(Boolean).join(' · ');
+  for(const item of results){
+    const tr=document.createElement('tr');
+    const cell=v=>{const td=document.createElement('td');if(typeof v==='string')td.textContent=v;else td.append(v);tr.append(td);return td};
+    const pick=document.createElement('input');pick.type='radio';pick.name='discoveredDevice';pick.setAttribute('aria-label','Select '+item.ip);
+    pick.onchange=()=>{discoveredSelection=item;$('addFound').disabled=false;for(const row of $('foundRows').rows)row.classList.toggle('selected',row===tr)};
+    cell(pick);cell(item.ip);cell(item.mac||'—');cell([item.model,item.serial].filter(Boolean).join(' · ')||'—');
+    cell(autoName(item)+(item.outside_subnet?' · Different subnet':' · Ready to register'));
+    const btn=document.createElement('button');btn.textContent=item.outside_subnet?'Set IP & register':'Register';btn.onclick=()=>openFound(item);
+    const actions=cell(btn);
+    if(!item.outside_subnet&&item.mac){
+      const change=document.createElement('button');change.textContent='Change IP';change.onclick=()=>openIP(item);actions.append(change);
+    }
+    $('foundRows').append(tr);
+  }
+}
+function complete(d,item){
+  cameras[d.name]=d.ip;
+  results=results.filter(row=>!sameDevice(row,item)&&row.ip!==d.ip);
+  showFound(d.name.toUpperCase()+' added · '+d.ip);
+
+  choose(d.name);render();refreshStatus();
+}
+function openIP(item){
+  ipDevice=item;
+  $('discIdentity').textContent=[item.model,item.ip,item.mac,item.medium==='ethernet'?'Ethernet':''].filter(Boolean).join(' · ');
+  $('discProtocol').value='auto';$('discDetected').textContent=autoName(item);
+  $('discUser').value='admin';$('discPass').value='';
+  $('discIP').value=item.outside_subnet?'':item.ip;
+  $('discIP').placeholder='Free IP in '+networkHint.subnet;
+  $('discMask').value=networkHint.netmask;$('discGW').value=networkHint.gateway;
+  $('discStatus').textContent='Read camera checks the current settings without changing them.';
+  $('discoveredIP').showModal();
+}
+$('discProtocol').onchange=()=>{
+  const choice=$('discProtocol').value;
+  $('discStatus').textContent='Using '+(choice==='auto'?autoName(ipDevice):protoName(choice))+' for this camera.';
+};
+async function configureFound(action){
+  const item=ipDevice;
+  const data={action,protocol:$('discProtocol').value,old:item.ip,mac:item.mac,username:$('discUser').value,password:$('discPass').value,ip:$('discIP').value.trim(),netmask:$('discMask').value.trim(),gateway:$('discGW').value.trim()};
+  if(action!=='read'&&!confirm('Change '+item.ip+' ('+item.mac+') to '+data.ip+(action==='register'?' and register after checking the video stream?':'?')))return;
+  setWorking('discForm',true);
+  $('discStatus').textContent=action==='read'?'Reading camera settings…':'Checking MAC and IP availability. Waiting for the camera…';
+  try{
+    const d=await api('/api/discovered/network',data);
+    if(action==='read'){
+      const v=d.settings;
+      $('discStatus').textContent=[protoName(d.protocol),v.model,v.medium==='ethernet'?'Ethernet':v.medium==='wifi'?'Wi-Fi':'',d.serial,v.ip,v.netmask,v.gateway&&'Gateway '+v.gateway].filter(Boolean).join(' · ');
+    }else if(d.verified){
+      $('discoveredIP').close();
+      if(d.name){complete(d,item);return}
+      const updated={...item,ip:d.ip,outside_subnet:false,onvif:d.protocol==='onvif'};
+      results=results.map(r=>sameDevice(r,item)?updated:r);
+      showFound('IP verified · '+d.ip);
+      if(action==='register'){openAdd(updated);$('addStatus').textContent=d.message||'Verify the stream to complete registration.'}
+    }else $('discStatus').textContent=d.message;
+  }catch(e){$('discStatus').textContent=e.message}
+  finally{setWorking('discForm',false)}
+}
+$('discRead').onclick=()=>configureFound('read');
+$('discForm').onsubmit=e=>{e.preventDefault();if(e.submitter)configureFound(e.submitter===$('discRegister')?'register':'write')};
+function registrationFields(){
+  const p=$('newProtocol').value,stream=!['onvif','netsdk','auto'].includes(p);
+  $('mainField').hidden=$('subField').hidden=!stream;
+  $('newMain').required=p==='rtsp';
+  $('portField').hidden=p!=='onvif'||!!addDevice?.onvif;
+  $('newPort').disabled=$('portField').hidden;
+  $('addStatus').textContent=p==='auto'?'Using '+autoName(addDevice)+' · video will be checked before registration.':p==='onvif'?'Video addresses will be read from ONVIF profiles.':'';
+}
+function openAdd(item=null){
+  addDevice=item;
+  $('addIdentity').textContent=item?[item.model,item.mac,'Detected '+autoName(item)].filter(Boolean).join(' · '):'Enter the camera address and select its protocol.';
+  $('newProtocol').querySelector('[value="auto"]').disabled=!item;
+  $('newMedium').value='auto';
+  $('newProtocol').value=item?'auto':'netsdk';
+  $('newIP').value=item?.ip||'';$('newIP').readOnly=!!item;
+  $('newMain').value=$('newSub').value=$('newPass').value=$('newPort').value='';
+  $('newCameraUser').value='admin';
+  registrationFields();$('addDialog').showModal();
+}
+$('newProtocol').onchange=registrationFields;
+$('addCamera').onclick=()=>openAdd();
+$('addForm').onsubmit=async e=>{
+  e.preventDefault();
+  const data={ip:$('newIP').value.trim(),username:$('newCameraUser').value,password:$('newPass').value,protocol:$('newProtocol').value,medium:$('newMedium').value,mac:addDevice?.mac,port:$('newPort').disabled?'':$('newPort').value,main:$('mainField').hidden?'':$('newMain').value,sub:$('subField').hidden?'':$('newSub').value};
+  setWorking('addForm',true);$('addStatus').textContent='Checking camera and video profiles…';
+  try{const d=await api('/api/add',data);$('addDialog').close();complete(d,addDevice||data)}
+  catch(e){$('addStatus').textContent=e.message}
+  finally{setWorking('addForm',false);$('newPort').disabled=$('portField').hidden}
+};
+for(const [dialog,field] of [['discoveredIP','discPass'],['addDialog','newPass']]){
+  $(dialog).addEventListener('cancel',e=>{if(configuring)e.preventDefault()});
+  $(dialog).addEventListener('close',()=>{$(field).value=''});
+}
+function openFound(item){if(item.outside_subnet)openIP(item);else openAdd(item)}
+$('addFound').onclick=()=>{if(discoveredSelection)openFound(discoveredSelection)};
+$('searchCameras').onclick=async()=>{
+  const b=$('searchCameras');b.disabled=true;discoveredSelection=null;$('addFound').disabled=true;
+  $('searchStatus').textContent='Looking for new cameras…';$('foundRows').replaceChildren();
+  try{
+    const d=await api('/api/discover',{});networkHint=d;results=d.devices;showFound();
+  }catch(e){$('searchStatus').textContent=e.message}finally{b.disabled=false}
+};
+const profileButton=$('userCenter'),profileMenu=$('userMenu');
+const roleLabels={admin:'Administrator',operator:'Operator',viewer:'Viewer'};
+$('changeWarning').onclick=async()=>{
+  showPage('account');
+  try{const row=(await api('/api/users')).find(u=>u.username===$('signedName').textContent);if(row){editUser(row);$('oldUserPass').focus()}}catch(e){error(e)}
+};
+function setProfile(info){
+  channelNames=info.channelNames||{};
+  $('changeWarning').hidden=!info.initialPassword;
+  const role=roleLabels[info.role]||info.role;
+  $('signedName').textContent=$('menuName').textContent=info.username;
+  $('signedRole').textContent=$('menuRole').textContent=role;
+  profileButton.setAttribute('aria-label','User Center · '+info.username+' · '+role);
+  profileButton.title=info.username+' · '+role;
+  $('manageAccounts').hidden=info.role!=='admin';
+  $('accessNote').hidden=info.role==='admin';
+  $('accessNote').textContent=info.role==='operator'?'Live view, playback and camera controls':'Live view access';
+  profileButton.disabled=false;
+}
+function userMenuVisible(show){
+  profileMenu.hidden=!show;
+  profileButton.setAttribute('aria-expanded',String(show));
+}
+profileButton.onclick=()=>userMenuVisible(profileMenu.hidden);
+profileButton.onkeydown=e=>{
+  if(e.key==='ArrowDown'){
+    e.preventDefault();userMenuVisible(true);
+    if(!$('manageAccounts').hidden)$('manageAccounts').focus();
+  }
+};
+document.addEventListener('click',e=>{if(!$('userArea').contains(e.target))userMenuVisible(false)});
+document.addEventListener('focusin',e=>{if(!$('userArea').contains(e.target))userMenuVisible(false)});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!profileMenu.hidden){e.preventDefault();userMenuVisible(false);profileButton.focus()}
+});
+$('manageAccounts').onclick=()=>{
+  userMenuVisible(false);
+  if(currentRole!=='admin')return;
+  showPage('account');window.scrollTo(0,0);
+  $('newUser').focus({preventScroll:true});
+};
+$('signOut').onclick=async()=>{
+  userMenuVisible(false);stopGrid();Eagle.leave(page);GatewaySSH.leave();GatewayUpdates.leave();
+  try{
+    const r=await fetch('/logout',{method:'POST',headers:{'X-Camera-Panel':'1'},redirect:'follow'});
+    if(!r.ok&&r.status!==401)throw Error('Sign out failed');
+    location.replace('/login');
+  }catch(e){error(e)}
+};
+const calendar=new Intl.DateTimeFormat(undefined,{day:'2-digit',month:'2-digit',year:'numeric'});
+const timeOfDay=new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+let overlays={},channelNames={};
+function channelName(n){return channelNames[n]||n.toUpperCase()}
+function paintOverlay(n,b){
+ const o=overlays[n]||{};
+ b.textContent=[o.name===false?'':o.title||channelName(n),o.clock?new Date().toLocaleString():''].filter(Boolean).join(' · ');
+ b.classList.toggle('osdCenter',o.position==='center');
+}
+$('channelNameForm').onsubmit=async e=>{
+ e.preventDefault();const n=selected;if(!n||currentRole!=='admin')return;
+ try{channelNames=await api('/api/eagle/settings',{action:'channel-name',camera:n,name:$('channelNameInput').value});render();$('channelNameStatus').textContent='Saved';}
+ catch(err){$('channelNameStatus').textContent=err.message}
+};
+$('osdForm').onsubmit=async e=>{
+ e.preventDefault();const n=selected;
+ try{overlays=await api('/api/eagle/settings',{action:'osd',camera:n,title:$('osdTitle').value,name:$('osdName').checked,clock:$('osdTime').checked,position:$('osdPosition').value});$('results').textContent=n.toUpperCase()+' · OSD saved'}catch(err){error(err)}
+};
+$('deviceBack').onclick=()=>showConfig('registration');
+function tick(){
+ for(const [n,t] of tiles)if(overlays[n]?.clock)paintOverlay(n,t.el.querySelector('b'));
+  const now=new Date();
+  $('headerTime').textContent=timeOfDay.format(now);
+  $('headerDate').textContent=calendar.format(now);
+  $('systemClock').dateTime=now.toISOString();
+}
+tick();setInterval(tick,1000);
+(async()=>{try{cameras=await api('/api/cameras');let d=await api('/api/panel');rtcEnabled=d.webrtc===true;overlays=d.overlays||{};roleUI(d.role);setProfile(d);restoreLayout(d.username);$('defaultNtp').value=d.ntp||'';checked=new Set(Object.keys(cameras));selectionChanged();showPage('home');refreshStatus();setInterval(refreshStatus,10000)}catch(e){error(e)}})();
+</script></body></html>

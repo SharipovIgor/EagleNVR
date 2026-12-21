@@ -1,0 +1,84 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
+const vm=require('node:vm');
+const source=readFileSync(new URL('../eagle/app.js','file://'+__filename),'utf8');
+const context=vm.createContext({});
+const start=source.indexOf('  const playbackRequests=');
+const end=source.indexOf('  function openEvent(',start);
+assert.ok(start>=0&&end>start);
+const {startEventVideo,invalidateVideo}=vm.runInContext(source.slice(start,end)+';({startEventVideo,invalidateVideo});',context);
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+const failure=name=>Object.assign(new Error(name),{name});
+function video(){
+  const calls=[];
+  return {src:'',muted:false,calls,play(){
+    let reject;
+    const promise=new Promise((_,r)=>{reject=r});
+    calls.push({src:this.src,muted:this.muted,reject});
+    return promise;
+  }};
+}
+test('first play is called synchronously after selecting a recording',()=>{
+  const v=video();
+  startEventVideo(v,'/recording',assert.fail);
+  assert.deepEqual(v.calls.map(x=>[x.src,x.muted]),[['/recording',false]]);
+});
+test('blocked audible play retries once muted, then reports failure',async()=>{
+  const v=video(),errors=[];
+  startEventVideo(v,'/event',e=>errors.push(e.name));
+  v.calls[0].reject(failure('NotAllowedError'));
+  await flush();
+  assert.equal(v.calls.length,2);
+  assert.equal(v.calls[1].muted,true);
+  v.calls[1].reject(failure('NotAllowedError'));
+  await flush();
+  assert.deepEqual(errors,['NotAllowedError']);
+});
+test('fast reselection of the same URL must not let a stale failure mute the current clip',async()=>{
+  const v=video();
+  startEventVideo(v,'/same',assert.fail);
+  startEventVideo(v,'/same',assert.fail);
+  v.calls[0].reject(failure('NotAllowedError'));
+  await flush();
+  assert.equal(v.calls.length,2);
+  assert.equal(v.muted,false);
+});
+test('closing or passive loading invalidates pending playback for the same URL',async()=>{
+  const v=video();
+  startEventVideo(v,'/event',assert.fail);
+  invalidateVideo(v);
+  v.calls[0].reject(failure('NotAllowedError'));
+  await flush();
+  assert.equal(v.calls.length,1);
+  assert.equal(v.autoplay,false);
+});
+
+const finder=source.indexOf('  function recordingLookup(');
+const finderEnd=source.indexOf('  function eventResult(',finder);
+const {recordingLookup,recordingUrl,seekOnMetadata}=vm.runInNewContext(
+  source.slice(finder,finderEnd)+';({recordingLookup,recordingUrl,seekOnMetadata});',{URLSearchParams});
+
+test('event uses complete source and millisecond offset, including storage rollover',()=>{
+  const c=[{at:100,end:118,file:'first.mp4',volume:'NAS'},
+           {at:115,end:117,file:'short.mp4',volume:'Edge'},
+           {at:124,end:140,file:'second.mp4',volume:'Edge'}];
+  const at=recordingLookup(c);
+  assert.equal(at(116),1);
+  assert.equal(at(117),0);
+  assert.equal(at(118),-1);
+  const url=recordingUrl('cam1',c[at(127.34)],127.34);
+  assert.equal(url,'/api/eagle/clip?camera=cam1&volume=Edge&file=second.mp4#t=3.340');
+});
+test('metadata seek restores event offset if a browser ignores media fragment',()=>{
+  const v={currentTime:0,duration:25};
+  seekOnMetadata(v,14.25);
+  v.onloadedmetadata();
+  assert.equal(v.currentTime,14.25);
+});
+test('event open and full export never use obsolete short-clip endpoint',()=>{
+  assert.equal(source.includes('/api/eagle/event-clip'),false);
+  assert.ok(source.includes("recordingUrl(e.camera,clip,e.at)"));
+  assert.ok(source.includes("recordingUrl(e.camera,clip)+'&download=1'"));
+});

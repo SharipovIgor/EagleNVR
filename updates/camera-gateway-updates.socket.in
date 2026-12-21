@@ -1,0 +1,12 @@
+[Unit]
+Description=Camera Gateway local update requests
+
+[Socket]
+ListenStream=/run/camera-gateway-updates.sock
+SocketUser=@UID@
+SocketMode=0600
+RemoveOnStop=yes
+Backlog=12
+
+[Install]
+WantedBy=sockets.target

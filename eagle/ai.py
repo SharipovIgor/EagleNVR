@@ -1,0 +1,241 @@
+"""One local LiteRT interpreter shared by all enabled substreams."""
+import datetime
+import json
+import os
+from pathlib import Path
+import selectors
+import signal
+import subprocess
+import time
+import threading
+import credentials as db
+from . import state,diagnostics,identities,coral
+from .transport import local_url
+
+MODELS=Path(__file__).resolve().parent/'models'
+SIZE=300*300*3
+
+
+class Detector:
+    def __init__(self,engine):
+        import numpy as np
+        try:from ai_edge_litert.interpreter import Interpreter,load_delegate
+        except ImportError:from tflite_runtime.interpreter import Interpreter,load_delegate
+        self.np=np
+        delegates=[]
+        suffix=''
+        if engine!='cpu':
+            device={'coral-usb':'usb','coral-pci':'pci'}[engine]
+            delegates=[load_delegate(coral.delegate_library(),{'device':device})]
+            suffix='_edgetpu'
+        model=MODELS/('ssd_mobilenet_v2_coco_quant_postprocess'+suffix+'.tflite')
+        self.labels=(MODELS/'coco_labels.txt').read_text().splitlines()
+        self.core=Interpreter(model_path=str(model),num_threads=2,experimental_delegates=delegates)
+        self.core.allocate_tensors()
+        self.input=self.core.get_input_details()[0]['index']
+        self.outputs=[v['index'] for v in self.core.get_output_details()]
+
+    def warmup(self):
+        data=self.np.zeros((1,300,300,3),dtype=self.np.uint8)
+        self.core.set_tensor(self.input,data)
+        self.core.invoke()
+
+    def infer(self,buffer,labels,threshold):
+        data=self.np.frombuffer(buffer,dtype=self.np.uint8).reshape(1,300,300,3)
+        self.core.set_tensor(self.input,data)
+        self.core.invoke()
+        boxes,classes,scores,count=(self.core.get_tensor(k)[0] for k in self.outputs)
+        found=[]
+        for i in range(int(count)):
+            n=int(classes[i])
+            if not 0<=n<len(self.labels):continue
+            species=self.labels[n]
+            name="pet" if species in identities.ANIMALS else species
+            score=round(float(scores[i])*100)
+            if name in labels and score>=threshold:
+                found.append(dict(label=name,score=score,box=[round(float(v),4) for v in boxes[i]]))
+                if name=="pet":found[-1].update(species=species,description=species)
+        return found
+
+
+def overlap(a,b):
+    y=max(0,min(a[2],b[2])-max(a[0],b[0]))
+    x=max(0,min(a[3],b[3])-max(a[1],b[1]))
+    inter=x*y
+    area=lambda r:max(0,r[2]-r[0])*max(0,r[3]-r[1])
+    return inter/max(1e-9,area(a)+area(b)-inter)
+
+class ObjectTracker:
+    """Associate individual detections across frames, tolerating brief misses."""
+    def __init__(self):
+        self.tracks={}
+        self.serial=0
+    def update(self,cam,objects,now,frame=None):
+        tracks=self.tracks.setdefault(cam,{})
+        for k,t in list(tracks.items()):
+            if now-t['seen']>30:
+                if frame is not None and t.get('patch') is not None:
+                    patch=self.patch(frame,t['box'])
+                    if patch is not None and self.similar(patch,t['patch']):
+                        t['changed']=0
+                        continue
+                    t['changed']=t.get('changed',0)+1
+                    if t['changed']<5:continue
+                del tracks[k]
+        used=set();new=[]
+        for e in sorted(objects,key=lambda e:e['score'],reverse=True):
+            patch=self.patch(frame,e['box']) if frame is not None else None
+            candidates=[]
+            for k,t in tracks.items():
+                if k in used or t['label']!=e['label'] or t.get('species')!=e.get('species'):
+                    continue
+                if now-t['seen']>30 and patch is not None and t.get('patch') is not None:
+                    # A detection in the same parking spot can be a different object.
+                    # After a long gap, position alone must not revive a stale track.
+                    if not self.similar(t['patch'],patch):
+                        continue
+                candidates.append((overlap(e['box'],t['box']),k))
+            score,k=max(candidates,default=(0,None))
+            if score<.25:
+                self.serial+=1;k=self.serial
+                new.append(dict(e,track_id=k))
+            tracks[k]=dict(e,seen=now,patch=patch,changed=0)
+            used.add(k)
+        return new
+    @staticmethod
+    def patch(frame,box):
+        h,w=frame.shape[:2]
+        y,x,Y,X=[max(0,min(size,round(v*size))) for v,size in zip(box,(h,w,h,w))]
+        if Y-y<5 or X-x<5:return None
+        import numpy as np
+        return frame[np.linspace(y,Y-1,16).astype(int)[:,None],np.linspace(x,X-1,16).astype(int)[None,:]].astype(np.float32)
+    @staticmethod
+    def similar(a,b):
+        import numpy as np
+        delta=a-b
+        delta-=np.median(delta,axis=(0,1))
+        return float(np.mean(np.abs(delta)))<18
+
+
+def log_event(volume,cam,event,now):
+    diagnostics.log(cam,'motion_detected' if event['label']=='motion' else 'ai_detection',event['label']+' · '+str(event['score'])+'%')
+    day=time.strftime('%Y%m%d',time.gmtime(now))
+    folder=state.directory(volume,'events',cam,create=True)
+    line=json.dumps(dict(event,at=round(now,3),camera=cam),separators=(',',':'))+'\n'
+    with os.fdopen(os.open(folder/(day+'.jsonl'),os.O_CREAT|os.O_APPEND|os.O_WRONLY|os.O_NOFOLLOW,0o600),'a') as f:
+        f.write(line)
+
+
+def motion_score(np,buffer,previous,sensitivity):
+    # Sample a small grayscale grid; remove uniform exposure changes before thresholding.
+    frame=np.frombuffer(buffer,dtype=np.uint8).reshape(300,300,3)[::5,::5].astype(np.int16).mean(axis=2)
+    if previous is None:return frame,0
+    delta=frame-previous
+    delta-=np.median(delta)
+    changed=float(np.mean(np.abs(delta)>max(7,32-sensitivity*.22)))
+    return frame,round(changed*100)
+
+
+def run():
+    from . import semantic,recognition
+    semantic.start(log_event)
+    cfg=state.policy()
+    import numpy as np
+    channels=state.worker_channels(cfg)
+    detect=set(cfg['detect'])|{c for c in cfg['record'] if state.mode(cfg,c)=='ai'}
+    motion={c for c in cfg['record'] if state.mode(cfg,c)=='motion'}
+    labels=[x for x in cfg['labels'] if x not in ('face','license_plate')]
+    model,engine,engine_note=coral.select(cfg['engine'],Detector) if detect and labels else (None,'cpu','')
+    pipes={};last={};recent={};next_try={};last_report=0
+    previous={};triggers={};boxes={};motion_counts={};tracker=ObjectTracker()
+    def event(cam,e,now):
+        if e['label'] in ('face','license_plate'):
+            observe(cam,now)
+        key=(cam,e['label'])
+        if e['label']!='motion' or now-last.get(key,0)>=15:
+            try:log_event(state.event_volume(cfg),cam,e,now)
+            except (OSError,state.Error):
+                diagnostics.log(cam,'event_storage_unavailable','','warning')
+            last[key]=now
+
+    def observe(cam,now):
+        target=triggers.setdefault(cam,{})
+        target['ai']=max(now,target.get('ai',0))
+
+    recognition_status={}
+    if detect and any(x in cfg['labels'] for x in ('face','license_plate')):
+        threading.Thread(target=recognition.worker,args=(sorted(detect),cfg['labels'],event,observe,recognition_status),daemon=True).start()
+    with selectors.DefaultSelector() as sel:
+        def drop(cam):
+            proc,_,_=pipes.pop(cam)
+            sel.unregister(proc.stdout)
+            proc.stdout.close()
+            if proc.poll() is None:proc.kill()
+            proc.wait()
+            next_try[cam]=time.time()+5
+            previous.pop(cam,None);motion_counts.pop(cam,None);boxes.pop(cam,None)
+
+        try:
+            while True:
+                now=time.time()
+                for cam in channels:
+                    if cam in pipes:
+                        if now-pipes[cam][2]>30:drop(cam)
+                    elif now>=next_try.get(cam,0):
+                        cmd=['ffmpeg','-nostdin','-loglevel','error','-rtsp_transport','tcp',
+                             '-threads','1','-i',local_url(cam+'_sub'),'-an','-filter_threads','1',
+                             '-vf','fps=1,scale=300:300','-pix_fmt','rgb24','-f','rawvideo','pipe:1']
+                        p=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+                        pipes[cam]=[p,bytearray(),now]
+                        sel.register(p.stdout,selectors.EVENT_READ,cam)
+                for key,_ in sel.select(.5):
+                    cam=key.data
+                    proc,buf,_=pipes[cam]
+                    data=os.read(proc.stdout.fileno(),SIZE-len(buf))
+                    if not data:
+                        drop(cam)
+                        continue
+                    buf.extend(data)
+                    if len(buf)==SIZE:
+                        now=time.time()
+                        pipes[cam][2]=recent[cam]=now
+                        if cam in motion:
+                            previous[cam],score=motion_score(np,buf,previous.get(cam),cfg['motion_sensitivity'])
+                            if score>=max(1,round(12-cfg['motion_sensitivity']*.11)):
+                                motion_counts[cam]=motion_counts.get(cam,0)+1
+                                if motion_counts[cam]>=2:
+                                    triggers.setdefault(cam,{})['motion']=now
+                                    event(cam,dict(label='motion',score=score),now)
+                            else:motion_counts[cam]=0
+                        if cam in detect and model:
+                            try:found=model.infer(bytes(buf),labels,cfg['threshold'])
+                            except (OSError,RuntimeError):
+                                if cfg['engine']!='auto' or engine=='cpu':raise
+                                previous_engine=engine
+                                model,engine=Detector('cpu'),'cpu'
+                                engine_note='Fallback to CPU: '+previous_engine+' became unavailable'
+                                diagnostics.log(cam,'ai_backend_fallback',engine_note,'warning')
+                                found=model.infer(bytes(buf),labels,cfg['threshold'])
+                            boxes[cam]=dict(at=now,objects=found)
+                            if found:triggers.setdefault(cam,{})['ai']=now
+                            new=tracker.update(cam,found,now,np.frombuffer(buf,dtype=np.uint8).reshape(300,300,3))
+                            for e in new:event(cam,e,now)
+                            if new:
+                                try:semantic.submit(cam,state.event_volume(cfg),now)
+                                except (OSError,state.Error):pass
+                        buf.clear()
+                if now-last_report>=3:
+                    db.save('eagle-ai-status.json',dict(at=now,engine=engine,requested_engine=cfg['engine'],engine_note=engine_note,
+                        active=sorted(c for c,t in recent.items() if now-t<10),triggers=triggers,boxes=boxes,recognition=dict(recognition_status)))
+                    last_report=now
+        finally:
+            for cam in list(pipes):drop(cam)
+
+
+if __name__=='__main__':
+    signal.signal(signal.SIGTERM,lambda *_:exit(0))
+    signal.signal(signal.SIGINT,lambda *_:exit(0))
+    try:run()
+    except Exception:
+        db.save('eagle-ai-status.json',dict(at=time.time(),active=[],error=True))
+        raise SystemExit(1)

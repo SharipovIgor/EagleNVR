@@ -1,0 +1,8 @@
+[Unit]
+Description=Eagle NVR watchdog timer
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=5s
+AccuracySec=1s
+[Install]
+WantedBy=timers.target
