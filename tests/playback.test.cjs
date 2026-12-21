@@ -82,3 +82,10 @@ test('event open and full export never use obsolete short-clip endpoint',()=>{
   assert.ok(source.includes("recordingUrl(e.camera,clip,e.at)"));
   assert.ok(source.includes("recordingUrl(e.camera,clip)+'&download=1'"));
 });
+test('comparison timeline merges overlapping clips without filling real gaps',()=>{
+  const a=source.indexOf('  function coverageIntervals(');
+  const b=source.indexOf('  function compareChoices(',a);
+  const func=vm.runInContext(source.slice(a,b)+';coverageIntervals;',context);
+  const intervals=func([{at:0,end:10},{at:8,end:12},{at:15,end:20},{at:14,end:11}],2,16);
+  assert.equal(JSON.stringify(intervals),JSON.stringify([[2,12],[15,16]]));
+});

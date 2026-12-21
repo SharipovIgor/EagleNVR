@@ -10,7 +10,6 @@ import re
 import secrets
 import ssl
 import socket
-from urllib.parse import urlsplit
 import stat
 import threading
 import time
@@ -28,6 +27,7 @@ SOCKET_PATH = '/api/webssh/socket'
 PROTOCOL = 'camera-gateway.v1'
 LOCAL_PUB = Path('/etc/ssh/ssh_host_ed25519_key.pub')
 SSH = '/usr/bin/ssh'
+KEYS = 'webssh-linux-keys.json'
 TICKET_TTL = 20
 MAX_SESSIONS = 4
 _guard = threading.Lock()
@@ -73,67 +73,6 @@ def fingerprint(key):
     return 'SHA256:' + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip('=')
 
 
-def targets(site):
-    # Admin UI can only select an entry. The request body cannot specify an address, port or SSH options.
-    if os.getenv('WEBSSH_ENABLED', '1') != '1':
-        raise Problem('WebSSH is disabled by the server administrator.')
-    data = credentials.read('webssh-targets.json', None)
-    automatic = data is None and not os.getenv('WEBSSH_HOST')
-    if data is None:
-        # The browser-facing VMS name excludes the HTTPS port. The actual
-        # destination is checked against the accepted socket before each grant.
-        host = os.getenv('WEBSSH_HOST') or urlsplit(site).hostname
-        if automatic and host in ('localhost', 'localhost.localdomain'):
-            raise Problem('Open the VMS by its management DNS name or IP, or set WEBSSH_HOST.')
-        try:
-            public = Path(os.getenv('WEBSSH_HOST_KEY_FILE') or LOCAL_PUB).read_text().strip()
-        except OSError:
-            raise Problem('Local SSH host key unavailable. Check sshd or configure webssh-targets.json.')
-        data = {'VMS': dict(host=host, port=int(os.getenv('WEBSSH_PORT','22')),
-                            user=os.getenv('WEBSSH_USER','vms-admin'), host_key=public)}
-    if not isinstance(data, dict) or not 1 <= len(data) <= 32:
-        raise Problem('Invalid WebSSH target list.')
-    result = {}
-    for name, entry in data.items():
-        if not re.fullmatch(r'[a-zA-Z0-9._-]{1,48}', name) or not isinstance(entry, dict):
-            raise Problem('Invalid WebSSH target name.')
-        host, port, user = (entry.get(k) for k in ('host','port','user'))
-        if not isinstance(host, str) or not host or len(host) > 253 or not isinstance(user, str):
-            raise Problem('Invalid SSH host or account.')
-        if not re.fullmatch(r'[a-z_][a-z0-9_-]{0,31}', user) or user == 'root':
-            raise Problem('A dedicated non-root system account is required.')
-        try:
-            ip = ipaddress.ip_address(host)
-            if automatic and (ip.is_loopback or ip.is_unspecified):
-                raise Problem('Open the VMS by its management DNS name or IP, or set WEBSSH_HOST.')
-            host = str(ip)
-        except Problem:
-            raise
-        except ValueError:
-            if not all(re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?', s)
-                       for s in host.split('.')):
-                raise Problem('Invalid SSH host.')
-        if '%' in host or type(port) is not int or not 1 <= port <= 65535:
-            raise Problem('Invalid SSH address or port.')
-        raw = entry.get('host_key')
-        if not isinstance(raw, str) or not raw.startswith('ssh-ed25519 ') or len(raw) > 1024:
-            raise Problem('An Ed25519 SSH public host key is required.')
-        from cryptography.hazmat.primitives import serialization as ser
-        try:
-            obj = ser.load_ssh_public_key(raw.encode('ascii'))
-            pin = obj.public_bytes(ser.Encoding.OpenSSH, ser.PublicFormat.OpenSSH).decode('ascii')
-        except (ValueError, TypeError):
-            raise Problem('Invalid SSH public host key.')
-        result[name] = dict(name=name, automatic=automatic, host=host, port=port, user=user, pin=pin,
-                            fingerprint=fingerprint(pin))
-    return result
-
-
-def selected(row, choices):
-    name = row.get('webssh_target', 'VMS' if 'VMS' in choices else next(iter(choices)))
-    return choices.get(name)
-
-
 def ssh_identity(user, row):
     # WebSSH is separate from the administrator-only VMS identity.
     if not row or not row.get('linux') or row.get('enabled') is not True:
@@ -162,28 +101,29 @@ def linux_targets(user,row,site):
         if not 1<=port<=65535:raise ValueError()
     except (OSError,ValueError,TypeError):
         raise Problem('Local SSH host key or SSH port is unavailable.')
-    return {'VMS':dict(name='VMS',automatic=False,host='127.0.0.1',port=port,user=user,pin=pin,fingerprint=fingerprint(pin))}
+    return {'VMS':dict(name='VMS',automatic=False,host='127.0.0.1',port=port,user=user,uid=pwd.getpwnam(user).pw_uid,pin=pin,fingerprint=fingerprint(pin))}
 
 
 def target_id(target):
     return hashlib.sha256(json.dumps(target, sort_keys=True).encode()).hexdigest()
 
 
-def info(user, row, site):
-    choices = linux_targets(user,row,site) if row.get('linux') else targets(site)
-    target = selected(row, choices)
+def active_key(user, target):
+    key = credentials.read(KEYS, {}).get(user, {})
+    return key if isinstance(key, dict) and key.get('target') == target_id(target) else {}
+
+
+def info(user, row, site, target=None):
+    target = target or linux_targets(user,row,site)['VMS']
     issue = ''
-    if not target:
-        issue = 'Choose an approved target in System Config.'
-    elif not os.access(SSH, os.X_OK):
+    if not os.access(SSH, os.X_OK):
         issue = 'Install openssh-client on the gateway.'
     elif os.geteuid() == 0:
-        issue = 'Run the VMS web service as an unprivileged account.'
-    key = row.get('webssh_key', {})
-    return dict(username=user, targets=[{k:v for k,v in t.items() if k != 'pin'} for t in choices.values()],
-                selected=target['name'] if target else None, target_id=target_id(target) if target else '',
-                key=key.get('public', ''), key_matches=bool(target and key.get('target') == target_id(target)),
-                issue=issue, linux=bool(row.get('linux')))
+        issue = 'Run the Eagle web service as an unprivileged account.'
+    key = active_key(user,target)
+    return dict(username=user, targets=[{k:v for k,v in target.items() if k not in ('pin','uid')}],
+                selected='VMS', target_id=target_id(target), key=key.get('public',''),
+                key_matches=bool(key), issue=issue, linux=True)
 
 
 def vault(create=False):
@@ -225,15 +165,6 @@ def unseal(user, target, key):
 
 
 def grant(user, row, target, mode, addr, site, server_ip):
-    if target['automatic']:
-        # Pin the connection to the verified address, preventing a DNS change
-        # between the check and ssh. NAT / proxy deployments use approved profiles.
-        try:
-            matches = socket.getaddrinfo(target['host'], target['port'], type=socket.SOCK_STREAM)
-        except OSError:
-            matches = []
-        if ipaddress.ip_address(server_ip).is_loopback or not any(r[4][0] == server_ip for r in matches):
-            raise Problem('The VMS address does not resolve to this interface. Set WEBSSH_HOST or use a trusted profile for a proxy or container.')
     token = secrets.token_urlsafe(32)
     now = time.monotonic()
     with _guard:
@@ -242,7 +173,7 @@ def grant(user, row, target, mode, addr, site, server_ip):
                 del _tickets[old]
         if len(_tickets) >= 64 or len(_active) >= MAX_SESSIONS or user in _active:
             raise Problem('WebSSH session limit reached. Disconnect the existing terminal first.')
-        _tickets[token] = dict(user=user, auth=ssh_identity(user,row) if row.get('linux') else identity(user,row), target=target, mode=mode,
+        _tickets[token] = dict(user=user, auth=ssh_identity(user,row), target=target, mode=mode,
                                addr=addr, site=site, server_ip=server_ip, expires=now + TICKET_TTL)
     return dict(ticket=token)
 
@@ -270,7 +201,8 @@ def invalidate(user):
 def recheck(item, users):
     row = users().get(item['user'])
     if (item['stop'].is_set() or ssh_identity(item['user'], row) != item['auth']
-            or selected(row, linux_targets(item['user'],row,item['site'])) != item['target']):
+            or linux_targets(item['user'],row,item['site'])['VMS'] != item['target']
+            or not active_key(item['user'],item['target'])):
         raise Problem('Account or SSH settings changed.')
     return row
 
@@ -283,52 +215,39 @@ def api(handler, path, data, users, lock):
     try:
         server_ip = handler.connection.getsockname()[0]
         with lock:
-            db = users()
             user = handler.user
-            row = db.get(user)
+            row = users().get(user)
             if not ssh_identity(user,row):
                 return handler.reply({'error':'WebSSH requires an enabled Linux account with a login shell.'},403)
-            if path not in ('/api/webssh/info','/api/webssh/ticket'):
-                raise Problem('Linux WebSSH uses your own SSH password; managed key operations are not available.')
+            target = linux_targets(user,row,site)['VMS']
+            state = info(user,row,site,target)
             if path == '/api/webssh/info' and data is None:
-                response = info(user, row, site)
+                response = state
             elif not isinstance(data, dict):
                 raise Problem('Unsupported WebSSH operation.')
-            elif path == '/api/webssh/key' and data == {'action': 'revoke'}:
-                row.pop('webssh_key', None)
-                credentials.save('users.json', db)
+            elif path == '/api/webssh/key' and data == {'action':'revoke'}:
+                db = credentials.read(KEYS, {})
+                db.pop(user, None)
+                credentials.save(KEYS, db)
                 invalidate(user)
                 response = {'revoked': True}
-            elif path == '/api/webssh/target' and set(data) == {'name'}:
-                if not isinstance(data['name'], str) or data['name'] not in targets(site):
-                    raise Problem('Unapproved SSH destination.')
-                row['webssh_target'] = data['name']
-                response = info(user, row, site)
-                credentials.save('users.json', db)
-                invalidate(user)
-            else:
-                state = info(user, row, site)
-                if state['issue']:
-                    raise Problem(state['issue'])
-                if data.get('target_id') != state['target_id']:
-                    raise Problem('Target changed. Reopen WebSSH and check the fingerprint.')
-                if path == '/api/webssh/key' and data == {'action': 'generate', 'target_id': state['target_id']}:
-                    if row.get('webssh_key'):
-                        raise Problem('Revoke the old key before generating a new one.')
-                    row['webssh_key'] = make_key(user, state['target_id'])
-                    credentials.save('users.json', db)
+            elif state['issue']:
+                raise Problem(state['issue'])
+            elif data.get('target_id') != state['target_id']:
+                raise Problem('Target changed. Reopen WebSSH and check the fingerprint.')
+            elif path == '/api/webssh/key' and set(data) == {'action','target_id'} and data['action'] == 'generate':
+                if not active_key(user,target):
+                    db = credentials.read(KEYS,{})
+                    db[user] = make_key(user,state['target_id'])
+                    credentials.save(KEYS,db)
                     invalidate(user)
-                    response = info(user, row, site)
-                elif path == '/api/webssh/ticket' and set(data) == {'mode', 'target_id'}:
-                    mode = data['mode']
-                    if mode not in ('password', 'key') or (mode == 'key' and not state['key_matches']):
-                        raise Problem('Select a valid SSH authentication method.')
-                    target = selected(row, linux_targets(user,row,site))
-                    if not target or target_id(target) != state['target_id']:
-                        raise Problem('Target changed. Reopen WebSSH.')
-                    response = grant(user, row, target, mode, handler.client_address[0], site, server_ip)
-                else:
-                    raise Problem('Unsupported WebSSH operation.')
+                response = info(user,row,site,target)
+            elif path == '/api/webssh/ticket' and set(data) == {'mode','target_id'}:
+                if data['mode'] != 'key' or not active_key(user,target):
+                    raise Problem('Create and authorize your own WebSSH public key first.')
+                response = grant(user,row,target,'key',handler.client_address[0],site,server_ip)
+            else:
+                raise Problem('Unsupported WebSSH operation.')
         return handler.reply(response)
     except Problem as exc:
         return handler.reply({'error': str(exc)}, 400)
@@ -360,8 +279,8 @@ def upgrade(handler, users, lan):
         from .terminal import session
         if item['server_ip'] != handler.connection.getsockname()[0]:
             raise Problem('VMS address changed.')
-        row = recheck(item, users)
-        key = unseal(item['user'], item['target'], row['webssh_key']) if item['mode']=='key' else None
+        recheck(item, users)
+        key = unseal(item['user'],item['target'],active_key(item['user'],item['target']))
     except Exception:
         with _guard:
             _active.pop(item['user'], None)

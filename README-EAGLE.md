@@ -172,3 +172,21 @@ is used. If both are absent or initialization fails, Auto uses CPU.
 Existing explicit CPU configurations are unchanged. See coral/README.md
 for the included model, checksums, host driver source, runtime terms,
 per-device Proxmox mapping, and the real-hardware verification command.
+
+### Personal WebSSH and updates (dev.6 test checkout)
+
+An explicit existing Linux account must be enrolled in Eagle before using
+WebSSH. On a fresh Debian LXC, pass EAGLE_LINUX_ADMIN with the name of an
+existing personal account, or run host/install-login.sh as root with the Eagle
+web service user and the approved Linux administrator's name. The service
+account itself must not have a login shell. The first WebSSH visit generates a
+personal key; authorize the displayed public key once in that Linux account
+using its normal SSH administration. Revoke retires the private key in Eagle
+and closes its terminal; remove the public key from Linux as well. Never copy
+SSH state from one installation into a source release.
+
+The updates screen lists Debian packages separately from Eagle releases.
+Debian upgrades remain manual and may restart services. Eagle polls the
+pinned GitHub Releases feed and only presents release links in this checkout.
+Installation, rollback, and Linux WebSSH on a fresh Proxmox LXC still need
+acceptance testing before distribution.

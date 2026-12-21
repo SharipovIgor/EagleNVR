@@ -121,6 +121,10 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <div class="pb-toolbar"><button id="pbPrev" aria-label="Previous recording">Previous</button><button id="pbNext">Next</button><span id="pbTime"></span><a id="pbExport" hidden download>Download MP4</a></div>
 <div class="pb-axis"><div class="pb-zoom bar"><button id="pbBack" title="Earlier">‹</button><label>Timeline scale<select id="pbZoom"><option value="86400">Day</option><option value="43200">12 hours</option><option value="21600">6 hours</option><option value="10800">3 hours</option><option value="3600">1 hour</option><option value="1800">30 minutes</option><option value="600">10 minutes</option><option value="300">5 minutes</option><option value="60">1 minute</option></select></label><button id="pbForward" title="Later">›</button><label>Go to time<input type="time" id="pbGoTime" step="1"></label><button id="pbGo">Go</button></div><svg id="pbLine" viewBox="0 0 1200 44" preserveAspectRatio="none" role="img" aria-label="Recording timeline: scroll to zoom, drag to pan"></svg>
 <div class="pb-ticks" id="pbTicks"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div></div>
+<details id="pbCompareBox" class="pb-compare">
+<summary>Compare recording coverage across cameras</summary>
+<div id="pbCompareChoices" class="bar"></div><div id="pbCompareRows"></div>
+</details>
 <p class="e-note"><i></i> Video &nbsp; <i></i> AI event · Scroll to zoom · Drag to pan · Click to seek</p></div>
 <div class="pb-side"><div class="bar"><button id="pbList">Recordings</button><button id="pbEvents">AI Events</button></div><select id="pbFilter" aria-label="Object type" hidden></select><div id="pbItems"></div></div></div>
 </div>
@@ -167,7 +171,12 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
   </nav>
   <div id="updatesPane" class="maintenance-pane" hidden lang="ru">
     <div class="updates-head">
-      <div><h3>Обновления системы</h3><div id="updateMeta" class="muted"></div></div>
+      <div><h3>Обновления Eagle NVR</h3><div id="eagleReleaseStatus" role="status"></div></div>
+      <button id="eagleReleaseScan" type="button">Проверить GitHub</button>
+    </div>
+    <p id="eagleReleaseOffers" hidden></p>
+    <div class="updates-head">
+      <div><h3>Обновления Debian</h3><div id="updateMeta" class="muted"></div></div>
       <button id="updateScan">Проверить обновления</button>
     </div>
     <p id="updateMessage" role="status" aria-live="polite"></p>
@@ -190,12 +199,13 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
     <div class="ssh-bar">
       <div class="ssh-endpoint"><strong id="sshEndpoint"></strong><small id="sshPin"></small></div>
       <select aria-label="SSH authentication" id="sshMode">
-        <option value="password">SSH password</option>
         <option value="key">Personal SSH key</option>
       </select>
       <button class="primary" id="sshConnect" disabled>Connect</button>
       <button id="sshDisconnect" disabled>Disconnect</button>
     </div>
+    <p id="sshEnroll" hidden>First use: authorize this public key in your own Linux account.
+      <button id="sshEnrollCopy" type="button">Copy my public key</button></p>
     <div id="sshStage">
       <div id="sshTop"><span id="sshState" role="status"></span><button id="sshClear">Clear</button></div>
       <div id="sshConsole" aria-label="WebSSH terminal"><p id="sshPlaceholder">Select a sign-in method, then choose Connect.</p></div>

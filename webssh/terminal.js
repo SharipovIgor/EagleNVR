@@ -13,7 +13,7 @@ const GatewaySSH = (() => {
     el('sshState').dataset.state=kind;
   };
   function buttons(busy){
-    el('sshConnect').disabled=busy||!urlState||!!urlState.issue;
+    el('sshConnect').disabled=busy||!urlState||!urlState.key_matches||!!urlState.issue;
     el('sshMode').disabled=busy;
     el('sshDisconnect').disabled=!busy;
   }
@@ -24,17 +24,25 @@ const GatewaySSH = (() => {
   async function enter(){
     if(socket||loading)return;
     const id=++generation;urlState=null;buttons(false);
-    el('sshEndpoint').textContent=location.hostname;el('sshPin').textContent='';
+    el('sshEndpoint').textContent=location.hostname;el('sshPin').textContent='';el('sshEnroll').hidden=true;
     state('Reading SSH settings…');
     try{
-      const d=await get();if(id!==generation)return;
+      let d=await get();if(id!==generation)return;
+      if(!d.issue&&!d.key_matches)d=await api('/api/webssh/key',{action:'generate',target_id:d.target_id});
+      if(id!==generation)return;
       urlState=d;
       const t=selected(d);
       el('sshEndpoint').textContent=endpoint(t);
       el('sshPin').textContent=t?'ED25519 · '+t.fingerprint:'';
-      el('sshMode').options[1].disabled=!d.key_matches;
-      el('sshMode').value=d.key_matches?'key':'password';
-      state(d.issue||'Ready to connect',d.issue?'error':'');
+      el('sshMode').value='key';
+      if(id!==generation)return;
+      drawKey(d);
+      el('sshEnroll').hidden=!d.key;
+      el('sshEnrollCopy').onclick=async()=>{
+        try{await navigator.clipboard.writeText(d.key);state('Public key copied. Authorize it in your own Linux account.')}
+        catch{state('Copy the public key from System Config → WebSSH.','error')}
+      };
+      state(d.issue||'Connect after authorizing your personal public key in Linux.',d.issue?'error':'');
       buttons(false);
     }catch(e){if(id===generation)state(e.message,'error')}
   }
@@ -129,11 +137,10 @@ const GatewaySSH = (() => {
     el('sshOwner').textContent=d.username+' · '+endpoint(selected(d));
     el('sshPublic').value=d.key;el('sshPublic').hidden=!d.key;
     el('sshCopy').hidden=el('sshRevoke').hidden=!d.key;
-    el('sshGenerate').disabled=!!d.issue;el('sshGenerate').hidden=!!d.key||d.linux;
-    el('sshKeyInfo').textContent=d.issue||(d.linux?'Use your own Linux SSH password. Linux permissions and sshd policy apply.':d.key?(d.key_matches?
-      'Add this public key to the system user’s authorized_keys file. The private key stays on the gateway.':
-      'This key belongs to another server profile. Switch back or revoke it before creating a new key.'):
-      'Optional. Sign in at the OpenSSH prompt or generate a key for your own VMS account.');
+    el('sshGenerate').disabled=!!d.issue;el('sshGenerate').hidden=!!d.key;
+    el('sshKeyInfo').textContent=d.issue||(d.key?
+      'Add this public key to your Linux account’s authorized_keys once. The private key stays in Eagle.':
+      'Generate a personal key pair. WebSSH does not use a shared account or a password.');
     el('sshGenerate').onclick=async()=>{
       el('sshGenerate').disabled=true;
       try{drawKey(await api('/api/webssh/key',{action:'generate',target_id:d.target_id}))}

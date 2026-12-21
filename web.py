@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from credentials import ROOT,read,save,camera_auth
 import ssl
 import webssh
+from updates import releases as eagle_releases
 import updates
 import sys
 from eagle import api as eagle, state as eagle_state
@@ -929,6 +930,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.auth():return
         if eagle.static(self,eagle.ASSETS):return
         if self.path.startswith('/api/eagle/'):return eagle.dispatch(self,sys.modules[__name__])
+        if self.path=='/api/updates/eagle':return eagle_releases.api(self,None,users)
         if self.path=='/api/updates':
             return updates.api(self,None,users)
         if self.path.startswith('/api/webssh/'):
@@ -1022,6 +1024,7 @@ class Handler(BaseHTTPRequestHandler):
                 return webssh.api(self,self.path,data,users,LOCK)
             if self.role=='viewer':return self.reply({'error':'Forbidden'},403)
             if self.role!='admin' and not re.fullmatch(r'/api/cam[0-9]+/(main|sub|ntp|sync|image)',self.path):return self.reply({'error':'Forbidden'},403)
+            if self.path=='/api/updates/eagle':return eagle_releases.api(self,data,users)
             if self.path=='/api/updates':
                 return updates.api(self,data,users)
             if self.path=='/api/security/fix':
@@ -1167,4 +1170,5 @@ if __name__=='__main__':
         ctx.load_cert_chain(str(cert),str(key));secure.socket=ctx.wrap_socket(secure.socket,server_side=True,do_handshake_on_connect=False)
         threading.Thread(target=secure.serve_forever,daemon=True).start()
     threading.Thread(target=eagle.periodic,args=(LOCK,),daemon=True).start()
+    threading.Thread(target=eagle_releases.periodic,daemon=True).start()
     server.serve_forever()

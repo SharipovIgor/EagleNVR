@@ -366,3 +366,9 @@ body[data-screen=home] .e-tile{min-height:118px}
 .rec-form input:not([type=checkbox]){flex:1;min-width:0}
 #evLibraryDialog{width:min(650px,calc(100% - 30px));max-height:80vh;overflow:auto}
 #evLibraryRows .bar input{min-width:120px;flex:1}
+
+.pb-compare{padding:.45rem .7rem;margin:.35rem 0;border:1px solid var(--line,#506076);border-radius:.5rem}
+.pb-compare summary{cursor:pointer}
+.pb-coverage-row{display:grid;grid-template-columns:minmax(5rem,10rem) minmax(10rem,1fr);gap:.5rem;align-items:center;margin-top:.45rem}
+.pb-coverage-row svg{display:block;width:100%;height:1.65rem;background:#152536;border:1px solid #506076;border-radius:.25rem;cursor:pointer}
+.pb-coverage-row span{overflow-wrap:anywhere}

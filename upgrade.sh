@@ -11,7 +11,7 @@ if [ "$#" -eq 1 ]; then
     dest=$1
 else
     dest=
-    for path in /opt/camera-gateway /home/*/camera-gateway; do
+    for path in /opt/eagle-nvr /opt/camera-gateway /home/*/camera-gateway; do
         if [ -f "$path/web.py" ] && [ -f "$path/cameras.json" ]; then
             [ -z "$dest" ] || { echo 'Multiple installations. Specify the project directory.' >&2; exit 2; }
             dest=$path
@@ -25,7 +25,7 @@ uid=$(stat -c %u "$dest/web.py")
 [ "$uid" -gt 0 ] || { echo 'The VMS web files must belong to an unprivileged service account.' >&2; exit 2; }
 cd "$base"
 if [ "$mode" = full ]; then
-    for unit in camera-gateway-web.service camera-gateway.service; do
+    for unit in eagle-web.service eagle-nvr.service camera-gateway-web.service camera-gateway.service; do
         if systemctl is-active --quiet "$unit" 2>/dev/null;then
             echo "Stop the supervised services and use --files-only, then start your services." >&2
             exit 1

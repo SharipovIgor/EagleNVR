@@ -31,3 +31,7 @@ remember-sessions.json
 .setup-code
 .web-password
 .eagle-*.yml
+
+# Personal WebSSH encrypted state
+/webssh-linux-keys.json
+/webssh-vault.key

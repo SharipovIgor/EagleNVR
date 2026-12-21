@@ -77,3 +77,8 @@ can fetch and verify it on target after accepting its testing terms, or
 use a separately authorized system runtime. No host-specific kernel module
 is installed automatically. Physical USB, M.2, and replug acceptance remain
 required on the destination machine. The working dev.4 recorder is unchanged.
+
+## dev.6 (working tree, not a release)
+
+- WebSSH uses one key pair per enabled Linux account with a login shell; there is no shared login. The user authorizes the public key in their own Linux account once. No private key is included in an archive or backup.
+- The Debian updates service is enabled by the fresh LXC installer. Eagle checks GitHub releases without executing release code. In-panel Eagle installation and rollback still need implementation and a fresh-LXC test.

@@ -2,11 +2,13 @@
 const GatewayUpdates = (() => {
   const el = id => document.getElementById(id);
   const busy = ['checking','validating','installing','verifying'];
+  let releaseTimer;
   let generation = 0, timer, plan = '', active = false, lastRows = '';
   function stop() {
     generation++;
     active=false;
     clearTimeout(timer);
+    clearTimeout(releaseTimer);
     plan='';
     el('updateApply').disabled=true;
   }
@@ -68,10 +70,34 @@ const GatewayUpdates = (() => {
       }
     }
   }
+  async function eagleRelease(scan=false){
+    clearTimeout(releaseTimer);
+    if(!active)return;
+    try{
+      const r=await api('/api/updates/eagle',scan?{action:'scan'}:undefined);
+      if(!active)return;
+      const status=el('eagleReleaseStatus');
+      status.textContent='Установлено: '+r.current+' · '+(r.error?'Не удалось проверить GitHub':r.checked?'Проверено '+new Date(r.checked*1000).toLocaleString('ru-RU'):'Проверяем GitHub…');
+      const box=el('eagleReleaseOffers'); box.replaceChildren();
+      for(const [channel,label] of [['stable','Стабильная версия'],['test','Тестовая версия']]){
+        const offer=r.offers?.[channel];
+        if(!offer)continue;
+        const a=document.createElement('a');
+        a.href=offer.url;a.rel='noopener noreferrer';a.target='_blank';
+        a.textContent=label+': '+offer.tag+' · Открыть релиз';
+        box.append(a,document.createElement('br'));
+      }
+      box.hidden=!box.childElementCount;
+      if(!scan&&!r.error&&r.checked&&box.hidden)status.textContent+=' · Новых версий нет';
+      if(scan||!r.checked)releaseTimer=setTimeout(()=>eagleRelease(),1800);
+    }catch(e){if(active)el('eagleReleaseStatus').textContent=e.message}
+  }
+  el('eagleReleaseScan').onclick=()=>eagleRelease(true);
   el('updateScan').onclick=()=>request({action:'scan'});
   el('updateCancel').onclick=()=>maintenance('checks');
   el('updateApply').onclick=()=>{
     if(!plan||!active||el('updateApply').disabled)return;
+    if(!confirm('Установить показанные пакеты Debian? Некоторые службы могут перезапуститься.'))return;
     const selected=plan; plan='';
     request({action:'apply',plan:selected});
   };
@@ -79,6 +105,7 @@ const GatewayUpdates = (() => {
     enter(force) {
       stop();active=true;
       draw({phase:'checking',message:'Запрос состояния службы…'});
+      eagleRelease();
       request(force?{action:'scan'}:undefined,true);
     },
     leave:stop

@@ -29,6 +29,10 @@ for unit in eagle-nvr.service eagle-web.service eagle-watchdog.service eagle-wat
     sed -e "s|@ROOT@|$target|g" -e 's|@USER@|eagle-nvr|g' "$base/systemd/$unit" > "$units/$unit"
     install -o root -g root -m 0644 "$units/$unit" "/etc/systemd/system/$unit"
 done
+"$base/updates/install-service.sh" "$(id -u eagle-nvr)"
+if [[ -n ${EAGLE_LINUX_ADMIN:-} ]]; then
+    "$base/host/install-login.sh" eagle-nvr "$EAGLE_LINUX_ADMIN"
+fi
 systemctl daemon-reload
 systemctl enable --now eagle-nvr.service eagle-web.service eagle-watchdog.timer
 for unit in eagle-nvr.service eagle-web.service eagle-watchdog.timer; do
