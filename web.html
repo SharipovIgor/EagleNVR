@@ -1416,7 +1416,7 @@ async function readCameraOSD(){
     nativeOsdModel=d;$('cameraOsdTitle').value=d.name||'';$('cameraOsdTitle').disabled=!d.name_writable;
     $('cameraOsdName').checked=d.show_name;$('cameraOsdClock').checked=d.show_time;$('cameraOsdName').disabled=d.capabilities?.name===false;$('cameraOsdClock').disabled=d.capabilities?.time===false;
     $('cameraOsdFormat').textContent=[d.date_format,d.time_format?d.time_format+'-hour':''].filter(Boolean).join(' · ')||'Camera format';
-    $('cameraOsdStatus').textContent=d.stream_note||'';$('cameraOsdForm').hidden=false;
+    $('cameraOsdStatus').textContent=d.capabilities?(d.stream_note||''):'Camera configuration readback only; some NetSDK firmware retains the embedded OSD in the video.';$('cameraOsdForm').hidden=false;
   }catch(e){if(seq===nativeOsdSeq&&n===selected)$('cameraOsdStatus').textContent=e.message}
 }
 $('cameraOsdForm').onsubmit=async e=>{
@@ -1428,7 +1428,7 @@ $('cameraOsdForm').onsubmit=async e=>{
   if($('cameraOsdClock').checked!==original.show_time)data.show_time=$('cameraOsdClock').checked;
   if(!Object.keys(data).length)return;
   b.disabled=true;$('cameraOsdStatus').textContent='Applying camera OSD…';
-  try{const r=await api('/api/'+n+'/camera-osd',data);if(n===selected){await readCameraOSD();$('cameraOsdStatus').textContent=r.supported?['Camera settings saved.',r.stream_note||''].filter(Boolean).join(' '):r.reason}}
+  try{const r=await api('/api/'+n+'/camera-osd',data);if(n===selected){await readCameraOSD();$('cameraOsdStatus').textContent=r.supported?(r.capabilities?'Camera OSD configuration saved. Check live video.':'Camera stored the configuration. Verify the actual Main/Sub video; firmware may retain embedded OSD.'):r.reason}}
   catch(err){if(n===selected){await readCameraOSD();$('cameraOsdStatus').textContent=err.message}}
   finally{b.disabled=false}
 };
