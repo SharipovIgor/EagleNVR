@@ -219,3 +219,6 @@ html[data-theme=liquid]{
 :root:is([data-theme=liquid],[data-theme=dark]) #networkConfig .net-head [role=group]{background:var(--theme-soft)}
 :root:is([data-theme=liquid],[data-theme=dark]) #networkConfig .net-head button{color:var(--text);background:transparent}
 :root:is([data-theme=liquid],[data-theme=dark]) #networkConfig .net-head button[aria-pressed=true]{background:#176bd7;color:#fff}
+
+/* Key authorization guidance sits outside the terminal field. */
+:root:is([data-theme=liquid],[data-theme=dark]) :is(#sshKeyInfo,#sshTargetInfo,#sshEnroll){color:#ffffff!important}
