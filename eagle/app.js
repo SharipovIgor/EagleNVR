@@ -116,21 +116,22 @@ const Eagle=(()=>{
   async function rtsp(id=run){
     const d=await status();
     if(run!==id||!streamSettingsOpen()||lock)return;
-    const cfg=d.policy,live=d.status,master=el('rtspMaster');
+    const cfg=d.policy,live=d.status,master=el('rtspMaster'),isWebRTC=el('streamLinkProtocol').value==='webrtc';
+    const webrtcAvailable=typeof rtcEnabled!=='undefined'&&rtcEnabled===true&&live.online;
+    el('rtspMasterControl').hidden=isWebRTC;
+    el('streamLinkNote').textContent=isWebRTC?'WebRTC links open the authenticated Eagle Monitor. UDP video; HTTPS signaling. WHEP Copy is for a compatible authenticated same-origin client. RTSP publication settings are independent.':'Controls external access to both RTSP streams. Local monitoring, recording and AI continue independently.';
     master.disabled=false;master.checked=cfg.rtsp;
     el('rtspMasterText').textContent=cfg.rtsp?'Enabled':'Disabled';
     const published=new Set(live.published||[]);
     el('rtspInfo').textContent=!live.online?'Media service offline · desired settings saved':live.problem||
-      (live.public?published.size+' channels published · TCP 8554':'External listener stopped');
+      (isWebRTC?(webrtcAvailable?'WebRTC available · UDP 8189':'WebRTC unavailable'):(live.public?published.size+' channels published · TCP 8554':'External listener stopped'));
     el('eStreams').replaceChildren();
     for(const cam of names()){
       const enabled=!cfg.disabled.includes(cam);
       const row=node('div','','e-box e-stream');
       const title=node('div','','e-row');title.append(node('strong',channelName(cam)+'  ·  '+cameras[cam]));
-      const sw=toggle(title,'Main + Sub',enabled,box=>switchStream(box,cam));
-      sw.setAttribute('aria-label',cam+' RTSP');
-      row.append(title,node('small',cfg.paused?.includes(cam)?'Paused · no stream, recording or AI':!live.online?'Service unavailable':published.has(cam)?'Published':!enabled?'Disabled for this channel':!cfg.rtsp?'Server off · channel selection saved':'Not published'));
-      if(cfg.paused?.includes(cam))sw.disabled=true;
+      if(!isWebRTC){const sw=toggle(title,'Main + Sub',enabled,box=>switchStream(box,cam));sw.setAttribute('aria-label',cam+' RTSP');if(cfg.paused?.includes(cam))sw.disabled=true}
+      row.append(title,node('small',cfg.paused?.includes(cam)?'Paused · no stream, recording or AI':!live.online?'Service unavailable':isWebRTC?(webrtcAvailable?'WebRTC monitor available':'WebRTC unavailable'):published.has(cam)?'Published':!enabled?'Disabled for this channel':!cfg.rtsp?'Server off · channel selection saved':'Not published'));
       const native=(live.direct_ingest||[]).filter(path=>path.startsWith(cam+'_'));
       const fallback=(live.native_fallback||[]).filter(path=>path.startsWith(cam+'_'));
       if(native.length)row.append(node('small','Native RTSP: '+native.map(x=>x.split('_').pop().toUpperCase()).join(', ')+' · no bridge process'));
@@ -139,17 +140,26 @@ const Eagle=(()=>{
         const verify=node('button','Verify native RTSP');verify.type='button';verify.onclick=async()=>{verify.disabled=true;try{const r=await setting({action:'verify-native-rtsp',camera:cam});verify.textContent=r.native.length?'Verified · applying':'Compatibility bridge required';}catch(e){verify.textContent='Retry verification';el('rtspInfo').textContent=e.message}finally{verify.disabled=false}};row.append(verify);
       }
       for(const mode of ['main','sub']){
-        const line=node('div','','e-link'),link=node('code','rtsp://'+(d.outputIP||location.hostname)+':8554/'+cam+'_'+mode),btn=node('button','Copy');
-        btn.disabled=!published.has(cam);btn.onclick=async()=>{
+        const address=isWebRTC?location.origin+'/?'+new URLSearchParams({camera:cam,stream:mode}):'rtsp://'+(d.outputIP||location.hostname)+':8554/'+cam+'_'+mode;
+        const line=node('div','','e-link'),link=node('code',address),btn=node('button','Copy');
+        const available=isWebRTC?webrtcAvailable&&!cfg.paused?.includes(cam):published.has(cam);
+        btn.disabled=!available;btn.onclick=async()=>{
           try{await navigator.clipboard.writeText(link.textContent);btn.textContent='Copied';setTimeout(()=>btn.textContent='Copy',1600)}
           catch{const r=document.createRange();r.selectNodeContents(link);const sel=window.getSelection();sel.removeAllRanges();sel.addRange(r)}
         };
-        line.append(link,btn);row.append(line);
+        line.append(link,btn);
+        if(isWebRTC){
+          const open=node('button','Open');open.disabled=!available;open.onclick=()=>window.open(address,'_blank','noopener');
+          const whep=node('button','WHEP Copy');whep.disabled=!available;whep.title='Authenticated same-origin WHEP SDP endpoint; not a browser page';
+          whep.onclick=async()=>{const url=location.origin+'/api/whep/'+cam+'/'+mode;try{await navigator.clipboard.writeText(url);whep.textContent='Copied';setTimeout(()=>whep.textContent='WHEP Copy',1600)}catch{window.prompt('Copy authenticated WHEP URL',url)}};
+          line.append(open,whep)
+        }
+        row.append(line);
       }
       el('eStreams').append(row);
     }
     if(!names().length)el('eStreams').append(node('p','No registered cameras.'));
-    if(live.online&&(live.problem||cfg.rtsp!==live.public))setTimeout(()=>{if(run===id&&!lock)rtsp(id).catch(error)},2000);
+    if(!isWebRTC&&live.online&&(live.problem||cfg.rtsp!==live.public))setTimeout(()=>{if(run===id&&!lock)rtsp(id).catch(error)},2000);
   }
   async function switchStream(box,camera){
     if(lock){box.checked=!box.checked;return}
@@ -388,7 +398,7 @@ const Eagle=(()=>{
   }
   let eventSearchId=0;
   function closeEvent(){
-    eventPreviewId++;const v=el('evVideo');invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();if(eventBlob){URL.revokeObjectURL(eventBlob);eventBlob=null}
+    eventPreviewId++;const v=el('evVideo');v.muted=true;v.defaultMuted=true;invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();if(eventBlob){URL.revokeObjectURL(eventBlob);eventBlob=null}
     el('evExport').hidden=true;el('evExport').removeAttribute('href');
     el('evPosition').hidden=true;el('evPosition').onclick=null;
     el('evHover').hidden=true;el('evRecognition').hidden=true;el('evRecognition').replaceChildren();el('evNameForm').hidden=true;el('evNameForm').onsubmit=null;
@@ -746,6 +756,7 @@ const Eagle=(()=>{
     viewStart=Math.min(dayEnd-span,Math.max(dayStart,center-span*anchor));viewEnd=viewStart+span;timeline();
   }
   function playEvent(t){
+    const v=el('pbVideo');v.defaultMuted=true;v.muted=true;
     const i=archiveClipAt(t);
     if(i<0){clearVideo();mark(t);el('pbHint').textContent='No completed recording covers this event yet.';return}
     zoom(t);play(i,t-clips[i].at);
@@ -835,7 +846,7 @@ const Eagle=(()=>{
       }catch(e){el('diagStatus').textContent=e.message}
     };
     el('rtspMaster').onchange=e=>switchStream(e.target);
-    el('rtspReload').onclick=()=>rtsp().catch(error);
+    el('rtspReload').onclick=()=>rtsp().catch(error);el('streamLinkProtocol').onchange=()=>rtsp().catch(error);
     async function destinations(nas){
       const rows=el('mountRows'),hint=el('mountInfo');rows.replaceChildren();hint.textContent='Checking storage…';
       try{

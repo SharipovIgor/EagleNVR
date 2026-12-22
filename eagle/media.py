@@ -339,7 +339,7 @@ class UnifiedMedia(Media):
                                             address=address,warm_main=warm_main,native=direct)
         self.private.sync(cfg)
         now=time.monotonic()
-        if self.private.running() and now-self.native_checked>=4:
+        if self.private.running() and now-self.native_checked>=2:
             self.native_checked=now
             try:
                 actual_native=native_observed(self.token)

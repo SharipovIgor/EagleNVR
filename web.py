@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from concurrent.futures import ThreadPoolExecutor
 from credentials import ROOT,read,save,camera_auth
 import ssl
+from html import escape
 import webssh
 from updates import releases as eagle_releases
 import updates
@@ -711,6 +712,23 @@ def preview_process(name,stream,fps,multipart=False):
         stop_preview_process(upstream)
         raise
 
+def monitor_destination(value):
+    """Allow only a local root deep link with one known-form camera/profile."""
+    try:
+        if not isinstance(value,str) or len(value)>200:return '/'
+        u=urllib.parse.urlsplit(value)
+        if u.scheme or u.netloc or u.path!='/' or u.fragment:return '/'
+        q=urllib.parse.parse_qs(u.query,strict_parsing=True,max_num_fields=2)
+        if set(q)!={'camera','stream'} or any(len(v)!=1 for v in q.values()):return '/'
+        cam,mode=q['camera'][0],q['stream'][0]
+        if not re.fullmatch(r'cam[1-9][0-9]{0,5}',cam) or mode not in ('main','sub'):return '/'
+        return '/?'+urllib.parse.urlencode({'camera':cam,'stream':mode})
+    except (ValueError,TypeError):return '/'
+
+def login_destination(path):
+    dest=monitor_destination(path)
+    return '/login' if dest=='/' else '/login?'+urllib.parse.urlencode({'next':dest})
+
 AUTH_FAILURES={}
 AUTH_LOCK=threading.Lock()
 class Handler(BaseHTTPRequestHandler):
@@ -735,7 +753,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control','no-store')
         self.send_header('Content-Length','0')
         self.end_headers()
-    def login_page(self,error=False):
+    def login_page(self,error=False,destination="/"):
         if not isinstance(self.connection,ssl.SSLSocket):return self.reply({'error':'Use HTTPS'},403)
         if not self.allowed_network():return self.reply({'error':'Forbidden network'},403)
         notice='<p role="alert">Sign-in failed. Check your username and password.</p>' if error else ''
@@ -743,17 +761,21 @@ class Handler(BaseHTTPRequestHandler):
 <title>Eagle AI NVR · Sign in</title><style>body{margin:0;background:#edf2f7;font:15px system-ui;color:#20334c;min-height:100vh;display:grid;place-items:center}form{max-width:360px;width:calc(100% - 48px);box-sizing:border-box;background:white;padding:30px;border:1px solid #d6e0ec;border-radius:12px;box-shadow:0 12px 40px #16355310}img{width:64px;height:64px}h1{font-size:23px;margin:12px 0 24px}label{display:block;margin:16px 0}input,button{box-sizing:border-box;width:100%;padding:12px;border:1px solid #aab8c9;border-radius:6px;margin-top:6px;font:inherit}button{background:#1267b5;color:white;border:0;font-weight:600}p{color:#b42318}.remember{display:flex;align-items:center;gap:8px}.remember input{width:auto;margin:0;accent-color:#1267b5}</style>
 <form method="post" action="/login"><img src="/eagle.svg" alt=""><h1>Eagle AI NVR</h1>"""+notice+"""
 <label>Username<input name="username" required autocomplete="username" autofocus></label><label>Password<input type="password" name="password" required autocomplete="current-password"></label><label class="remember"><input type="checkbox" name="remember" value="1"> Remember me</label><button>Sign in</button></form></html>"""
+        dest=monitor_destination(destination)
+        if dest!='/':page=page.replace('</form>','<input type="hidden" name="next" value="'+escape(dest,quote=True)+'"></form>')
         self.send_data(401 if error else 200,page.encode(),'text/html; charset=utf-8')
     def allowed_network(self):
         addr=ipaddress.ip_address(self.client_address[0])
         return addr.is_loopback or addr in LAN
     def login(self):
+        destination="/"
         try:
             webssh.origin(self,required=True)
             if not self.allowed_network():return self.reply({'error':'Forbidden network'},403)
             size=int(self.headers.get('Content-Length','0'))
             if not 0<size<=16384:raise ValueError()
-            fields=urllib.parse.parse_qs(self.rfile.read(size).decode(),max_num_fields=3)
+            fields=urllib.parse.parse_qs(self.rfile.read(size).decode(),max_num_fields=4)
+            destination=monitor_destination(fields.get('next',['/'])[0])
             user,pw=fields['username'][0],fields['password'][0]
             key=self.client_address[0];now=time.monotonic()
             with AUTH_LOCK:
@@ -768,10 +790,10 @@ class Handler(BaseHTTPRequestHandler):
                     try:cap=linux_auth.call(user,pw,'issue-vlan',{})['token']
                     except (ValueError,KeyError):pass
                 remember=fields.get('remember')==['1']
-                return self.browser_redirect('/',session.issue(user,row,cap,remember),remember)
+                return self.browser_redirect(destination,session.issue(user,row,cap,remember),remember)
             with AUTH_LOCK:AUTH_FAILURES[key]=(start,count+1)
         except (ValueError,KeyError,webssh.Problem):pass
-        return self.login_page(True)
+        return self.login_page(True,destination)
     def auth(self):
         addr=ipaddress.ip_address(self.client_address[0])
         if not (addr.is_loopback or addr in LAN):self.reply({'error':'Forbidden network'},403);return False
@@ -931,11 +953,13 @@ class Handler(BaseHTTPRequestHandler):
         if eagle.static(self,eagle.PUBLIC):return
         if setup_pending():return setup_page(self)
         if urllib.parse.urlsplit(self.path).path=='/login':
+            try:destination=monitor_destination(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=1).get('next',['/'])[0])
+            except (TypeError,ValueError):destination='/'
             if isinstance(self.connection,ssl.SSLSocket) and self.allowed_network() and session.get(self,users()):
-                self.send_response(303);self.send_header('Location','/');self.send_header('Cache-Control','no-store');self.send_header('Content-Length','0');self.end_headers();return
-            return self.login_page()
+                self.send_response(303);self.send_header('Location',destination);self.send_header('Cache-Control','no-store');self.send_header('Content-Length','0');self.end_headers();return
+            return self.login_page(destination=destination)
         if urllib.parse.urlsplit(self.path).path=='/' and isinstance(self.connection,ssl.SSLSocket) and ('text/html' in self.headers.get('Accept','') or session.BROWSER in session.cookies(self)):
-            if not session.get(self,users()):return self.browser_redirect('/login')
+            if not session.get(self,users()):return self.browser_redirect(login_destination(self.path))
         if self.path==webssh.SOCKET_PATH:
             return webssh.upgrade(self,users,LAN)
         if not self.auth():return
@@ -965,7 +989,7 @@ class Handler(BaseHTTPRequestHandler):
                 if self.role!='admin':return self.reply({'error':'Forbidden'},403)
                 return self.reply(public_users())
             if self.role!='admin':
-                allowed=path in ('/','/api/cameras','/api/grid','/api/status','/api/panel') or bool(re.fullmatch(r'/api/cam[0-9]+/(?:live|audio)-(main|sub)',path))
+                allowed=path in ('/','/api/cameras','/api/grid','/api/status','/api/panel','/api/stream-health') or bool(re.fullmatch(r'/api/cam[0-9]+/(?:live|audio)-(main|sub)',path))
                 if self.role=='operator':allowed=allowed or bool(re.fullmatch(r'/api/cam[0-9]+/(main|sub|time|credentials|image|device|network)',path))
                 if not allowed:return self.reply({'error':'Forbidden'},403)
             if path=='/':
@@ -978,6 +1002,10 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/api/grid':
                 q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query);modes=q['modes'][0].split(',') if 'modes' in q else q.get('stream',['sub'])[0];return self.grid(q.get('cams',[''])[0].split(','),modes)
             if path=='/api/status':return self.reply(status())
+            if path=='/api/stream-health':
+                from eagle import state
+                h=state.status()
+                return self.reply({'online':h.get('online',False),'signal_alerts':h.get('signal_alerts',{})})
             if path=='/api/system/network':return self.reply(system_network())
             if path=='/api/panel':return self.reply({'username':self.user,'role':self.role,'linux':bool(users().get(self.user,{}).get('linux')),'initialPassword':self.role=='admin' and self.user==read('panel-auth.json',{}).get('username') and (ROOT/'.web-password').exists(),'webrtc':webrtc_enabled(),'overlays':read('panel-settings.json',{}).get('overlays',{}),'channelNames':read('panel-settings.json',{}).get('channel_names',{}),'ntp':read('panel-settings.json',{}).get('ntp','')})
             m=re.fullmatch('/api/(cam[0-9]+)/(main|sub|time|credentials|image|device|network|live-main|live-sub)',path)

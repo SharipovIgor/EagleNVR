@@ -1,29 +1,41 @@
 """Debounced alarms for expected media only, and possible lens tampering."""
 class SignalGate:
-    def __init__(self,loss=20,recovery=8):
+    """Independent debouncing for every expected camera/profile pair."""
+    def __init__(self,loss=20,recovery=0):
         self.loss=loss;self.recovery=recovery;self.states={}
     def update(self,expected,now):
-        """expected={camera:{stream: receiving}}; absent cameras are intentionally idle."""
         events=[]
         for cam in list(self.states):
             if cam not in expected:self.states.pop(cam)
         for cam,streams in expected.items():
-            bad=tuple(sorted(k for k,v in streams.items() if not v))
-            s=self.states.setdefault(cam,{'missing_since':None,'good_since':None,'lost':False,'streams':[]})
-            s['streams']=list(bad)
-            if bad:
-                s['good_since']=None
-                if s['missing_since'] is None:s['missing_since']=now
-                if not s['lost'] and now-s['missing_since']>=self.loss:
-                    s['lost']=True;events.append((cam,'signal_lost',', '.join(bad)))
-            else:
-                s['missing_since']=None
-                if s['good_since'] is None:s['good_since']=now
-                if s['lost'] and now-s['good_since']>=self.recovery:
-                    s['lost']=False;events.append((cam,'signal_restored','Expected streams restored'))
+            states=self.states.setdefault(cam,{})
+            for mode in list(states):
+                if mode not in streams:states.pop(mode)
+            lost=[];restored=[]
+            for mode,receiving in streams.items():
+                s=states.setdefault(mode,{'missing_since':None,'good_since':None,'lost':False})
+                if receiving:
+                    s['missing_since']=None
+                    if s['good_since'] is None:s['good_since']=now
+                    if s['lost'] and now-s['good_since']>=self.recovery:
+                        s['lost']=False;restored.append(mode)
+                else:
+                    s['good_since']=None
+                    if s['missing_since'] is None:s['missing_since']=now
+                    if not s['lost'] and now-s['missing_since']>=self.loss:
+                        s['lost']=True;lost.append(mode)
+            if lost:events.append((cam,'signal_lost',', '.join(sorted(lost))))
+            if restored:
+                detail=', '.join(sorted(restored))+' restored' if any(s['lost'] for s in states.values()) else 'Expected streams restored'
+                events.append((cam,'signal_restored',detail))
         return events
     def alarms(self):
-        return {cam:{'state':'lost','streams':s['streams']} for cam,s in self.states.items() if s['lost']}
+        out={}
+        for cam,states in self.states.items():
+            bad=sorted(k for k,s in states.items() if s['lost'])
+            if bad:
+                out[cam]={'state':'lost' if len(bad)==len(states) else 'partial','streams':bad}
+        return out
 
 
 class TamperGate:

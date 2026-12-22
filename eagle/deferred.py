@@ -241,15 +241,18 @@ def analyze(job,cfg,load,now):
         return
     accepted=set()
     decoded=0
-    for target,candidate in [row for row in choices if row[1] is not None][:3]:
+    limit=len(FRAME_OFFSETS) if job.kind=='face' else 3
+    for target,candidate in [row for row in choices if row[1] is not None][:limit]:
         try:frame=extract(candidate,target)
         except (OSError,ValueError,subprocess.TimeoutExpired):continue
         if frame is None:continue
         decoded+=1
         # Matching must repeat in separate recorded frames, never two boxes in one frame.
         once=set()
-        for found in engine.infer(frame):
-            if found['label']!=job.kind or not inside(job.box,found['box']):continue
+        eligible=[r for r in engine.infer(frame) if r['label']==job.kind and inside(job.box,r['box'])]
+        if not eligible and job.kind=='face' and hasattr(engine,'infer_roi'):
+            eligible=[r for r in engine.infer_roi(frame,job.box) if r['label']==job.kind and inside(job.box,r['box'])]
+        for found in eligible:
             key=match_key(job.kind,found)
             if not key or key in once:continue
             once.add(key)

@@ -136,6 +136,36 @@ class Faces:
                        _vector=None if name else embedding.tolist())
 
 
+    def infer_roi(self,frame,parent):
+        """Bounded fallback on an existing Person box, only for archived face jobs."""
+        if len(parent)!=4:return
+        y,x,Y,X=parent
+        h,w=frame.shape[:2]
+        if not (0<=y<Y<=1 and 0<=x<X<=1):return
+        x1,x2=max(0,int((x-.09)*w)),min(w,int((X+.09)*w))
+        y1,y2=max(0,int((y-.12)*h)),min(h,int((y+.65*(Y-y)+.12)*h))
+        if x2-x1<16 or y2-y1<16:return
+        cut=frame[y1:y2,x1:x2]
+        hh,ww=cut.shape[:2]
+        scale=min(2.,max(1.,480/min(hh,ww)))
+        if scale>1:cut=self.cv.resize(cut,None,fx=scale,fy=scale,interpolation=self.cv.INTER_LINEAR)
+        sy,sx=cut.shape[0]/hh,cut.shape[1]/ww
+        self.reload()
+        self.det.setScoreThreshold(.70)
+        try:rows=self.detections(cut)
+        finally:self.det.setScoreThreshold(.85)
+        for row in rows:
+            xx,yy,dw,dh=map(float,row[:4])
+            # Upscaling must not make a too-small original face eligible.
+            if min(dw/sx,dh/sy)<45:continue
+            loc=tuple(round(max(0,min(1,k)),3) for k in ((y1+yy/sy)/h,(x1+xx/sx)/w,(y1+(yy+dh)/sy)/h,(x1+(xx+dw)/sx)/w))
+            embedding=self.embedding(cut,row)
+            name,similarity=self.match(embedding) if self.names else ('',None)
+            yield dict(label='face',score=round(100*float(row[-1])),box=loc,
+                       description=name or 'Unknown face',face_name=name,similarity=similarity,
+                       _vector=None if name else embedding.tolist())
+
+
 def tesseract_args():
     candidate=db.ROOT/'.tesseract/usr/bin/tesseract'
     if candidate.is_file():
