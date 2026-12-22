@@ -86,3 +86,9 @@ test('Blue frosted palette stays original while recording and other labels remai
  assert.match(css,/#pbItems strong\{color:var\(--text\)!important\}/);
  assert.match(css,/\.e-tile>span,\.avatar\)\{[^}]*color:#b9ecff/);
 });
+
+test('Liquid Glass button captions retain pure white in every interaction state',()=>{
+ const css=fs.readFileSync('eagle/themes.css','utf8');
+ assert.match(css,/button:is\(:hover,:active,:focus-visible,\.active,\[aria-pressed=true\],\[aria-expanded=true\],:disabled\)/);
+ assert.match(css,/button :is\(strong,small,\.button-label\)\{color:#ffffff!important\}/);
+});

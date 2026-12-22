@@ -186,3 +186,10 @@ html[data-theme=liquid]{
 :root[data-theme=liquid] :is(#videoWall .wall-top button,#videoWall .wall-bottom button,#openChannels,#manageAccounts:not([hidden]),.net-head button,.date-field input[type=date]){color:var(--text)}
 :root[data-theme=liquid] :is(#manageAccounts:not([hidden]),.date-field,.e-link code){background:var(--theme-control);border-color:var(--line)}
 :root[data-theme=liquid] :is(.diskChoice[aria-pressed=true],#interfaceCards button[aria-pressed=true],.face-trail-row .step,.face-trail-heading.selected){background:var(--theme-selected);color:var(--text)}
+
+/* Liquid Glass button captions are always white. State is conveyed by the
+   existing background and border, never by changing the label color. */
+:root[data-theme=liquid] body button,
+:root[data-theme=liquid] :is(#page-home,#page-storage,#page-events,#page-health,#page-live,#page-camera,#page-settings,#nvrSettings,#videoWall,#userMenu,.workspace,.topbar,dialog) button,
+:root[data-theme=liquid] :is(#page-home,#page-storage,#page-events,#page-health,#page-live,#page-camera,#page-settings,#nvrSettings,#videoWall,#userMenu,.workspace,.topbar,dialog) button:is(:hover,:active,:focus-visible,.active,[aria-pressed=true],[aria-expanded=true],:disabled),
+:root[data-theme=liquid] body button :is(strong,small,.button-label){color:#ffffff!important}
