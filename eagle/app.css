@@ -426,3 +426,5 @@ button.e-state-button:focus-visible{outline:2px solid #76a8ea;outline-offset:2px
 /* Rounded local-time marks follow their exact timeline x coordinates. */
 .pb-ticks{position:relative;display:block;height:1.35em;min-width:0;margin-top:3px}
 .pb-ticks span{position:absolute;top:0;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.2;pointer-events:none}
+
+.portrait-create-form{display:grid;gap:10px;padding:14px;border:1px solid #ccd8e5;border-radius:8px;background:#f7faff;margin:10px 0}.portrait-create-form label{color:var(--text);font-size:13px}.portrait-create-form label input:not([type=checkbox]){width:100%}.portrait-create-form .bar{margin:2px 0}.portrait-dialog #portraitProfileStatus{font-size:13px;color:#345674;margin:6px 0}

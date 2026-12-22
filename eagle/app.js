@@ -517,6 +517,30 @@ const Eagle=(()=>{
     profile.hidden=!ref||source.includes('profile=');let saved=false;profile.textContent='Profile photo';
     profile.onclick=()=>{saved=!saved;large.src=saved?ref:source;profile.textContent=saved?'Event photo':'Profile photo'};
     const trail=el('portraitTrail');trail.hidden=r.label!=='face'||!r.display_name;trail.onclick=()=>openFaceTrail(r.display_name,e?.at);
+    const create=el('portraitCreateProfile'),form=el('portraitCreateForm'),msg=el('portraitProfileStatus');
+    const face=r.label==='face',eligible=currentRole==='admin'&&!r.display_name&&r.can_name&&(face?!!r.recognition_id:!!r.plate);
+    form.hidden=true;form.onsubmit=null;msg.textContent='';create.hidden=!eligible;
+    if(face&&!r.display_name&&!eligible)msg.textContent='Choose a clearer eligible portrait before creating a profile.';
+    create.onclick=()=>{
+      form.hidden=false;create.hidden=true;el('portraitName').value='';el('portraitNote').value='';
+      el('portraitConsentRow').hidden=!face;el('portraitConsent').checked=false;el('portraitConsent').required=face;
+      el('portraitSaveProfile').disabled=false;el('portraitName').focus();
+    };
+    el('portraitCancelProfile').onclick=()=>{form.hidden=true;create.hidden=!eligible;msg.textContent=''};
+    form.onsubmit=async evt=>{
+      evt.preventDefault();
+      const name=el('portraitName').value.trim(),note=el('portraitNote').value.trim();
+      if(!name)return;
+      const save=el('portraitSaveProfile');save.disabled=true;
+      try{
+        const payload=face?{action:'face',id:r.recognition_id,name,note,consent:el('portraitConsent').checked}:{action:'plate',plate:r.plate,name,note};
+        await api('/api/eagle/recognition-library',payload);
+        Object.assign(r,{display_name:name,detail:note,can_name:!face,...(face?{portrait_profile:name}:{})});
+        openPortrait(r,e,source);msg.textContent='Profile saved to Recognition Library.';
+        if(el('evLibraryDialog').open)await loadLibrary();
+        if(page==='events'){await eventSearch();const active=eventCache.find(x=>eventKey(x)===activeEventKey);if(active){recognitionCard(el('evRecognition'),active);assignEvent(recognitionRow(active)||active,eventPreviewId)}}
+      }catch(err){msg.textContent=err.message;save.disabled=false}
+    };
     large.onerror=()=>{details.append(node('p','Portrait unavailable.'))};
     if(!dialog.open)dialog.showModal();
   }
@@ -579,9 +603,13 @@ const Eagle=(()=>{
     el('faceTrailSearch').onclick=search;date.onchange=search;el('faceTrailGap').onchange=search;
     if(!dialog.open)dialog.showModal();await search();
   }
-  function portraitAction(img,r,e){
+  function portraitAction(img,r,e,resolve=null){
     img.classList.add('portrait-clickable');img.tabIndex=0;img.setAttribute('role','button');img.setAttribute('aria-label','Open portrait');
-    const open=()=>openPortrait(r,e,img.src);
+    const open=async()=>{
+      let details=r;
+      if(resolve){try{details=await resolve()||r}catch{}}
+      openPortrait(details,e,img.src);
+    };
     img.onclick=open;img.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();open()}};
   }
   function recognitionCard(parent,e){
@@ -741,8 +769,17 @@ const Eagle=(()=>{
       rows.append(node('h3','Recent unknown faces'));
       if(!data.unknown_faces?.length)rows.append(node('p','No recent unnamed portraits.'));
       for(const entry of data.unknown_faces||[]){
-        const item=node('div','','bar'),img=node('img'),open=node('button','View event');
-        img.alt='Unknown face candidate';img.width=72;img.height=72;img.src='/api/eagle/recognition-image?'+new URLSearchParams({id:entry.id});portraitAction(img,{label:'face',description:'Unknown face',portrait_quality:entry.quality,sample_at:entry.sample_at},entry);
+        const item=node('div','','bar'),img=node('img'),open=node('button','View event'),remove=node('button','Delete');
+        img.alt='Unknown face candidate';img.width=72;img.height=72;img.src='/api/eagle/recognition-image?'+new URLSearchParams({id:entry.id});
+        portraitAction(img,{label:'face',description:'Unknown face',portrait_quality:entry.quality,sample_at:entry.sample_at},entry,async()=>{
+          const detail=await api('/api/eagle/reanalysis?'+new URLSearchParams({id:entry.event_id}));return detail.result
+        });
+        remove.type='button';remove.onclick=async()=>{
+          if(!confirm('Remove this recognition result and thumbnail? The original video and Person event will remain.'))return;
+          remove.disabled=true;
+          try{await api('/api/eagle/delete-event',{camera:entry.camera,volume:entry.volume,id:entry.event_id,kind:'enrichment',at:entry.at});await loadLibrary();await eventSearch()}
+          catch(err){msg.textContent=err.message;remove.disabled=false}
+        };
         open.type='button';open.onclick=async()=>{
           try{
             const date=new Date(entry.at*1000);el('evDate').value=new Date(date-date.getTimezoneOffset()*60000).toISOString().slice(0,10);
@@ -752,7 +789,7 @@ const Eagle=(()=>{
             el('evLibraryDialog').close();openEvent(e)
           }catch(err){msg.textContent=err.message}
         };
-        item.append(img,node('span',channelName(entry.camera)+' · '+new Date(entry.at*1000).toLocaleString()+(Number.isFinite(entry.quality)?' · quality '+Math.round(entry.quality)+'%':'')),open);rows.append(item)
+        item.append(img,node('span',channelName(entry.camera)+' · '+new Date(entry.at*1000).toLocaleString()+(Number.isFinite(entry.quality)?' · quality '+Math.round(entry.quality)+'%':'')),open,remove);rows.append(item)
       }
       msg.textContent='';
     }catch(e){msg.textContent=e.message}

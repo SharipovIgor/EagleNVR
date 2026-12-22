@@ -98,3 +98,12 @@ test('date navigation uses local calendar days, including month/year boundaries'
  assert.equal(shiftDay('2027-01-01',-1),'2026-12-31');
  assert.equal(shiftDay('2026-12-31',1),'2027-01-01');
 });
+
+test('portrait card offers explicit profile creation and library recognition deletion',()=>{
+ const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
+ assert.ok(html.includes('>Recognition Library</button>'));
+ assert.ok(html.includes('id="portraitCreateProfile"'));
+ assert.ok(html.includes('id="portraitConsent"'));
+ assert.ok(source.includes("const face=r.label==='face',eligible=currentRole==='admin'&&!r.display_name&&r.can_name"));
+ assert.ok(source.includes("id:entry.event_id,kind:'enrichment',at:entry.at"));
+});
