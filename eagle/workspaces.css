@@ -310,3 +310,11 @@ dialog .form-actions,dialog .bar{flex-wrap:wrap}
  #page-events .ev-layout>:is(.ev-table,.event-table-column){grid-column:1;grid-row:2}
  #page-events .ev-table table{font-size:12px}
 }
+
+/* Let the preview determine the shared desktop height. The event list scrolls
+   within that height; its pagination remains accessible at the bottom. */
+@media(min-width:901px){
+ #page-events .ev-layout>:is(.ev-table,.event-table-column){align-self:stretch;contain:size;min-height:0;max-height:none}
+ #page-events .event-table-column>.ev-table{flex:1 1 0;min-height:0;max-height:none;overflow:auto}
+ #page-events .event-page-controls{flex:0 0 auto}
+}

@@ -27,3 +27,9 @@ test('AI Preview is the dominant left-side pane and every table cell is centered
  assert.match(layout,/#page-events \.ev-table table\{font-size:12px\}/);
  assert.match(layout,/#page-events \.ev-table :is\(th,td\)\{text-align:center;vertical-align:middle\}/);
 });
+
+test('Desktop event list matches the player panel height and scrolls internally',()=>{
+ assert.match(layout,/@media\(min-width:901px\)\{\s*#page-events \.ev-layout>:is\(\.ev-table,\.event-table-column\)\{align-self:stretch;contain:size;min-height:0;max-height:none\}/);
+ assert.match(layout,/#page-events \.event-table-column>\.ev-table\{flex:1 1 0;min-height:0;max-height:none;overflow:auto\}/);
+ assert.match(layout,/#page-events \.event-page-controls\{flex:0 0 auto\}/);
+});
