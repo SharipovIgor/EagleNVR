@@ -671,3 +671,10 @@ body[data-screen=live] .monitor-body #channelsPane{display:flex;flex-direction:c
 .ptz-pad #ptzStop{--px:50%;--py:50%;width:28%;height:28%;border-color:#dce3eb;background:#fff}
 .ptz-pad button.ptz-pressed{background:#176bd7;color:white;border-color:#176bd7}
 @media(max-width:760px){.ptz-pad{width:min(196px,100%)}.ptz-pad button{font-size:21px}}
+
+/* Explicit square joystick sizing avoids aspect-ratio stretching in nested
+   flex/grid layouts, including Safari and narrow mobile screens. */
+#ptzPanel .ptz-pad{--ptz-size:160px;box-sizing:border-box;width:var(--ptz-size);height:var(--ptz-size);min-width:var(--ptz-size);min-height:var(--ptz-size);max-width:var(--ptz-size);max-height:var(--ptz-size);aspect-ratio:1/1;flex:none}
+@media(min-width:1800px){#ptzPanel .ptz-pad{--ptz-size:176px}}
+@media(max-width:760px){#ptzPanel .ptz-pad{--ptz-size:190px}}
+@media(max-width:300px){#ptzPanel .ptz-pad{--ptz-size:150px}}
