@@ -248,3 +248,12 @@ test('Monitor uses a left camera sidebar and AI preview dominates desktop layout
  assert.match(css,/\.monitor-body #videoWall\{grid-column:2;grid-row:1\}/);
  assert.match(css,/#page-events \.ev-layout\{grid-template-columns:minmax\(0,2fr\) minmax\(0,3fr\)/);
 });
+
+test('Event preview has no redundant clear button or idle hint and aligns with list',()=>{
+ const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.doesNotMatch(html,/id="evClose"/);
+ assert.doesNotMatch(src,/el\('evClose'\)/);
+ assert.match(html,/id="evError" role="status"><\/p>/);
+ assert.match(css,/#page-events #evError:empty\{display:none\}/);
+ assert.match(css,/#page-events \.ev-preview>\.page-head\{min-height:30px;margin:0 0 3px/);
+});

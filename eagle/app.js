@@ -590,7 +590,7 @@ const Eagle=(()=>{
     el('evExport').hidden=true;el('evExport').removeAttribute('href');
     el('evPosition').hidden=true;el('evPosition').onclick=null;
     el('evHover').hidden=true;el('evRecognition').hidden=true;el('evRecognition').replaceChildren();el('evNameForm').hidden=true;el('evNameForm').onsubmit=null;el('evAnalysisControls').hidden=true;el('evAnalysisStatus').textContent='';el('evReanalyze').onclick=el('evReanalyzeFrame').onclick=null;
-    el('evTitle').textContent=(globalThis.EagleI18n?.t('Event preview')??'Event preview');el('evError').textContent=(globalThis.EagleI18n?.t('Select an event to preview its recording.')??'Select an event to preview its recording.');el('evRows').querySelectorAll('.selected').forEach(r=>r.classList.remove('selected'));
+    el('evTitle').textContent=(globalThis.EagleI18n?.t('Event preview')??'Event preview');el('evError').textContent='';el('evRows').querySelectorAll('.selected').forEach(r=>r.classList.remove('selected'));
   }
   let eventPreviewId=0,eventBlob=null;
   const playbackRequests=new WeakMap();
@@ -1468,7 +1468,6 @@ const Eagle=(()=>{
     eventReady=true;mountEventHeaders();cameraChecks();typeChecks();
     const field=el('evDate'),implicit=prepareDate(field,'eagle.events.date');dateControls('ev',field,'eagle.events.date',eventSearch);
     el('evSearch').onclick=()=>eventSearch();el('evQuery').oninput=()=>{eventPageIndex=0;renderEvents(true)};
-    el('evClose').onclick=closeEvent;
     const library=el('evLibrary'),dialog=el('evLibraryDialog');
     library.hidden=currentRole!=='admin';
     library.onclick=()=>{dialog.showModal();loadLibrary()};
