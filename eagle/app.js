@@ -108,7 +108,7 @@ const Eagle=(()=>{
     el('error').textContent='';
     const tab=document.querySelector('.nav [data-page="'+name+'"]');
     if(tab)requestAnimationFrame(()=>{const nav=tab.closest('nav');if(nav)nav.scrollLeft=tab.getBoundingClientRect().left-nav.getBoundingClientRect().left+nav.scrollLeft-nav.clientWidth/2+tab.offsetWidth/2});
-    update();if(name==='home')timer=setInterval(update,15000);
+    update();if(name==='home')timer=setInterval(update,15000);if(name==='events')timer=setInterval(()=>eventDelta(id).catch(()=>{}),5000);
   }
   function streamSettingsOpen(){
     return page==='system'&&!el('networkRtsp').hidden&&currentRole==='admin';
@@ -396,9 +396,9 @@ const Eagle=(()=>{
     }catch(e){msg.textContent=e.message;if(action==='inspect')resetBackup()}
     finally{btns.forEach(n=>n.disabled=false);el('eRestore').disabled=!verified;el('eAuto').disabled=!el('backupVolume').value}
   }
-  let eventSearchId=0;
+  let eventSearchId=0,eventFullBusy=0,eventPollBusy=false,lastEventSync=0,activeEventKey=null;
   function closeEvent(){
-    eventPreviewId++;const v=el('evVideo');v.muted=true;v.defaultMuted=true;invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();if(eventBlob){URL.revokeObjectURL(eventBlob);eventBlob=null}
+    activeEventKey=null;eventPreviewId++;const v=el('evVideo');v.muted=true;v.defaultMuted=true;invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();if(eventBlob){URL.revokeObjectURL(eventBlob);eventBlob=null}
     el('evExport').hidden=true;el('evExport').removeAttribute('href');
     el('evPosition').hidden=true;el('evPosition').onclick=null;
     el('evHover').hidden=true;el('evRecognition').hidden=true;el('evRecognition').replaceChildren();el('evNameForm').hidden=true;el('evNameForm').onsubmit=null;el('evAnalysisControls').hidden=true;el('evAnalysisStatus').textContent='';el('evReanalyze').onclick=el('evReanalyzeFrame').onclick=null;
@@ -622,7 +622,7 @@ const Eagle=(()=>{
     }catch(e){msg.textContent=e.message}
   }
   function openEvent(e){
-    closeEvent();const id=++eventPreviewId;
+    closeEvent();activeEventKey=eventKey(e);const id=++eventPreviewId;
     el('evTitle').textContent=channelName(e.camera)+' · '+e.label.replaceAll('_',' ')+(eventResult(e)?' · '+eventResult(e):'')+' · '+clock(e.at);
     recognitionCard(el('evRecognition'),e);assignEvent(recognitionRow(e)||e,id);setupReanalysis(e,id);
     const v=el('evVideo'),msg=el('evError'),clip=e.recording;
@@ -664,8 +664,25 @@ const Eagle=(()=>{
     const types=[...new Set([...eventLabels,...eventCache.map(e=>e.label)])];
     eventChecks(el('evTypes'),types.map(t=>[t,t.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase())]),eventTypes,next=>{eventTypes=next;typeChecks();renderEvents()});
   }
+  function eventKey(e){
+    return JSON.stringify([e.camera,e.volume,e.event_id?'event:'+e.event_id:e.parent_event_id?'enriched:'+e.parent_event_id+':'+e.label:e.recognition_id?'recognition:'+e.recognition_id:[e.at,e.label,e.box||null]]);
+  }
+  function mergeLiveEvents(current,incoming){
+    const byKey=new Map(current.map(e=>[eventKey(e),e]));let changed=false;
+    for(const e of incoming){
+      const key=eventKey(e),old=byKey.get(key);
+      if(!old||JSON.stringify(old)!==JSON.stringify(e)){byKey.set(key,e);changed=true}
+    }
+    return {changed,items:changed?[...byKey.values()].sort((a,b)=>b.at-a.at):current};
+  }
+  function eventDeltaStart(current,now,start,lastSync){
+    let from=Math.min(now-35,lastSync>0?lastSync-5:now-35);
+    const floor=Math.max(start,now-900);
+    for(const e of current)if(e.at>=floor&&(e.recognition_status==='pending'||!e.recording))from=Math.min(from,e.at-2);
+    return Math.floor(Math.max(start,floor,from));
+  }
   function renderEvents(){
-    const rows=el('evRows');rows.replaceChildren();
+    const rows=el('evRows'),scroll=rows.closest('.ev-table'),scrollTop=scroll?.scrollTop||0;rows.replaceChildren();
     const raw=el('evQuery').value.toLowerCase().trim();
     const normalized=raw.replace(/(?:camera|cam|channel|камера|камере|камеры)\s*(\d+)/g,'cam$1').replace(/люди|человек|people|persons/g,'person').replace(/машины|машина|автомобиль|cars/g,'car').replace(/движение/g,'motion').replace(/собака|кошка|dog|cat/g,'pet');
     const tokens=normalized.split(/[\s,]+/).filter(t=>t&&!['and','on','in','show','events','event','и','на','покажи','события'].includes(t));
@@ -678,11 +695,14 @@ const Eagle=(()=>{
         if(i===3){const link=node('a',v);link.href=url;link.onfocus=()=>hoverEvent(e,tr);link.onblur=()=>{el('evHover').hidden=true};link.onclick=ev=>{ev.preventDefault();ev.stopPropagation();select()};td.append(link)}else td.textContent=v;
         tr.append(td);
       }
+      if(eventKey(e)===activeEventKey)tr.classList.add('selected');
       function select(){openEvent(e);tr.classList.add('selected')}
       tr.onmouseenter=()=>hoverEvent(e,tr);tr.onmouseleave=()=>{el('evHover').hidden=true};
       tr.onclick=select;rows.append(tr);
     }
-    el('evStatus').textContent=found.length+' matching AI events'+(found.length>1000?' · Latest 1000 shown':'')+(eventFailures?' · Some channels or storage unavailable':'');
+    if(scroll)scroll.scrollTop=scrollTop;
+    const now=new Date(),today=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    el('evStatus').textContent=found.length+' matching AI events'+(el('evDate').value===today?' · Live':'')+(found.length>1000?' · Latest 1000 shown':'')+(eventFailures?' · Some channels or storage unavailable':'');
   }
   let eventFailures=0;
   async function eventPage(){
@@ -698,7 +718,8 @@ const Eagle=(()=>{
     await eventSearch();
   }
   async function eventSearch(){
-    syncEventCameras();cameraChecks();const id=++eventSearchId;eventCache=[];el('evRows').replaceChildren();el('evStatus').textContent='Loading events…';
+    syncEventCameras();cameraChecks();const id=++eventSearchId;eventFullBusy=id;lastEventSync=0;eventCache=[];el('evRows').replaceChildren();el('evStatus').textContent='Loading events…';
+    try{
     const a=new Date(el('evDate').value+'T00:00:00'),b=new Date(a);b.setDate(b.getDate()+1);
     if(!Number.isFinite(+a)){el('evStatus').textContent='Choose a date.';return}
     const cams=names().filter(n=>eventCameras.has(n)),found=[];let failed=0;
@@ -708,7 +729,42 @@ const Eagle=(()=>{
       }));
       if(id!==eventSearchId)return;
     }
-    eventCache=found.sort((a,b)=>b.at-a.at);eventFailures=failed;typeChecks();renderEvents();
+    eventCache=mergeLiveEvents([],found).items;eventFailures=failed;lastEventSync=Date.now()/1000;typeChecks();renderEvents();
+    }finally{if(eventFullBusy===id)eventFullBusy=0}
+  }
+  async function eventDelta(runId){
+    if(run!==runId||page!=='events'||document.hidden||eventPollBusy||eventFullBusy||!eventCameras)return;
+    const today=new Date(),date=new Date(today-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    if(el('evDate').value!==date)return;
+    const now=Date.now()/1000,start=new Date(date+'T00:00:00').getTime()/1000;
+    if(lastEventSync>0&&now-lastEventSync>900){await eventSearch();return}
+    const id=eventSearchId,begin=eventDeltaStart(eventCache,now,start,lastEventSync),end=Math.ceil(now+1);
+    if(end<=begin)return;
+    const cams=names().filter(n=>eventCameras.has(n)),found=[];let failed=0;
+    if(!cams.length)return;
+    eventPollBusy=true;
+    try{
+      for(let i=0;i<cams.length;i+=4){
+        await Promise.all(cams.slice(i,i+4).map(async camera=>{
+          try{const d=await api('/api/eagle/day?'+new URLSearchParams({volume:'*',camera,begin,end}));const at=recordingLookup(d.clips);found.push(...d.events.map(e=>({...e,camera,recording:d.clips[at(e.at)]||null})));if(d.offline?.length)failed++}catch{failed++}
+        }));
+        if(run!==runId||id!==eventSearchId||el('evDate').value!==date)return;
+      }
+      if(run!==runId||id!==eventSearchId||el('evDate').value!==date)return;
+      const before=eventCache.find(e=>eventKey(e)===activeEventKey),merged=mergeLiveEvents(eventCache,found),oldFailures=eventFailures;
+      eventFailures=failed;if(!failed)lastEventSync=now;
+      if(!merged.changed&&oldFailures===failed)return;
+      eventCache=merged.items;
+      if(merged.changed)typeChecks();
+      renderEvents();
+      const current=eventCache.find(e=>eventKey(e)===activeEventKey);
+      if(current&&before){
+        if(!before.recording&&current.recording&&!el('evVideo').hasAttribute('src'))openEvent(current);
+        else if(el('evNameForm').hidden&&JSON.stringify(recognitionRow(before))!==JSON.stringify(recognitionRow(current))){
+          recognitionCard(el('evRecognition'),current);assignEvent(recognitionRow(current)||current,eventPreviewId)
+        }
+      }
+    }finally{eventPollBusy=false}
   }
   let clips=[],events=[],current=-1,dayStart,dayEnd,byEvent=false,searchId=0,query,viewStart,viewEnd,cursor,archiveClipAt=()=>-1;
   const comparisons=new Set(), coverageCache=new Map();
