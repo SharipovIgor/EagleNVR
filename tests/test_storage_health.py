@@ -111,3 +111,14 @@ class MountTests(unittest.TestCase):
 if __name__ == '__main__':
     unittest.main()
 
+
+
+class PassportTests(unittest.TestCase):
+    def test_passport_skips_network(self):
+        with patch.object(h, "_block_disk") as disk:
+            self.assertEqual(h.disk_passport({"filesystem":"nfs4","device":"0:2"})["status"],"unsupported")
+            disk.assert_not_called()
+
+    def test_passport_missing_physical_device(self):
+        with patch.object(h, "_block_disk", return_value=None):
+            self.assertEqual(h.disk_passport({"filesystem":"ext4","device":"8:1"})["status"],"unavailable")

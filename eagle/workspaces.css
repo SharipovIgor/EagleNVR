@@ -159,3 +159,8 @@ body[data-screen=storage] #recChannels .e-channel{max-width:620px}
 .topbar .top-alerts{width:34px;height:34px;min-width:34px;border-radius:10px}
 .topbar .top-alerts svg{width:20px;height:20px}
 .top-alert-badge{font-size:10px;min-width:16px;height:16px;padding:1px 4px;right:-2px;top:-3px}
+
+.disk-passport{display:grid;gap:3px;min-width:0}
+.disk-passport:empty{display:none}
+.disk-passport .disk-model{font-size:13px;color:var(--text);overflow-wrap:anywhere}
+.disk-passport small{font-size:11px;color:var(--muted);overflow-wrap:anywhere}

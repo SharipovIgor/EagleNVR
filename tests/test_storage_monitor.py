@@ -11,7 +11,7 @@ REGISTRY = {'SSD': {'id': 'a'*32}, 'NAS': {'id': 'b'*32}}
 
 def health(status='healthy', at=None):
     return {'status': 'ready', 'ready': True, 'checked_at': int(at if at is not None else m.time.time()),
-            'smart': {'status': status}}
+            'smart': {'status': status}, 'passport': {'status': 'unavailable'}}
 
 
 class MonitorTests(unittest.TestCase):

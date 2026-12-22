@@ -83,6 +83,62 @@ def _block_disk(device):
         return None
 
 
+def disk_passport(mount):
+    """Read only kernel/udev block metadata, not SMART or filesystem contents."""
+    if storage_kind(mount["filesystem"]) != "local" or mount["filesystem"] in _VIRTUAL_FS:
+        return {"status": "unsupported"}
+    disk = _block_disk(mount["device"])
+    if not disk:
+        return {"status": "unavailable"}
+    # sysfs is already populated by Linux; no disk I/O or spin-up is needed.
+    try:
+        entry = (Path("/sys/class/block") / Path(disk).name).resolve(strict=True)
+        match = entry / "dev"
+        dev = match.read_text().strip()
+        if not re.fullmatch(r"\d+:\d+", dev):
+            return {"status": "unavailable"}
+        def read(path):
+            try:
+                return "".join(c for c in path.read_text()[:256].strip() if c.isprintable())
+            except OSError:
+                return ""
+        props = {}
+        # udev's stored properties may have a more complete model, serial and firmware than USB sysfs.
+        try:
+            for line in (Path("/run/udev/data") / ("b" + dev)).read_text()[:65536].splitlines():
+                if line.startswith("E:"):
+                    key, _, value = line[2:].partition("=")
+                    if key in {"ID_MODEL", "ID_VENDOR", "ID_SERIAL_SHORT", "ID_REVISION"}:
+                        props[key] = "".join(c for c in value[:256] if c.isprintable())
+        except OSError:
+            pass
+        vendor = read(entry / "device/vendor") or props.get("ID_VENDOR", "").replace("_", " ")
+        model = props.get("ID_MODEL", "").replace("_", " ") or read(entry / "device/model") or read(entry / "device/name")
+        serial = props.get("ID_SERIAL_SHORT", "") or read(entry / "device/serial")
+        firmware = props.get("ID_REVISION", "") or read(entry / "device/firmware_rev") or read(entry / "device/rev")
+        if any(re.fullmatch(r"usb[0-9]+", part) for part in entry.parts):
+            transport = "USB"
+        elif entry.name.startswith("nvme"):
+            transport = "NVMe"
+        elif entry.name.startswith("mmcblk"):
+            transport = "MMC"
+        elif any(re.fullmatch(r"ata[0-9]+", part) for part in entry.parts):
+            transport = "SATA"
+        else:
+            transport = ""
+        raw_size = read(entry / "size")
+        size = int(raw_size) * 512 if raw_size.isdigit() else None
+        rota = read(entry / "queue/rotational")
+        # Avoid stale metadata if the registered mount's mapped disk changed mid-read.
+        if _block_disk(mount["device"]) != disk or match.read_text().strip() != dev:
+            return {"status": "unavailable"}
+        return {"status": "available", "vendor": vendor, "model": model,
+                "serial": serial, "firmware": firmware, "transport": transport,
+                "size_bytes": size, "medium": "HDD" if rota == "1" else "SSD" if rota == "0" and not entry.name.startswith("mmcblk") else ""}
+    except (OSError, ValueError, RuntimeError):
+        return {"status": "unavailable"}
+
+
 def _nonwaking_type(disk):
     """Use an explicit native ATA transport only; no bridge autodetection.
     A USB/SCSI/NVMe transport may ignore the standby guard. Report unknown
@@ -221,13 +277,14 @@ def inspect_storage(path, *, expected_mount=None, expected_source=None,
         else:
             result.update(status="ready", ready=True)
         if probe_smart:
+            result["passport"] = disk_passport(mount)
             result["smart"] = SMART.inspect(mount)
         # Detect mount replacement/removal during the probe, not just before it.
         latest = actual.stat()
         remount = select_mount(actual, parse_mountinfo(Path("/proc/self/mountinfo").read_text()),
                                dev=f"{os.major(latest.st_dev)}:{os.minor(latest.st_dev)}")
         if not remount or remount["id"] != mount["id"] or latest.st_dev != st.st_dev:
-            result.update(status="missing_mount", ready=False, reason="Storage mount changed during check")
+            result.update(status="missing_mount", ready=False, reason="Storage mount changed during check", passport={"status":"unavailable"})
     except (OSError, ValueError, TypeError):
         result.update(status="unavailable", ready=False, reason="Storage unavailable or cannot be inspected")
     return result

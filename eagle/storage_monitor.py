@@ -137,7 +137,7 @@ def _check(name):
         return result
     except (OSError, state.Error, ValueError):
         return {'status': 'unavailable', 'ready': False, 'checked_at': int(time.time()),
-                'smart': {'status': 'not_checked'}, 'reason': 'Storage offline or identity changed.'}
+                'smart': {'status': 'not_checked'}, 'passport': {'status':'unavailable'}, 'reason': 'Storage offline or identity changed.'}
 
 
 def _transition(previous, current):
@@ -190,7 +190,7 @@ class StorageMonitor:
             req = _token(requests, name, identity)
             now, last = time.time(), row.get('checked_at')
             pending = bool(req and req.get('token') != row.get('_request_token'))
-            due = not isinstance(last, (int, float)) or not math.isfinite(last) or now-last < 0 or now-last >= DAILY
+            due = 'passport' not in row or not isinstance(last, (int, float)) or not math.isfinite(last) or now-last < 0 or now-last >= DAILY
             if not pending and not due:
                 continue
             checked = _check(name)

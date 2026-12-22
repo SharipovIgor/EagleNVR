@@ -287,7 +287,8 @@ const Eagle=(()=>{
       const card=node('div','','e-box storage-disk-card');card.dataset.diskKind=v.kind==='local'?'local':v.kind==='network'?'network':'unknown';
       const identity=node('div','','disk-identity'),capacity=node('div','','disk-capacity'),healthGroup=node('div','','disk-health-group'),actions=node('div','','disk-actions');
       const badges=node('div','','disk-badges');
-      identity.append(node('h3',v.name),node('p',v.path,'disk-path'),badges);
+      const passport=node('div','','disk-passport');
+      identity.append(node('h3',v.name),node('p',v.path,'disk-path'),badges,passport);
       if(!ai)badges.append(node('span',v.kind==='network'?'Network share'+(v.filesystem?' · '+v.filesystem:''):v.kind==='local'?'Local disk'+(v.filesystem?' · '+v.filesystem:''):'Storage type unavailable','pro-chip storage-kind-badge'));
       if(!ai&&d.data_store?.available&&d.data_store.volume===v.name)badges.append(node('span','Metadata & diagnostics','pro-chip storage-data-badge'));
       if(live.record_volume===v.name)badges.append(node('span','Recording','pro-chip pool-active'));
@@ -308,6 +309,16 @@ const Eagle=(()=>{
           }
           if(!card.isConnected)return;
           if(d.pending){health.textContent='Health check queued. Check again later.';return}
+          const info=d.passport||{};passport.replaceChildren();
+          if(!net&&info.status==='available'){
+            const model=[info.vendor,info.model].filter(Boolean);
+            const label=info.model&&info.vendor&&info.model.toLowerCase().startsWith(info.vendor.toLowerCase())?info.model:model.join(' ');
+            if(label)passport.append(node('strong',label,'disk-model'));
+            const specs=[info.medium,info.transport,Number.isFinite(info.size_bytes)&&info.size_bytes>0?new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(info.size_bytes/1e9)+' GB':null].filter(Boolean);
+            if(specs.length)passport.append(node('small',specs.join(' · ')));
+            if(info.serial)passport.append(node('small','S/N: '+info.serial));
+            if(info.firmware)passport.append(node('small','Firmware: '+info.firmware));
+          }
           const smart=d.smart||{};const stamp=net?d.checked_at:(d.smart_checked_at||smart.checked_at||d.checked_at);
           health.textContent=net?'Connection: '+(d.status||'unknown').replaceAll('_',' ')+(d.reason?' · '+d.reason:''):'SMART: '+(smart.status||'unknown').replaceAll('_',' ')+(smart.temperature_c!=null?' · '+smart.temperature_c+' °C':'')+(smart.reason?' · '+smart.reason:'');
           checked.textContent=stamp?'Last checked: '+new Date(stamp*1000).toLocaleString():'Not checked yet';
