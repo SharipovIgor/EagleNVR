@@ -139,7 +139,17 @@ test('PTZ panel exposes bounded movement, stop, position and preset controls',()
  assert.match(html,/id="ptzPanel"/);assert.equal((html.match(/data-ptz-move="[^"]+"/g)||[]).length,10);
  assert.match(html,/id="ptzStop"/);assert.match(html,/id="ptzPosition"/);assert.match(html,/id="ptzPresets"/);
  assert.match(html,/timeout:\.8/);assert.match(html,/onpointerup=b.onpointercancel=b.onlostpointercapture/);
- assert.match(html,/window.addEventListener\('blur',ptzEnd\)/);assert.match(html,/visibilitychange[^\n]*ptzEnd/);
+ assert.match(html,/window.addEventListener\('blur',[^\n]*ptzEnd/);assert.match(html,/visibilitychange[^\n]*ptzEnd/);
  assert.match(html,/ptzEnqueue\(hold.camera,\{action:'stop'\}\)/);assert.match(html,/if\(page==='live'\)ptzDeactivate\(\)/);
  assert.match(html,/c.pan_tilt\|\|c.relative_pan_tilt/);assert.match(html,/ptzAction\('relative',data\)/);assert.match(html,/ptzAction\('absolute',data\)/);
+});
+
+test('Circular PTZ joystick has center dead zone and updates diagonals during drag',()=>{
+ const block=html.slice(html.indexOf('function ptzPadVector('),html.indexOf('function ptzPadTrack('));
+ const vector=Function(block+';return ptzPadVector')();const r={left:0,top:0,width:200,height:200};
+ assert.equal(vector(r,100,100),null);assert.equal(vector(r,110,100),null);
+ assert.deepEqual(vector(r,190,100).direction,[1,0]);assert.deepEqual(vector(r,160,40).direction,[1,1]);
+ assert.deepEqual(vector(r,100,190).direction,[0,-1]);assert.deepEqual(vector(r,10,100).direction,[-1,0]);
+ assert.match(html,/ptzPad.onpointermove=ptzPadTrack/);assert.match(html,/ptzHold.vector=vector/);
+ assert.match(html,/ptzPad.onpointerup=ptzPad.onpointercancel=ptzPad.onlostpointercapture/);
 });

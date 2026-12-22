@@ -661,3 +661,13 @@ body[data-screen=live] .monitor-body #channelsPane{display:flex;flex-direction:c
 @media(max-height:650px) and (min-width:761px){body[data-screen=live] .monitor-body #channelsPane{max-height:none;align-self:start}#channelsPane #list{max-height:25dvh}}
 
 #ptzPosition{font-size:12px;margin-top:8px}#ptzPosition summary{cursor:pointer;font-weight:600}.ptz-position-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:5px}.ptz-position-fields label{font-size:11px;min-width:0}.ptz-position-fields input{width:100%;min-width:0;padding:4px;font-size:12px}#ptzPositionGo{width:100%;margin-top:5px;padding:5px;font-size:12px}
+
+/* Circular, thumb-sized joystick based on the radial PTZ control pattern. */
+.ptz-pad{position:relative;display:block;width:min(168px,100%);aspect-ratio:1;border:1px solid #d5dfe9;border-radius:50%;background:radial-gradient(circle,#fff 0 28%,#f2f6fb 28% 30%,#e8eff8 30% 68%,#dce6f1 68% 70%,#f9fbfd 70%);touch-action:none;overflow:hidden;box-shadow:inset 0 0 0 1px #fff}
+.ptz-pad button{position:absolute;left:var(--px);top:var(--py);transform:translate(-50%,-50%);width:23%;height:23%;border-radius:50%;background:#fff;border:1px solid #d6e1ee;box-shadow:none;min-height:0;font-size:18px;font-weight:600}
+.ptz-pad button[data-ptz-move="-1,1,0"]{--px:26%;--py:26%}.ptz-pad button[data-ptz-move="0,1,0"]{--px:50%;--py:15%}.ptz-pad button[data-ptz-move="1,1,0"]{--px:74%;--py:26%}
+.ptz-pad button[data-ptz-move="-1,0,0"]{--px:15%;--py:50%}.ptz-pad button[data-ptz-move="1,0,0"]{--px:85%;--py:50%}
+.ptz-pad button[data-ptz-move="-1,-1,0"]{--px:26%;--py:74%}.ptz-pad button[data-ptz-move="0,-1,0"]{--px:50%;--py:85%}.ptz-pad button[data-ptz-move="1,-1,0"]{--px:74%;--py:74%}
+.ptz-pad #ptzStop{--px:50%;--py:50%;width:28%;height:28%;border-color:#dce3eb;background:#fff}
+.ptz-pad button.ptz-pressed{background:#176bd7;color:white;border-color:#176bd7}
+@media(max-width:760px){.ptz-pad{width:min(196px,100%)}.ptz-pad button{font-size:21px}}

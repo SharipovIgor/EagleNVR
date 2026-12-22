@@ -151,7 +151,7 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <section id="ptzPanel" class="ptz-panel" aria-label="PTZ camera controls">
 <div class="ptz-heading"><strong>PTZ</strong><small id="ptzTarget">Select camera</small></div>
 <p id="ptzStatus" role="status" class="ptz-status">Select a camera.</p>
-<div class="ptz-pad" role="group" aria-label="Pan and tilt">
+<div id="ptzPad" class="ptz-pad" role="group" aria-label="Pan and tilt joystick. Drag to move, release to stop.">
 <button type="button" data-ptz-move="-1,1,0" aria-label="Pan left and tilt up" disabled>↖</button><button type="button" data-ptz-move="0,1,0" aria-label="Tilt up" disabled>↑</button><button type="button" data-ptz-move="1,1,0" aria-label="Pan right and tilt up" disabled>↗</button>
 <button type="button" data-ptz-move="-1,0,0" aria-label="Pan left" disabled>←</button><button type="button" id="ptzStop" aria-label="Stop PTZ" title="Stop" disabled>■</button><button type="button" data-ptz-move="1,0,0" aria-label="Pan right" disabled>→</button>
 <button type="button" data-ptz-move="-1,-1,0" aria-label="Pan left and tilt down" disabled>↙</button><button type="button" data-ptz-move="0,-1,0" aria-label="Tilt down" disabled>↓</button><button type="button" data-ptz-move="1,-1,0" aria-label="Pan right and tilt down" disabled>↘</button>
@@ -455,8 +455,8 @@ function markLayout(){
 }
 /* PTZ controls always target the focused, enabled camera. A hold renews a
    short, time-bounded move; release queues STOP after any in-flight move. */
-let ptzTarget='',ptzCaps=null,ptzRequestId=0,ptzHold=null,ptzQueue=Promise.resolve(),ptzBusy=false;
-const ptzCache=new Map(),ptzButtons=Array.from(document.querySelectorAll('[data-ptz-move]'));
+let ptzTarget='',ptzCaps=null,ptzRequestId=0,ptzHold=null,ptzQueue=Promise.resolve(),ptzBusy=false,ptzPointer=null,ptzSector=null;
+const ptzCache=new Map(),ptzButtons=Array.from(document.querySelectorAll('[data-ptz-move]')),ptzPad=$('ptzPad'),ptzPadButtons=ptzButtons.filter(b=>ptzPad.contains(b));
 function ptzEnqueue(n,data){
  const task=ptzQueue.catch(()=>{}).then(()=>api('/api/'+n+'/ptz',data));
  ptzQueue=task.catch(()=>{});return task;
@@ -492,7 +492,7 @@ function ptzEnd(){
  ptzEnqueue(hold.camera,{action:'stop'}).catch(e=>{if(ptzTarget===hold.camera)$('ptzStatus').textContent='Stop not confirmed · movement timeout applies'});
 }
 function ptzDeactivate(){
- ptzEnd();ptzTarget='';ptzCaps=null;ptzRefresh.loading='';++ptzRequestId;
+ ptzEnd();ptzPointer=null;ptzSector=null;ptzTarget='';ptzCaps=null;ptzRefresh.loading='';++ptzRequestId;
  if(page==='live'){$('ptzStatus').textContent='Select a camera.';ptzDraw()}
 }
 async function ptzRefresh(force=false){
@@ -516,7 +516,7 @@ async function ptzRefresh(force=false){
  }catch(e){if(id===ptzRequestId){ptzCaps=null;$('ptzStatus').textContent=e.message;ptzDraw()}}
  finally{if(id===ptzRequestId)ptzRefresh.loading=''}
 }
-function ptzStart(button){
+function ptzStart(button,vector=null,source='button'){
  if(button.disabled||!ptzTarget||!ptzCaps?.supported)return;
  ptzEnd();const [pan,tilt,zoom]=ptzMoveVector(button);
  const continuous=(pan||tilt)?ptzCaps.pan_tilt:ptzCaps.zoom;
@@ -526,10 +526,10 @@ function ptzStart(button){
   if(zoom)data.zoom=zoom*step;
   ptzAction('relative',data);return;
  }
- const hold={camera:ptzTarget,button,pending:false,timer:null};ptzHold=hold;button.classList.add('ptz-pressed');
+ const hold={camera:ptzTarget,button,vector:vector||[pan,tilt,zoom],source,pending:false,timer:null};ptzHold=hold;button.classList.add('ptz-pressed');
  const pulse=async()=>{
   if(ptzHold!==hold||hold.pending)return;hold.pending=true;
-  try{await ptzEnqueue(hold.camera,{action:'move',pan,tilt,zoom,speed:Number($('ptzSpeed').value)/100,timeout:.8})}
+  try{const [pan,tilt,zoom]=hold.vector;await ptzEnqueue(hold.camera,{action:'move',pan,tilt,zoom,speed:Number($('ptzSpeed').value)/100,timeout:.8})}
   catch(e){if(ptzHold===hold){$('ptzStatus').textContent=e.message;ptzEnd()}}
   finally{hold.pending=false}
  };
@@ -539,12 +539,52 @@ function ptzStopNow(){
  if(ptzHold){ptzEnd();return}
  if(ptzTarget&&ptzCaps?.stop)ptzEnqueue(ptzTarget,{action:'stop'}).catch(e=>$('ptzStatus').textContent=e.message);
 }
+// Joystick uses the pointer position rather than individual buttons. This
+// lets a finger trace any direction continuously, including diagonals.
+function ptzPadVector(rect,x,y){
+ const radius=Math.min(rect.width,rect.height)/2;
+ if(!(radius>0))return null;
+ const dx=(x-rect.left-rect.width/2)/radius,dy=(rect.top+rect.height/2-y)/radius,r=Math.hypot(dx,dy);
+ if(r<.23)return null;
+ const strength=Math.min(1,(r-.23)/.77),angle=Math.atan2(dy,dx),sector=((Math.round(angle/(Math.PI/4))%8)+8)%8;
+ const dirs=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
+ return {pan:Math.round(dx/r*strength*100)/100,tilt:Math.round(dy/r*strength*100)/100,sector,direction:dirs[sector]};
+}
+function ptzPadTrack(e){
+ if(ptzPointer!==e.pointerId)return;
+ const v=ptzPadVector(ptzPad.getBoundingClientRect(),e.clientX,e.clientY);
+ if(!v){if(ptzHold?.source==='pad')ptzEnd();ptzSector=null;return}
+ const b=ptzPadButtons.find(button=>button.dataset.ptzMove===v.direction.join(',')+',0');
+ if(!b||b.disabled)return;
+ if(ptzCaps?.pan_tilt){
+  const vector=[v.pan,v.tilt,0];
+  if(ptzHold?.source==='pad'&&ptzHold.camera===ptzTarget){
+    if(ptzHold.button!==b){ptzHold.button.classList.remove('ptz-pressed');b.classList.add('ptz-pressed');ptzHold.button=b}
+    ptzHold.vector=vector; // No STOP/start between adjacent sectors.
+  }else ptzStart(b,vector,'pad');
+ }else if(ptzCaps?.relative_pan_tilt&&ptzSector!==v.sector)ptzStart(b,null,'pad');
+ ptzSector=v.sector;
+}
+function ptzPadRelease(e){
+ if(e&&ptzPointer!==e.pointerId)return;
+ ptzPointer=null;ptzSector=null;if(ptzHold?.source==='pad')ptzEnd();
+}
+ptzPad.onpointerdown=e=>{
+ if(e.button!==0||!ptzTarget||!(ptzCaps?.pan_tilt||ptzCaps?.relative_pan_tilt)||ptzBusy)return;
+ e.preventDefault();ptzPointer=e.pointerId;ptzSector=null;ptzPad.setPointerCapture(e.pointerId);
+ if(!ptzPadVector(ptzPad.getBoundingClientRect(),e.clientX,e.clientY))ptzStopNow();
+ else ptzPadTrack(e);
+};
+ptzPad.onpointermove=ptzPadTrack;
+ptzPad.onpointerup=ptzPad.onpointercancel=ptzPad.onlostpointercapture=ptzPadRelease;
 for(const b of ptzButtons){
- b.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();b.setPointerCapture(e.pointerId);ptzStart(b)};
- b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{if(ptzHold?.button===b)ptzEnd()};
+ if(!ptzPad.contains(b)){
+  b.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();b.setPointerCapture(e.pointerId);ptzStart(b)};
+  b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{if(ptzHold?.button===b)ptzEnd()};
+ }
  b.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();if(!e.repeat)ptzStart(b)}};
  b.onkeyup=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();if(ptzHold?.button===b)ptzEnd()}};
- b.onblur=()=>{if(ptzHold?.button===b)ptzEnd()};
+ b.onblur=()=>{if(ptzHold?.button===b&&ptzHold.source!=='pad')ptzEnd()};
 }
 $('ptzStop').onclick=ptzStopNow;
 $('ptzSpeed').oninput=()=>{$('ptzSpeedValue').textContent=$('ptzSpeed').value+'%'};
@@ -568,8 +608,8 @@ $('ptzPositionGo').onclick=()=>{
  if(Object.entries(data).some(([key,v])=>key!=='speed'&&(!Number.isFinite(v)||v< -1||v>1))){$('ptzStatus').textContent='Enter a position between −1 and +1.';return}
  ptzAction('absolute',data);
 };
-window.addEventListener('blur',ptzEnd);window.addEventListener('pagehide',ptzEnd);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)ptzEnd()});
+window.addEventListener('blur',()=>{ptzPadRelease();ptzEnd()});window.addEventListener('pagehide',()=>{ptzPadRelease();ptzEnd()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){ptzPadRelease();ptzEnd()}});
 
 function initChannels(user){
   const channelsKey='channels.'+user+(matchMedia('(max-width:760px)').matches?'.mobile':'.desktop');
