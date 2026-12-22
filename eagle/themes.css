@@ -74,10 +74,10 @@ html[data-theme=liquid]{
 :root[data-theme=dark] :is(.day-selected,.calendar-days button.selected,.calendar-days button[aria-selected=true]){background:#176bd7!important;color:white!important}
 
 /* Theme changes are cosmetic: keep the Control Center and original eagle artwork visible. */
-:root[data-theme=liquid] #page-home .e-kicker{color:#17677b}
-:root[data-theme=liquid] #page-home .e-intro h2{color:#18344f}
-:root[data-theme=liquid] #page-home .e-counters div:not(:first-child){border-color:#7894b44d}
-:root[data-theme=liquid] #page-home .e-city{filter:drop-shadow(0 4px 7px #254b7130)}
+:root[data-theme=liquid] #page-home .e-kicker{color:#9eeae8}
+:root[data-theme=liquid] #page-home .e-intro h2{color:#f4f9ff}
+:root[data-theme=liquid] #page-home .e-counters div:not(:first-child){border-color:#d4eaff42}
+:root[data-theme=liquid] #page-home .e-city{filter:none;opacity:1}
 :root[data-theme=liquid] .brand .e-logo{box-sizing:border-box;object-fit:contain}
 
 /* One Eagle silhouette, with palette tokens per theme instead of hiding or replacing its identity. */
@@ -102,5 +102,16 @@ html[data-theme=liquid]{
 .e-recognition-art .hero-label-bg{fill:var(--det-label-bg)}
 .e-recognition-art .hero-label{fill:var(--det-label)}
 :root[data-theme=dark] .e-recognition-art{--det-outline:#80c4d7;--det-object:#9fb4c9}
-:root[data-theme=liquid] .e-recognition-art{--det-outline:#3482a7;--det-object:#6687aa;--det-label-bg:#d2e5f6;--det-label:#204e73}
-:root[data-theme=liquid] .e-recognition-art .hero-plate-box{stroke:#ad700a}
+:root[data-theme=liquid] .e-recognition-art{--det-outline:#93e1e9;--det-object:#b7cfe5;--det-label-bg:#315b76;--det-label:#f3fbff}
+:root[data-theme=liquid] .e-recognition-art .hero-plate-box{stroke:#ffdc65}
+
+/* Tinted optical glass for the overview only. The artwork is not washed out by
+   a translucent white surface; the rest of Liquid Glass stays light. */
+:root[data-theme=liquid] body[data-screen=home] #page-home .e-hero{
+ background:radial-gradient(ellipse at 88% 0%,#698bb95c 0%,transparent 54%),linear-gradient(120deg,#223d59 0%,#244a66 54%,#304c73 100%);
+ color:#f4f9ff;border:1px solid #c8e0f5a6;
+ box-shadow:inset 0 1px 1px #e0efff66,inset 0 -1px 0 #112c4755,0 9px 24px #49678826;
+}
+:root[data-theme=liquid] #page-home .e-counters span{color:#d4e4f4}
+:root[data-theme=liquid] #page-home .e-counters strong{color:#f2f8ff}
+:root[data-theme=liquid] #page-home .e-counters div:nth-child(2) strong{color:#9eeae8}

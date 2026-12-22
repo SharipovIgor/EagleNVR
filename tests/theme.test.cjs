@@ -39,7 +39,7 @@ test('Home branding remains visible and legible in all themes and small viewport
  assert.match(base,/body\[data-screen=home\] \.e-city\{display:block/);
  assert.match(base,/body\[data-screen=home\] \.e-kicker\{display:block/);
  assert.doesNotMatch(base,/\.brand \.e-logo\{display:none/);
- assert.match(css,/\[data-theme=liquid\] #page-home \.e-kicker\{color:#17677b/);
+ assert.match(css,/\[data-theme=liquid\] #page-home \.e-kicker\{color:#9eeae8/);
 });
 
 test('Eagle mark uses one silhouette with theme-sensitive SVG colors',()=>{
@@ -59,4 +59,12 @@ test('Original Eagle and camera artwork remain, with separate recognition accent
  for(const label of ["PERSON","CAR","PET"])assert.ok(html.includes(">"+label+"</text>"));
  assert.match(html,/translate\(18 28\)/);assert.match(html,/translate\(149 84\)/);assert.match(html,/translate\(300 31\)/);
  assert.match(html,/class="hero-plate-box"/);
+});
+
+test('Liquid overview uses its own tinted glass and preserves full-strength artwork',()=>{
+ const css=fs.readFileSync('eagle/themes.css','utf8');
+ assert.match(css,/body\[data-screen=home\] #page-home \.e-hero\{[^}]*#223d59/);
+ assert.match(css,/#page-home \.e-city\{filter:none;opacity:1\}/);
+ assert.match(css,/\[data-theme=liquid\] \.e-recognition-art\{[^}]*--det-object:#b7cfe5/);
+ assert.match(css,/#page-home \.e-counters span\{color:#d4e4f4/);
 });
