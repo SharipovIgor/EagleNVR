@@ -178,10 +178,11 @@ test('Every navigation tile centers its icon and label, including Settings',()=>
  assert.match(html,/class="settings-tiles e-tiles"/);
 });
 
-test('AI menu uses Recognition Library and a live event counter without redundant Smart Search',()=>{
+test('AI menu retains both navigation buttons without a duplicate title',()=>{
  const workspaces=readFileSync(new URL('../eagle/workspaces.js','file://'+__filename),'utf8');
- assert.match(workspaces,/toolbar\.append\(library,status\)/);
- assert.doesNotMatch(workspaces,/button\('Smart Search'|aiTitle\.textContent='Smart Search'/);
+ assert.match(workspaces,/tabs\.append\(search,library\);toolbar\.append\(tabs,status\)/);
+ assert.match(workspaces,/t\('Smart Search'\)/);
+ assert.doesNotMatch(workspaces,/aiTitle\.textContent='Smart Search'/);
  assert.match(workspaces,/titleGroup\?\.remove\(\)/);
  assert.doesNotMatch(workspaces,/button\('Detection Rules'|proAiTabs|ai-workspace/);
  assert.doesNotMatch(html,/aiWorkspace|ai-workspace/);

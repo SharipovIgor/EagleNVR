@@ -324,3 +324,5 @@ dialog .form-actions,dialog .bar{flex-wrap:wrap}
 #page-events #evStatus{margin:0 0 0 auto;text-align:right;font-size:clamp(14px,1.3vw,18px);font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #page-events .event-search-toolbar{justify-content:flex-start}
 @media(max-width:700px){#page-events .event-overview-toolbar{gap:8px}#page-events #evStatus{font-size:14px}}
+#page-events .event-overview-tabs{margin:0;flex:0 1 auto}
+@media(max-width:700px){#page-events .event-overview-tabs{width:auto;max-width:100%}}

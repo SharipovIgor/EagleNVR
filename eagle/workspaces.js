@@ -40,7 +40,9 @@ const EagleWorkspaces=(()=>{
    const events=$('page-events'), head=events.querySelector('.page-head'), toolbar=make('div','','event-overview-toolbar');
    const library=button((globalThis.EagleI18n?.t('Recognition Library')??'Recognition Library'),()=>$('evLibrary').click());library.dataset.proAdmin='';
    const status=$('evStatus'), title=head.querySelector('h2'), titleGroup=title?.parentElement;
-   toolbar.append(library,status);head.before(toolbar);titleGroup?.remove();
+   const tabs=make('div','','pro-tabs event-overview-tabs');
+   const search=button((globalThis.EagleI18n?.t('Smart Search')??'Smart Search'),()=>{},'active');search.setAttribute('aria-current','page');
+   tabs.append(search,library);toolbar.append(tabs,status);head.before(toolbar);titleGroup?.remove();
    head.classList.add('event-search-toolbar');
    const libraryTitle=$('evLibraryDialog')?.querySelector('h2');if(libraryTitle)libraryTitle.textContent=(globalThis.EagleI18n?.t('Recognition Library')??'Recognition Library');
    const storage=$('page-storage');if(storage){
