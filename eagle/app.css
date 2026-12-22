@@ -749,8 +749,8 @@ tr[data-table-filter-hidden=true]{display:none!important}
 .event-page-controls{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:9px;font-size:12px;color:var(--muted);padding:6px 4px}
 .event-page-controls button{min-height:32px;min-width:72px;border-radius:9px}
 @media(max-width:760px){.event-page-controls button{min-height:40px}}
-/* Operations journals: bounded independently, no endless page of log rows. */
-.operations-journals{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;align-items:start;margin-top:14px;min-width:0}
+/* Operations: one bounded journal selected by Log type. */
+.operations-journals{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start;margin-top:14px;min-width:0}
 .operations-log,.operations-alerts{min-width:0;border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--panel);display:grid;gap:9px}
 .operations-log h3,.operations-alerts h3{margin:0;font-size:15px;font-weight:680}
 .operations-log .bar,.operations-alerts .bar{margin:0;align-items:center;gap:7px;flex-wrap:wrap}
@@ -761,5 +761,10 @@ tr[data-table-filter-hidden=true]{display:none!important}
 .operations-count{font-size:12px;color:var(--muted)}
 .operations-log select,.operations-alerts select{max-width:100%}
 .operations-journals .log-filter-bar{align-items:flex-end}
-@media(max-width:1150px){.operations-journals{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.operations-scroll{max-height:min(47vh,350px)}.operations-log,.operations-alerts{padding:9px}.operations-scroll table{min-width:0}}
+
+.operations-journals [hidden]{display:none!important}
+.operations-journals .log-filter-bar,.operations-toolbar{display:flex;align-items:flex-end;gap:9px;flex-wrap:wrap}
+.operations-journals .log-filter-bar label,.operations-toolbar label{display:grid;gap:5px;margin:0;align-content:end}
+.operations-journals .log-filter-bar :is(input,select,button),.operations-toolbar :is(input,select,button){min-height:36px}
+.operations-toolbar .operations-count{align-self:flex-end;padding-bottom:9px}
