@@ -9,7 +9,7 @@ target=/opt/eagle-nvr
 sh "$base/coral/verify-kit.sh"
 [[ ! -e $target ]] || { echo 'Existing installation; refusing overwrite'; exit 1; }
 apt-get update
-apt-get install -y python3 python3-venv python3-cryptography python3-yaml ffmpeg openssl iproute2 iputils-ping arp-scan openssh-server openssh-client sudo sasl2-bin ca-certificates libusb-1.0-0 curl unzip tesseract-ocr tesseract-ocr-eng chrony
+apt-get install -y python3 python3-venv python3-cryptography python3-yaml ffmpeg openssl iproute2 iputils-ping arp-scan openssh-server openssh-client sudo sasl2-bin ca-certificates libusb-1.0-0 curl unzip tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim chrony
 # The LXC shares the Proxmox host clock. Serve NTP without CAP_SYS_TIME.
 # No local-clock fallback: clients are served only after upstream synchronization.
 systemctl disable --now chrony.service 2>/dev/null || true
