@@ -9,7 +9,7 @@ const {createSpeedController,adjacentPlaybackClip,balanceRate,balancePosition}=v
 function fixture(initial=5, rejectRate=false){
   const handlers=new Map(),jobs=new Map(),boundaries=[],errors=[],states=[];
   let seq=0,time=0,mediaRate=1;
-  const v={src:'/recording',readyState:2,duration:10,currentTime:initial,muted:false,paused:true,ended:false,seeking:false,
+  const v={src:'/recording',readyState:2,duration:10,currentTime:initial,defaultPlaybackRate:1,muted:false,paused:true,ended:false,seeking:false,
     addEventListener(name,fn){handlers.set(name,fn)},emit(name){handlers.get(name)?.()},
     pause(){this.paused=true;this.emit('pause')},
     play(){this.paused=false;this.emit('play');return Promise.resolve()},
@@ -22,7 +22,7 @@ function fixture(initial=5, rejectRate=false){
 test('native forward rates use playbackRate without seek timers',()=>{
   const {v,c,jobs}=fixture();
   for(const rate of [1,2,5,10]){assert.equal(c.start(rate),true);assert.equal(v.playbackRate,rate);assert.equal(c.mode,'native');assert.equal(jobs.size,0)}
-  v.pause();assert.equal(c.mode,'idle');assert.equal(v.playbackRate,10);assert.equal(c.rate,10);
+  v.pause();assert.equal(c.mode,'idle');assert.equal(v.playbackRate,1);assert.equal(c.rate,1);v.play();assert.equal(c.rate,1);
 });
 test('reverse at each rate is muted and one bounded seek timer; switching cancels old',()=>{
   const {v,c,jobs,tick}=fixture(9);
@@ -80,7 +80,7 @@ test('slow forward uses native playbackRate and Safari ratechange synchronizes t
  const {v,c,jobs}=fixture();
  for(const speed of [.25,.5,1.25,1.5]){assert.equal(c.start(speed),true);assert.equal(v.playbackRate,speed);assert.equal(jobs.size,0)}
  v.playbackRate=.5;v.emit('ratechange');assert.equal(c.rate,.5);
- v.pause();assert.equal(c.rate,.5);assert.equal(v.playbackRate,.5);
+ v.defaultPlaybackRate=.5;v.pause();assert.equal(c.rate,1);assert.equal(v.playbackRate,1);assert.equal(v.defaultPlaybackRate,1);v.play();assert.equal(c.rate,1);
  c.stop();assert.equal(c.rate,1);assert.equal(v.playbackRate,1);
 });
 test('slow reverse uses the same bounded seek loop',()=>{
@@ -95,4 +95,14 @@ test('bipolar slider has symmetric neutral browser tracks and centre reset',()=>
  assert.match(css,/\.playback-speed-slider::\-moz-range-progress\{height:12px;background:transparent/);
  assert.match(css,/\.playback-speed-slider::\-webkit-slider-thumb\{[\s\S]*?width:25px;height:30px/);
  assert.match(source,/slider\.ondblclick=\(\)=>\{slider\.value='0';applyBalance\(0\)/);
+});
+
+test('pause after any fast or slow rate returns native Play to normal speed',()=>{
+ const {v,c,jobs}=fixture();
+ for(const rate of [.25,.5,2,5,10]){
+  c.start(rate);const position=v.currentTime;v.defaultPlaybackRate=rate;v.pause();
+  assert.equal(v.currentTime,position);assert.equal(v.playbackRate,1);assert.equal(v.defaultPlaybackRate,1);assert.equal(c.mode,'idle');
+  v.play();assert.equal(c.rate,1);assert.equal(jobs.size,0);
+ }
+ c.start(-5);c.stop();v.play();assert.equal(c.rate,1);assert.equal(jobs.size,0);
 });

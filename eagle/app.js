@@ -605,9 +605,9 @@ const Eagle=(()=>{
     let timer=null,token=0,mode='idle',rate=1,savedMuted=null,stalledAt=null;
     const report=()=>onState({mode,rate});
     const clear=()=>{token++;if(timer!==null){cancel(timer);timer=null}stalledAt=null};
-    const normalRate=()=>{try{if(v.playbackRate!==1)v.playbackRate=1}catch{}};
-    function stop({pause=true,restore=true,keepRate=false}={}){
-      clear();mode='idle';if(!keepRate){rate=1;normalRate();}
+    const normalRate=()=>{try{if(v.defaultPlaybackRate!==1)v.defaultPlaybackRate=1}catch{}try{if(v.playbackRate!==1)v.playbackRate=1}catch{}};
+    function stop({pause=true,restore=true}={}){
+      clear();mode='idle';rate=1;normalRate();
       if(pause)v.pause?.();
       if(savedMuted!==null){if(restore)v.muted=savedMuted;savedMuted=null}
       report();
@@ -660,7 +660,7 @@ const Eagle=(()=>{
     v.addEventListener('pause',()=>{
       // Stepped playback intentionally keeps the media paused. Its dedicated
       // Pause button stops it; a native play action switches back to normal.
-      if(mode==='native'&&v.paused&&!v.ended)stop({pause:false,keepRate:true});
+      if(mode==='native'&&v.paused&&!v.ended)stop({pause:false});
       else if(mode==='idle')report();
     });
     v.addEventListener('play',()=>{
@@ -729,7 +729,7 @@ const Eagle=(()=>{
       clearPendingRate();
       if(next===0&&controller.mode==='idle'||controller.mode!=='idle'&&controller.rate===next)return;
       lastApply=Date.now();cancelPendingPlayback(v);
-      if(next===0)controller.stop({keepRate:true});else if(!controller.start(next))controller.report();
+      if(next===0)controller.stop();else if(!controller.start(next))controller.report();
     }
     slider.oninput=()=>{
       const next=balanceRate(slider.value);
