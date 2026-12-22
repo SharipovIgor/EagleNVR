@@ -318,7 +318,7 @@ const EagleWorkspaces=(()=>{
       const box=tableBoxes[key],scroll=box.scrollTop;box.replaceChildren();
       if(!rows.length){box.append(make('p',empty,'alarm-empty'));return}
       const t=make('table','','pro-table alarm-table'),h=make('thead'),head=make('tr'),body=make('tbody');
-      for(const label of labels){const th=make('th',label);th.setAttribute('scope','col');head.append(th)}h.append(head);for(const tr of rows)body.append(tr);t.append(h,body);box.append(t);box.scrollTop=scroll;
+      for(const label of labels){const th=make('th',label);th.setAttribute('scope','col');head.append(th)}h.append(head);for(const tr of rows){Array.from(tr.cells||[]).forEach((td,i)=>td.dataset.col=labels[i]||'Action');body.append(tr)}t.append(h,body);box.append(t);box.scrollTop=scroll;
    }
    function emptyRules(){
       const box=tableBoxes.rules;box.replaceChildren();

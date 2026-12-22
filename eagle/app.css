@@ -924,3 +924,132 @@ tr[data-table-filter-hidden=true]{display:none!important}
 #page-events .ev-table .table-head-trigger{max-width:100%;min-width:0;padding-inline:2px;gap:3px}
 #page-events .ev-table .table-head-trigger>span:first-child{min-width:0;overflow-wrap:anywhere}
 #page-events .ev-table .table-head-indicator{flex:none}
+
+/* Proportional tables: the container sets one shared width, not the content
+   of individual cells. Existing phone card tables keep their stacked layout. */
+.workspace :is(.table-scroll,.security-results,.update-list,.alarm-scroll,.pro-scroll){
+  box-sizing:border-box;width:100%;max-width:100%;min-width:0;overflow:auto
+}
+.workspace :is(.panel-body,.pro-card,.alarm-panel,.operations-journals,.operations-log,.operations-alerts){min-width:0;max-width:100%}
+.workspace :is(.device-table,.alarm-table,.pro-table),.workspace #page-security .update-list table{
+  width:100%;max-width:100%;min-width:0
+}
+.workspace :is(.device-table,.alarm-table) :is(th,td),
+.workspace #page-security .update-list :is(th,td){
+  min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:normal
+}
+.workspace .alarm-scroll .alarm-table{min-width:0;width:100%;max-width:100%;table-layout:fixed}
+.workspace .alarm-scroll .alarm-detail-cell{min-width:0;max-width:none}
+.workspace .alarm-scroll .alarm-table .alarm-time{white-space:normal;overflow-wrap:anywhere}
+.workspace table :is(.pro-chip,.state,.security-more){min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.workspace table :is(.pro-chip,.state)>*{min-width:0}
+.workspace table thead .table-head-trigger{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.workspace table thead .table-head-trigger>span:first-child{min-width:0;overflow-wrap:anywhere}
+.workspace table thead .table-head-indicator{flex:none}
+.workspace table td :is(button,select,input,a){max-width:100%;overflow-wrap:anywhere}
+.workspace table td button{white-space:normal}
+#page-camera .row-operations{min-width:0;max-width:100%;flex-wrap:wrap}
+/* Desktop/tablet: fixed algorithm and percentage columns. The mobile
+   card presentation below 761px is deliberately not given these widths. */
+@media(min-width:761px){
+  .workspace :is(.device-table,.pro-table),.workspace #page-security .update-list table{
+    table-layout:fixed
+  }
+  .workspace :is(.device-table,.alarm-table) :is(th,td),
+  .workspace #page-security .update-list :is(th,td){padding-inline:clamp(4px,.7vw,10px)}
+  .workspace table thead .table-head-trigger{padding-inline:3px;gap:3px}
+  .workspace #page-security .update-list td{width:auto}
+  .workspace #config-discover table thead th:nth-child(1){width:8%}
+  .workspace #config-discover table thead th:nth-child(2){width:18%}
+  .workspace #config-discover table thead th:nth-child(3){width:20%}
+  .workspace #config-discover table thead th:nth-child(4){width:24%}
+  .workspace #config-discover table thead th:nth-child(5){width:19%}
+  .workspace #config-discover table thead th:nth-child(6){width:11%}
+  .workspace #config-registration table thead th:nth-child(1){width:12%}
+  .workspace #config-registration table thead th:nth-child(2){width:12%}
+  .workspace #config-registration table thead th:nth-child(3){width:16%}
+  .workspace #config-registration table thead th:nth-child(4){width:17%}
+  .workspace #config-registration table thead th:nth-child(5){width:13%}
+  .workspace #config-registration table thead th:nth-child(6){width:20%}
+  .workspace #config-registration table thead th:nth-child(7){width:10%}
+  .workspace #page-security #checksPane table thead th:nth-child(1){width:18%}
+  .workspace #page-security #checksPane table thead th:nth-child(2){width:13%}
+  .workspace #page-security #checksPane table thead th:nth-child(3){width:26%}
+  .workspace #page-security #checksPane table thead th:nth-child(4){width:25%}
+  .workspace #page-security #checksPane table thead th:nth-child(5){width:18%}
+  .workspace #page-security .update-list table thead th:nth-child(1){width:26%}
+  .workspace #page-security .update-list table thead th:nth-child(2){width:18%}
+  .workspace #page-security .update-list table thead th:nth-child(3){width:18%}
+  .workspace #page-security .update-list table thead th:nth-child(4){width:16%}
+  .workspace #page-security .update-list table thead th:nth-child(5){width:22%}
+  .workspace table:has(>tbody#vlanRows) thead th:nth-child(1){width:18%}
+  .workspace table:has(>tbody#vlanRows) thead th:nth-child(2){width:20%}
+  .workspace table:has(>tbody#vlanRows) thead th:nth-child(3){width:10%}
+  .workspace table:has(>tbody#vlanRows) thead th:nth-child(4){width:32%}
+  .workspace table:has(>tbody#vlanRows) thead th:nth-child(5){width:20%}
+  .workspace #page-account table.device-table thead th:nth-child(1){width:32%}
+  .workspace #page-account table.device-table thead th:nth-child(2){width:17%}
+  .workspace #page-account table.device-table thead th:nth-child(3){width:16%}
+  .workspace #page-account table.device-table thead th:nth-child(4){width:35%}
+  .workspace table:has(>tbody#healthRows) thead th:nth-child(1){width:12%}
+  .workspace table:has(>tbody#healthRows) thead th:nth-child(2){width:17%}
+  .workspace table:has(>tbody#healthRows) thead th:nth-child(3){width:13%}
+  .workspace table:has(>tbody#healthRows) thead th:nth-child(4){width:12%}
+  .workspace table:has(>tbody#healthRows) thead th:nth-child(5){width:18%}
+  .workspace table:has(>tbody#healthRows) thead th:nth-child(6){width:18%}
+  .workspace table:has(>tbody#healthRows) thead th:nth-child(7){width:10%}
+  .workspace table:has(>tbody#diagRows) thead th:nth-child(1){width:20%}
+  .workspace table:has(>tbody#diagRows) thead th:nth-child(2){width:11%}
+  .workspace table:has(>tbody#diagRows) thead th:nth-child(3){width:14%}
+  .workspace table:has(>tbody#diagRows) thead th:nth-child(4){width:20%}
+  .workspace table:has(>tbody#diagRows) thead th:nth-child(5){width:35%}
+  .workspace table:has(>tbody#opsAlertRows) thead th:nth-child(1){width:16%}
+  .workspace table:has(>tbody#opsAlertRows) thead th:nth-child(2){width:10%}
+  .workspace table:has(>tbody#opsAlertRows) thead th:nth-child(3){width:10%}
+  .workspace table:has(>tbody#opsAlertRows) thead th:nth-child(4){width:15%}
+  .workspace table:has(>tbody#opsAlertRows) thead th:nth-child(5){width:23%}
+  .workspace table:has(>tbody#opsAlertRows) thead th:nth-child(6){width:12%}
+  .workspace table:has(>tbody#opsAlertRows) thead th:nth-child(7){width:14%}
+  .workspace #alarmTable-rules table thead th:nth-child(1){width:20%}
+  .workspace #alarmTable-rules table thead th:nth-child(2){width:15%}
+  .workspace #alarmTable-rules table thead th:nth-child(3){width:31%}
+  .workspace #alarmTable-rules table thead th:nth-child(4){width:20%}
+  .workspace #alarmTable-rules table thead th:nth-child(5){width:14%}
+  .workspace #alarmTable-inbox table thead th:nth-child(1){width:20%}
+  .workspace #alarmTable-inbox table thead th:nth-child(2){width:13%}
+  .workspace #alarmTable-inbox table thead th:nth-child(3){width:18%}
+  .workspace #alarmTable-inbox table thead th:nth-child(4){width:17%}
+  .workspace #alarmTable-inbox table thead th:nth-child(5){width:17%}
+  .workspace #alarmTable-inbox table thead th:nth-child(6){width:15%}
+  .workspace #alarmTable-records table thead th:nth-child(1){width:20%}
+  .workspace #alarmTable-records table thead th:nth-child(2){width:13%}
+  .workspace #alarmTable-records table thead th:nth-child(3){width:18%}
+  .workspace #alarmTable-records table thead th:nth-child(4){width:17%}
+  .workspace #alarmTable-records table thead th:nth-child(5){width:17%}
+  .workspace #alarmTable-records table thead th:nth-child(6){width:15%}
+  .workspace #alarmTable-system table thead th:nth-child(1){width:21%}
+  .workspace #alarmTable-system table thead th:nth-child(2){width:14%}
+  .workspace #alarmTable-system table thead th:nth-child(3){width:23%}
+  .workspace #alarmTable-system table thead th:nth-child(4){width:12%}
+  .workspace #alarmTable-system table thead th:nth-child(5){width:30%}
+}
+/* Dynamic alarm tables use the same readable row-card mode as other tables.
+   Labels are attached from the actual translated headers by tableFor(). */
+@media(max-width:760px){
+  .workspace .alarm-scroll .alarm-table{display:block;table-layout:auto}
+  .workspace .alarm-scroll .alarm-table thead{display:none}
+  .workspace .alarm-scroll .alarm-table[data-table-menus=ready] thead{display:block}
+  .workspace .alarm-scroll .alarm-table[data-table-menus=ready] thead tr{display:flex;flex-wrap:wrap;gap:4px}
+  .workspace .alarm-scroll .alarm-table[data-table-menus=ready] thead th{display:none}
+  .workspace .alarm-scroll .alarm-table[data-table-menus=ready] thead th.table-head-filterable{display:block;width:auto;padding:0}
+  .workspace .alarm-scroll .alarm-table tbody{display:grid;gap:8px;padding:5px}
+  .workspace .alarm-scroll .alarm-table tbody tr{display:block;border:1px solid var(--line);border-radius:10px;padding:6px;min-width:0}
+  .workspace .alarm-scroll .alarm-table td{
+    display:grid;grid-template-columns:32% minmax(0,1fr);align-items:center;gap:5px;
+    width:100%;max-width:100%;padding:5px;border:0;text-align:left
+  }
+  .workspace .alarm-scroll .alarm-table td:before{content:attr(data-col);color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+  .workspace .alarm-scroll .alarm-table td>*{grid-column:2;min-width:0;max-width:100%}
+  .workspace .alarm-scroll .alarm-table td button{min-height:40px}
+  .workspace table thead .table-head-trigger{max-width:100%}
+}
