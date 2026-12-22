@@ -13,7 +13,7 @@ class NativeRecord(unittest.TestCase):
         self.assertEqual(len({p,q,a}),3)
         with tempfile.TemporaryDirectory() as tmp,contextlib.ExitStack() as stack:
             d=pathlib.Path(tmp);service=d/'service';service.mkdir();(service/'eagle').mkdir()
-            for filename in ('credentials.py','eagle/__init__.py','eagle/state.py','eagle/archive_notice.py'):
+            for filename in ('credentials.py','eagle/__init__.py','eagle/state.py','eagle/recording_schedule.py','eagle/archive_notice.py'):
                 shutil.copy2(ROOT/filename,service/filename)
             prefix=d/'archive';prefix.mkdir()
             original={'rtspAddress':':8554','authInternalUsers':[{'user':'any','ips':['127.0.0.1/32'],'permissions':[{'action':'read'}]}]}
