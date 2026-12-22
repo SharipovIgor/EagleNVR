@@ -1311,7 +1311,40 @@ async function readImage(){
   }catch(e){if(g===imageSeq){error(e);$('notice').textContent=''}}
 }
 async function readDevice(){if(!selected)return;const n=selected;$('deviceInfo').textContent='Reading…';try{const d=await api('/api/'+n+'/device');if(n===selected)$('deviceInfo').textContent=Object.entries(d).map(([k,v])=>k+': '+v).join(' · ')||'No device details reported'}catch(e){if(n===selected)$('deviceInfo').textContent=e.message}}
+/* Consistent, small inline vector symbols for all primary navigation surfaces. */
+function menuSymbol(name){
+ const symbols={
+  home:'M3.5 10.5 12 3l8.5 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-5v-6h-4v6H5A1.5 1.5 0 0 1 3.5 19.5z',
+  live:'M4 4.5h16A1.5 1.5 0 0 1 21.5 6v10A1.5 1.5 0 0 1 20 17.5H4A1.5 1.5 0 0 1 2.5 16V6A1.5 1.5 0 0 1 4 4.5z M7.5 21h9M12 17.5V21M12 4.5v13M2.5 11h19',
+  playback:'M12 21a9 9 0 1 0-9-9M3 7v5h5M10 8l6 4-6 4z',
+  events:'M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-8 0H5a2 2 0 0 1-2-2v-3M12 6l1.8 4.2L18 12l-4.2 1.8L12 18l-1.8-4.2L6 12l4.2-1.8z',
+  alarm:'M9 20a3 3 0 0 0 6 0M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zM12 2v2',
+  display:'M4 4.5h16A1.5 1.5 0 0 1 21.5 6v10A1.5 1.5 0 0 1 20 17.5H4A1.5 1.5 0 0 1 2.5 16V6A1.5 1.5 0 0 1 4 4.5z M8 21h8M12 17.5V21M6 8h6v6H6zM16 8h2M16 11h2M16 14h2',
+  audio:'M3 9h4l5-4v14l-5-4H3zM15 9a4.5 4.5 0 0 1 0 6M18 6a8.5 8.5 0 0 1 0 12',
+  camera:'M4 6h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM17 10l5-3v10l-5-3M6 9h3',
+  storage:'M5 5h14l3 10v3a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-3zM2 15h20M6 17.5h.1M10 17.5h.1',
+  health:'M4 4h16v16H4zM4 12h4l2-5 4 10 2-5h4',
+  settings:'M10 3h4l.8 2.7 1.6.9 2.7-.6 2 3.5-1.9 2v1.9l1.9 2-2 3.5-2.7-.6-1.6.9L14 22h-4l-.8-2.7-1.6-.9-2.7.6-2-3.5 1.9-2v-1.9l-1.9-2 2-3.5 2.7.6 1.6-.9zM12 9a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7z',
+  system:'M10 3h4v5h-4zM3 16h5v5H3zM16 16h5v5h-5zM12 8v4M5.5 16v-4h13v4',
+  account:'M11 4a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7zM3 20v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2zM18 5a3 3 0 0 1 0 6M20 13a5 5 0 0 1 2 4v3',
+  security:'M12 3 20 6v5c0 5-3.3 8.3-8 10-4.7-1.7-8-5-8-10V6zM8.5 12l2.5 2.5 4.5-5',
+  backup:'M4 8h16v12H4zM3 4h18v4H3zM9 12h6M12 12v5',
+  install:'M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 6v8m-3-3 3 3 3-3M9 17h6'
+ };
+ const key=name==='ai'?'events':name;const d=symbols[key];if(!d)return null;
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');svg.setAttribute('class','e-menu-icon');
+ svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.65');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');
+ path.setAttribute('d',d);svg.append(path);return svg;
+}
+function applyMenuSymbols(){
+ for(const b of document.querySelectorAll('.nav [data-page],.e-tile[data-home],.e-tile[data-setting-open],#nvrSettings [data-workspace]')){
+  const name=b.dataset.page||b.dataset.home||b.dataset.settingOpen||b.dataset.workspace;
+  const old=b.querySelector('svg'),svg=menuSymbol(name);if(old&&svg)old.replaceWith(svg);
+ }
+}
 EagleWorkspaces.mount();
+applyMenuSymbols();
 for(const b of document.querySelectorAll('.nav [data-page]:not([data-page="home"])')){
  const wrap=document.createElement('div');wrap.className='nav-tab';wrap.hidden=b.hidden;b.before(wrap);wrap.append(b);
  const close=document.createElement('button');close.type='button';close.className='tab-close';close.textContent='×';close.title='Close '+b.textContent.trim();close.setAttribute('aria-label',close.title);

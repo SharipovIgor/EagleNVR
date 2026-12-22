@@ -195,3 +195,12 @@ test('Storage Manager lays each recording volume out as a compact full-width row
  assert.match(src,/toggle\(actions,'Include in recording pool'/);
  assert.match(src,/healthGroup\.append\(health,checked\)/);
 });
+
+test('Primary navigation shares one vector symbol palette in Home, nav and Settings',()=>{
+ assert.match(html,/function menuSymbol\(name\)/);
+ assert.match(html,/const key=name==='ai'\?'events':name/);
+ assert.match(html,/EagleWorkspaces\.mount\(\);\s*applyMenuSymbols\(\)/);
+ assert.match(html,/\.nav \[data-page\],\.e-tile\[data-home\],\.e-tile\[data-setting-open\],#nvrSettings \[data-workspace\]/);
+ const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.doesNotMatch(css,/\.e-tile\[data-home=events\]>span/);
+});
