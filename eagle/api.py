@@ -24,7 +24,7 @@ from . import backup, state, nas, diagnostics, model_catalog, semantic, identiti
 ROOT=Path(__file__).parent
 PUBLIC={'/eagle.svg':'image/svg+xml','/manifest.webmanifest':'application/manifest+json',
         '/sw.js':'text/javascript; charset=utf-8'}
-ASSETS={'/eagle/theme.js':'text/javascript; charset=utf-8','/eagle/themes.css':'text/css; charset=utf-8','/eagle/workspaces.js':'text/javascript; charset=utf-8','/eagle/display.js':'text/javascript; charset=utf-8','/eagle/workspaces.css':'text/css; charset=utf-8','/eagle/app.js':'text/javascript; charset=utf-8','/eagle/app.css':'text/css; charset=utf-8'}
+ASSETS={'/eagle/table-menus.js':'text/javascript; charset=utf-8','/eagle/theme.js':'text/javascript; charset=utf-8','/eagle/themes.css':'text/css; charset=utf-8','/eagle/workspaces.js':'text/javascript; charset=utf-8','/eagle/display.js':'text/javascript; charset=utf-8','/eagle/workspaces.css':'text/css; charset=utf-8','/eagle/app.js':'text/javascript; charset=utf-8','/eagle/app.css':'text/css; charset=utf-8'}
 CLIP=re.compile(r'([0-9]{10})-([0-9]{6})\.mp4')
 ADMIN={'storage','rtsp','backup'}
 FAIL={}
