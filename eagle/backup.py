@@ -21,7 +21,7 @@ from .state import CHANNEL, VOLUME, RUNTIME_VARS, Error, atomic, directory, vali
 FILES=('panel-auth.json','users.json','panel-settings.json','cameras.json','camera-auth.json',
        'camera-vault.key','stream-secret.key','stream-sources.json','stream-source-info.json','mediamtx.yml','tls/server.crt',
        'tls/server.key','webssh-targets.json','webssh-vault.key','eagle.json','volumes.json','eagle-data-store.json',
-       'eagle-env.json','eagle-schedule.json','eagle-alarms.json')
+       'eagle-env.json','eagle-schedule.json','eagle-alarms.json','regional.json')
 MAGIC=b'EAGLE-NVR-1\0'
 LIMIT=8*1024*1024
 GATE=threading.BoundedSemaphore(1)
@@ -88,6 +88,9 @@ def inspect_files(files):
     if store and (not isinstance(store,dict) or store.get('volume') not in d.get('volumes.json',{}) or not re.fullmatch('[a-f0-9]{32}',str(store.get('id','')))):
         raise Error('Invalid dedicated SQLite storage settings.')
     validate({**DEFAULT,**d.get('eagle.json',{})},cameras)
+    if 'regional.json' in d:
+        from .regional import validate as validate_regional
+        validate_regional(d['regional.json'])
     if 'eagle-alarms.json' in d:
         from .alarm_rules import validate as validate_alarms
         validate_alarms(d['eagle-alarms.json'])
