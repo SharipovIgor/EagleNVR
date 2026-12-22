@@ -19,6 +19,7 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <link rel="stylesheet" href="/webssh/terminal.css">
 <link rel="stylesheet" href="/updates/updates.css">
 <link rel="stylesheet" href="/eagle/app.css">
+<link rel="stylesheet" href="/eagle/workspaces.css">
 <link rel="icon" href="/eagle.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/eagle.svg">
 <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0c2036">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Eagle AI NVR">
@@ -328,6 +329,8 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs><filter id="eaglePortraitSharpen"><feConvolveMatrix order="3" kernelMatrix="0 -.18 0 -.18 1.72 -.18 0 -.18 0" edgeMode="duplicate"/></filter></defs></svg>
 <div id="datePopover" role="dialog" aria-label="Choose date" class="date-popover" hidden><div class="date-popover-head"><button id="calendarPrevMonth" type="button" aria-label="Previous month">‹</button><strong id="calendarMonth"></strong><button id="calendarNextMonth" type="button" aria-label="Next month">›</button></div><div class="calendar-week" aria-hidden="true"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div><div id="calendarDays" class="calendar-days"></div><button id="calendarToday" type="button" class="calendar-today">Today</button></div>
 <script src="/eagle/app.js"></script>
+<script src="/eagle/display.js"></script>
+<script src="/eagle/workspaces.js"></script>
 <script src="/updates/updates.js"></script>
 <script src="/webssh/terminal.js"></script>
 <script nonce="__PANEL_NONCE__">
@@ -768,7 +771,7 @@ async function connectRtc(name,t,mode){
       if(t.pendingRtc!==session||session.cancelled)return false;
       const old=t.rtc;t.rtc=session;t.pendingRtc=null;delete video.dataset.pending;video.style.opacity='';t.img.hidden=true;stopRtc(old);
       t.status.textContent='WebRTC · '+mode.toUpperCase();t.status.classList.add('live');
-      if(audioChannel===name)video.muted=false;
+      if(audioChannel===name){video.volume=EagleWorkspaces.volume();video.muted=false;}
       pc.addEventListener('connectionstatechange',()=>{
         if(!session.cancelled&&t.rtc===session&&['failed','closed'].includes(pc.connectionState)){
           t.rtc=null;stopRtc(session);if(session.mode==='main')adaptiveSwitch(name,'sub');t.status.classList.remove('live');t.status.textContent='WebRTC · reconnecting';failedRtc.add(name);updateFallback();
@@ -854,11 +857,11 @@ function makeTile(name){
     if(rtcEnabled){
       const current=tiles.get(name)?.rtc?.video;
       if(!current?.srcObject?.getAudioTracks().length){audioBtn.title='No WebRTC-compatible audio on this stream';return}
-      current.muted=false;
+      current.volume=EagleWorkspaces.volume();current.muted=false;
     }
     audioChannel=name;audioBtn.textContent='🔊';audioBtn.title='Mute';audioBtn.setAttribute('aria-label','Mute');
     if(rtcEnabled)return;
-    liveAudio.src='/api/'+name+'/audio-'+modeFor(name);
+    liveAudio.volume=EagleWorkspaces.volume();liveAudio.src='/api/'+name+'/audio-'+modeFor(name);
     liveAudio.play().catch(()=>{if(audioChannel===name){stopAudio();audioBtn.title='Audio unavailable'}});
   };
   audioBtn.ondblclick=e=>e.stopPropagation();
@@ -1017,7 +1020,7 @@ if(role!=='admin'){
   $('config-discover').style.display='none';$('addCamera').hidden=true;
 
 }
-Eagle.role(role);for(const b of document.querySelectorAll('[data-home]')){const n=b.dataset.home;if(role==='admin'&&n==='camera')b.hidden=true;if(role!=='admin'&&(n==='system'||n==='account'||n==='security'||(role==='viewer'&&n==='camera')))b.style.display='none';}}
+Eagle.role(role);EagleWorkspaces.role(role);for(const b of document.querySelectorAll('[data-home]')){const n=b.dataset.home;if(role==='admin'&&n==='camera'&&!b.hasAttribute('data-pro-admin'))b.hidden=true;if(role!=='admin'&&(n==='system'||n==='account'||n==='security'||(role==='viewer'&&n==='camera')))b.style.display='none';}}
 let editingUser=null;
 function closeUserEditor(){
   $('userForm').reset();$('userForm').hidden=true;editingUser=null;
@@ -1224,14 +1227,17 @@ function openSettingsSection(name){
  showPage(name,name==='system'?'general':name==='security'?'checks':undefined);
 }
 function showPage(name,view){
+  if(name==='alarm'&&currentRole!=='admin')return;
   userMenuVisible(false);
-  const inSettings=(name==='settings'||settingsPages.includes(name))&&currentRole==='admin';
+  const aiWorkspace=name==='ai'&&view==='ai-workspace';
+  const inSettings=!aiWorkspace&&(name==='settings'||settingsPages.includes(name))&&currentRole==='admin';
   if(['settings','account','security','system','storage','ai','backup'].includes(name)&&currentRole!=='admin')return;
   if(['events','playback'].includes(name)&&currentRole==='viewer')return;
   if(page!==name){
     if(page==='live')ptzDeactivate();
     if(page==='camera'){settingsCameraTab=configTab;settingsCameraName=selected}
     if(page==='security')settingsSecurityView=maintenanceView;
+    EagleWorkspaces.leave(page,name);
     Eagle.leave(page);
   }
   if(inSettings)settingsTabPage=name;
@@ -1244,9 +1250,10 @@ function showPage(name,view){
     $('storageDesc').textContent=name==='ai'?'Object detection on substreams; faces and plates use the main stream':'Main stream recording';
     $('page-storage').hidden=false;
   }
-  const tabName=inSettings?'settings':name;
+  const tabName=aiWorkspace?'events':inSettings?'settings':name;
+  document.body.dataset.aiWorkspace=String(aiWorkspace);
   const tab=document.querySelector('[data-page='+tabName+']');if(tab){tab.hidden=false;if(tab.parentElement.classList.contains('nav-tab'))tab.parentElement.hidden=false;}
-  page=name;document.querySelector('.shell').classList.toggle('no-sidebar',name!=='live');for(const n of ['home','live','settings','camera','system','health','account','security','backup','storage','events','playback'])$('page-'+n).hidden=n!==(name==='ai'?'storage':name);
+  page=name;document.querySelector('.shell').classList.toggle('no-sidebar',name!=='live');for(const n of ['home','live','settings','camera','system','health','account','security','backup','storage','events','playback','alarm','display','audio'])$('page-'+n).hidden=n!==(name==='ai'?'storage':name);
   for(const b of document.querySelectorAll('[data-page]'))b.classList.toggle('active',b.dataset.page===tabName);
   if(inSettings)for(const p of settingsPages){const b=document.querySelector('[data-page='+p+']');if(b){b.hidden=true;if(b.parentElement.classList.contains('nav-tab'))b.parentElement.hidden=true}}
   document.body.dataset.screen=name;
@@ -1258,6 +1265,7 @@ function showPage(name,view){
     b.onclick=()=>openSettingsSection(b.dataset.workspace);
   }
   Eagle.enter(name);
+  EagleWorkspaces.enter(name,aiWorkspace);
   if(name==='live'){buildGrid(selected);ptzRefresh()}else {stopGrid();tiles.clear();setExpanded(false);if(name==='camera')showConfig(configTab);if(name==='system'&&networkTab==='general'){loadPanel();readHostNetwork();GatewaySSH.settings()}if(name==='account'){closeUserEditor();window.scrollTo(0,0);loadPanel();loadUsers();GatewaySSH.keys()}if(name==='security')maintenance(view||maintenanceView)}
 }
 function showConfig(name){
@@ -1301,10 +1309,11 @@ async function readImage(){
   }catch(e){if(g===imageSeq){error(e);$('notice').textContent=''}}
 }
 async function readDevice(){if(!selected)return;const n=selected;$('deviceInfo').textContent='Reading…';try{const d=await api('/api/'+n+'/device');if(n===selected)$('deviceInfo').textContent=Object.entries(d).map(([k,v])=>k+': '+v).join(' · ')||'No device details reported'}catch(e){if(n===selected)$('deviceInfo').textContent=e.message}}
+EagleWorkspaces.mount();
 for(const b of document.querySelectorAll('.nav [data-page]:not([data-page="home"])')){
  const wrap=document.createElement('div');wrap.className='nav-tab';wrap.hidden=b.hidden;b.before(wrap);wrap.append(b);
  const close=document.createElement('button');close.type='button';close.className='tab-close';close.textContent='×';close.title='Close '+b.textContent.trim();close.setAttribute('aria-label',close.title);
- close.onclick=e=>{e.stopPropagation();if(page===b.dataset.page||(b.dataset.page==='settings'&&settingsPages.includes(page)))showPage('home');if(b.dataset.page==='settings')resetSettingsTab();b.hidden=true;wrap.hidden=true};wrap.append(close);
+ close.onclick=e=>{e.stopPropagation();if(page===b.dataset.page||(b.dataset.page==='settings'&&settingsPages.includes(page)&&document.body.dataset.aiWorkspace!=='true')||(b.dataset.page==='events'&&page==='ai'&&document.body.dataset.aiWorkspace==='true'))showPage('home');if(b.dataset.page==='settings')resetSettingsTab();b.hidden=true;wrap.hidden=true};wrap.append(close);
 }
 for(const b of document.querySelectorAll('[data-page]'))b.onclick=()=>{if(b.dataset.page==='settings'){resumeSettingsTab();return}if(b.dataset.page==='camera')configTab='registration';showPage(b.dataset.page)};for(const b of document.querySelectorAll('[data-home]'))b.onclick=()=>{if(b.dataset.home==='settings'){resumeSettingsTab();return}if(b.dataset.tab)configTab=b.dataset.tab;showPage(b.dataset.home,b.dataset.home==='system'?'general':undefined)};
 for(const b of document.querySelectorAll('[data-config]'))b.onclick=()=>showConfig(b.dataset.config);

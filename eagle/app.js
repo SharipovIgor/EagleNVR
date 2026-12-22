@@ -339,13 +339,13 @@ const Eagle=(()=>{
         mode.value=cfg.recording_modes?.[name]||'continuous';
         const makeLabel=(title,control)=>{const label=node('label',title);label.append(control);return label};
         const schedule=node('details','','record-schedule'),summary=node('summary','Edit weekly schedule');schedule.append(summary);
-        const grid=node('div','','schedule-grid');grid.append(node('span','Day'));
-        for(let i=0;i<24;i++)grid.append(node('span',String(i).padStart(2,'0'),'schedule-hour'));
-        const pattern=cfg.schedules?.[name]||Array(7).fill('1'.repeat(24)),cells=[];
+        const grid=node('div','','schedule-grid schedule-quarter-grid');grid.append(node('span','Day'));
+        for(let i=0;i<96;i++)grid.append(node('span',i%4===0?String(i/4).padStart(2,'0'):'','schedule-hour'));
+        const pattern=(cfg.schedules?.[name]||Array(7).fill('1'.repeat(24))).map(r=>r.length===24?[...r].map(x=>x.repeat(4)).join(''):r),cells=[];
         for(const [day,label] of ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].entries()){
           grid.append(node('strong',label));const line=[];
-          for(let hour=0;hour<24;hour++){
-            const box=node('input');box.type='checkbox';box.checked=pattern[day][hour]==='1';box.title=label+' '+hour+':00–'+(hour+1)+':00';box.setAttribute('aria-label',box.title);grid.append(box);line.push(box)
+          for(let hour=0;hour<96;hour++){
+            const box=node('input');box.type='checkbox';box.checked=pattern[day][hour]==='1';const hm=x=>String(Math.floor(x/4)).padStart(2,'0')+':'+String(x%4*15).padStart(2,'0');box.title=label+' '+hm(hour)+'–'+hm(hour+1);box.setAttribute('aria-label',box.title);grid.append(box);line.push(box)
           }cells.push(line)
         }
         const all=node('button','All hours'),clear=node('button','Clear');all.type=clear.type='button';all.onclick=()=>cells.flat().forEach(b=>b.checked=true);clear.onclick=()=>cells.flat().forEach(b=>b.checked=false);
@@ -1507,5 +1507,5 @@ const Eagle=(()=>{
     }
   }
   init();
-  return {enter,leave,role};
+  return {captureStill:maskStill,enter,leave,role};
 })();

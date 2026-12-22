@@ -19,12 +19,12 @@ import urllib.parse
 import credentials as db
 import webssh
 import math
-from . import backup, state, nas, diagnostics, model_catalog, semantic, identities, deferred, trajectory, playback_cache
+from . import backup, state, nas, diagnostics, model_catalog, semantic, identities, deferred, trajectory, playback_cache, alarm_rules, storage_health, sftp_service
 
 ROOT=Path(__file__).parent
 PUBLIC={'/eagle.svg':'image/svg+xml','/manifest.webmanifest':'application/manifest+json',
         '/sw.js':'text/javascript; charset=utf-8'}
-ASSETS={'/eagle/app.js':'text/javascript; charset=utf-8','/eagle/app.css':'text/css; charset=utf-8'}
+ASSETS={'/eagle/workspaces.js':'text/javascript; charset=utf-8','/eagle/display.js':'text/javascript; charset=utf-8','/eagle/workspaces.css':'text/css; charset=utf-8','/eagle/app.js':'text/javascript; charset=utf-8','/eagle/app.css':'text/css; charset=utf-8'}
 CLIP=re.compile(r'([0-9]{10})-([0-9]{6})\.mp4')
 ADMIN={'storage','rtsp','backup'}
 FAIL={}
@@ -415,6 +415,17 @@ def dispatch(h,web):
     try:
         if h.command=='GET':
             q=dict(urllib.parse.parse_qsl(u.query,max_num_fields=6))
+            if path=='/api/eagle/sftp-archive':return h.reply(dict(settings=sftp_service.settings(),status=sftp_service.status()))
+            if path=='/api/eagle/alarm-settings':return h.reply(alarm_rules.settings())
+            if path=='/api/eagle/alarms':
+                try:limit=int(q.get('limit','250'))
+                except ValueError:raise state.Error('Invalid alarm limit.')
+                return h.reply(alarm_rules.recent(q.get('camera',''),q.get('ack','all'),limit))
+            if path=='/api/eagle/system-alarms':
+                recent=diagnostics.recent(limit=250)
+                return h.reply([r for r in recent if str(r.get('event','')).startswith(('signal_','lens_')) or r.get('event') in ('recording_storage_error','event_storage_unavailable','watchdog_restart','archive_worker_start_failed','ai_backend_fallback')][:60])
+            if path=='/api/eagle/disk-health':
+                return h.reply(storage_health.inspect_storage(state.volume(q.get('volume',''))))
             if path=='/api/eagle/diagnostics':return h.reply(dict(settings=diagnostics.settings(),events=diagnostics.recent(q.get('source',''),q.get('level','')),resources=diagnostics.resources()))
             if path=='/api/eagle/semantic':return h.reply(semantic.public())
             if path=='/api/eagle/models':return h.reply(model_catalog.catalog())
@@ -459,7 +470,7 @@ def dispatch(h,web):
             if h.headers.get('X-Camera-Panel')!='1' or h.headers.get_content_type()!='application/json':
                 return h.reply({'error':'Invalid request.'},403)
             n=int(h.headers.get('Content-Length','0'))
-            if not 0<n<=(12*1024*1024 if path=='/api/eagle/backup' else 16384):raise state.Error('Invalid request size.')
+            if not 0<n<=(12*1024*1024 if path=='/api/eagle/backup' else 128*1024 if path=='/api/eagle/alarm-settings' else 16384):raise state.Error('Invalid request size.')
             data=json.loads(h.rfile.read(n))
             if not isinstance(data,dict):raise state.Error('Invalid request.')
             if path=='/api/eagle/nas-shares':
@@ -472,6 +483,9 @@ def dispatch(h,web):
             with web.LOCK:
                 if not h.web_identity or h.web_identity!=webssh.identity(h.user,web.users().get(h.user)):
                     return h.reply({'error':'Sign in again.'},403)
+                if path=='/api/eagle/sftp-archive':return h.reply(sftp_service.configure(data))
+                if path=='/api/eagle/alarm-settings':return h.reply(alarm_rules.configure(data))
+                if path=='/api/eagle/alarm-ack':return h.reply(alarm_rules.acknowledge(data.get('id'),h.user))
                 if path=='/api/eagle/diagnostics':
                     cfg=diagnostics.configure(data);diagnostics.log('system','log_settings_changed',h.user);return h.reply(cfg)
                 if path=='/api/eagle/semantic':
