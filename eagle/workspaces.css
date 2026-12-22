@@ -67,3 +67,8 @@ body[data-screen=home] #page-home .e-tile strong,body[data-screen=home] #page-ho
 .disk-smart-warning{color:var(--warn)!important}
 @media (max-width:1150px){body[data-screen=home] #page-home .e-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:760px){body[data-screen=home] #page-home .e-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}body[data-screen=home] #page-home .e-tile{padding:12px 7px}}
+#diagAdmin .log-filter-bar{align-items:flex-end;gap:10px}
+#diagAdmin .log-filter-bar label{min-width:0}
+#diagAdmin .log-filter-bar input,#diagAdmin .log-filter-bar select,#diagAdmin .log-filter-bar button{min-height:40px}
+#diagAdmin .log-filter-bar #diagFilter{align-self:flex-end;margin:0}
+@media(max-width:760px){#diagAdmin .log-filter-bar label{max-width:100%;flex:1 1 150px}#diagAdmin .log-filter-bar select,#diagAdmin .log-filter-bar input{width:100%}}
