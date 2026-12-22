@@ -19,7 +19,7 @@ import urllib.parse
 import credentials as db
 import webssh
 import math
-from . import backup, state, nas, diagnostics, model_catalog, semantic, identities, deferred, trajectory, playback_cache, alarm_rules, storage_health, sftp_service
+from . import backup, state, nas, diagnostics, model_catalog, semantic, identities, deferred, trajectory, playback_cache, alarm_rules, storage_health, sftp_service, storage_monitor, alerts
 
 ROOT=Path(__file__).parent
 PUBLIC={'/eagle.svg':'image/svg+xml','/manifest.webmanifest':'application/manifest+json',
@@ -421,11 +421,16 @@ def dispatch(h,web):
                 try:limit=int(q.get('limit','250'))
                 except ValueError:raise state.Error('Invalid alarm limit.')
                 return h.reply(alarm_rules.recent(q.get('camera',''),q.get('ack','all'),limit))
+            if path=='/api/eagle/alerts':
+                try:limit=int(q.get('limit','100'))
+                except ValueError:raise state.Error('Invalid alert limit.')
+                return h.reply(alerts.unread(h.user,limit))
             if path=='/api/eagle/system-alarms':
-                recent=diagnostics.recent(limit=250)
-                return h.reply([r for r in recent if str(r.get('event','')).startswith(('signal_','lens_')) or r.get('event') in ('recording_storage_error','event_storage_unavailable','watchdog_restart','archive_worker_start_failed','ai_backend_fallback')][:60])
+                recent=[r for category in ('system','network','ai') for r in diagnostics.recent(limit=250,category=category)]
+                recent.sort(key=lambda r:r.get('at',0),reverse=True)
+                return h.reply([r for r in recent if str(r.get('event','')).startswith(('signal_','lens_','storage_smart_')) or r.get('event') in ('recording_storage_error','event_storage_unavailable','watchdog_restart','archive_worker_start_failed','ai_backend_fallback')][:60])
             if path=='/api/eagle/disk-health':
-                return h.reply(storage_health.inspect_storage(state.volume(q.get('volume',''))))
+                return h.reply(storage_monitor.snapshot(q.get('volume','')))
             if path=='/api/eagle/diagnostics':return h.reply(dict(settings=diagnostics.settings(),events=diagnostics.recent(q.get('source',''),q.get('level',''),category=q.get('category','all')),resources=diagnostics.resources()))
             if path=='/api/eagle/semantic':return h.reply(semantic.public())
             if path=='/api/eagle/models':return h.reply(model_catalog.catalog())
@@ -483,6 +488,8 @@ def dispatch(h,web):
             with web.LOCK:
                 if not h.web_identity or h.web_identity!=webssh.identity(h.user,web.users().get(h.user)):
                     return h.reply({'error':'Sign in again.'},403)
+                if path=='/api/eagle/alert-read':return h.reply(alerts.mark_read(h.user,data.get('id'),data.get('at')))
+                if path=='/api/eagle/disk-health':return h.reply(storage_monitor.request(data.get('volume','')))
                 if path=='/api/eagle/sftp-archive':return h.reply(sftp_service.configure(data))
                 if path=='/api/eagle/alarm-settings':return h.reply(alarm_rules.configure(data))
                 if path=='/api/eagle/alarm-ack':return h.reply(alarm_rules.acknowledge(data.get('id'),h.user))
@@ -540,24 +547,17 @@ def mount_list(nas=False):
         if len(line.split())!=2:continue
         p,kind=line.split()
         p=p.replace(r'\x20',' ')
-        if allowed(p) and (not nas or kind in ('cifs','smb3','nfs','nfs4')):
-            items.append(dict(path=p,label=p+' · '+kind,mounted=True))
+        if allowed(p) and storage_health.storage_kind(kind)==('network' if nas else 'local'):
+            items.append(dict(path=p,label=p+' · '+kind,mounted=True,kind='network' if nas else 'local'))
     if nas:
         for line in output(['findmnt','--fstab','-rn','-t','nfs,nfs4,cifs,smb3','-o','TARGET,FSTYPE']).splitlines():
             if len(line.split())!=2:continue
             p,kind=line.split()
             p=p.replace(r'\x20',' ')
             if allowed(p) and not any(x['path']==p for x in items):
-                items.append(dict(path=p,label=p+' · '+kind,mounted=False))
-        seen=set()
-        for line in output(['avahi-browse','-artp']).splitlines():
-            f=line.split(';')
-            if len(f)>8 and f[0]=='=' and f[4] in ('_smb._tcp','_nfs._tcp'):
-                seen.add(f[6]+' · '+f[7]+' · '+f[4][1:4].upper())
-        items.extend(dict(label=x) for x in sorted(seen))
-        message='SMB / NFS via mDNS. Connect uses shares approved in the host fstab. For other servers mount the share on the host first.'
-        if not seen:message='No mDNS results. Check Avahi or use an existing SMB / NFS mount.'
-    else:message='Select a writable data mount. Registration creates an Eagle volume marker.'
+                items.append(dict(path=p,label=p+' · '+kind,mounted=False,kind='network'))
+        message='Mounted network shares and approved fstab entries. Use Find NAS to discover new servers.'
+    else:message='Mounted local data disks. Registration creates an Eagle volume marker.'
     return dict(items=items,message=message)
 
 def destination(data):
@@ -565,7 +565,11 @@ def destination(data):
     path=data.get('path')
     if not isinstance(path,str) or Path(path).resolve()!=Path(path):raise state.Error('Invalid path.')
     mounted=data.get('mounted')
-    if not any(i.get('path')==path and i.get('mounted') is mounted for i in mount_list(not mounted)['items']):
+    if type(mounted) is not bool:raise state.Error('Invalid storage state.')
+    # Older callers did not choose a storage kind; accept an actual approved mounted
+    # local or network path, but connect only an approved network fstab entry.
+    candidates=mount_list(True)['items']+(mount_list(False)['items'] if mounted else [])
+    if not any(i.get('path')==path and i.get('mounted') is mounted for i in candidates):
         raise state.Error('Destination changed. Refresh the list.')
     if mounted:
         name=data.get('name')

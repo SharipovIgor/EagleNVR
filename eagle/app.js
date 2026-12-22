@@ -278,22 +278,36 @@ const Eagle=(()=>{
     if(!ai&&d.data_store&&(!d.data_store.available||!d.data_store.volume||!d.volumes.some(v=>v.name===d.data_store.volume))){const st=d.data_store;const desc=st.available?'Metadata and diagnostic logs remain on the system disk.':'Metadata storage unavailable: '+(st.error||'Check the mount');volumeCards.append(node('p',desc,'e-note storage-empty'))}
     let selectedPool=cfg.storage_pool?.length?cfg.storage_pool:(cfg.volume?[cfg.volume]:[]);
     let healthReads=Promise.resolve();
-    if(!d.volumes.length)volumeCards.append(node('div','Mount the disk or NAS, then register its directory with eaglectl.py volume. Recording remains off until you choose a volume and channels.','e-box'));
+    for(const kind of ['local','network']){
+      if(!d.volumes.some(v=>v.kind===kind)){
+        const empty=node('p',kind==='local'?'No local recording disks registered.':'No network recording shares registered.','e-note storage-empty');empty.dataset.emptyKind=kind;volumeCards.append(empty)
+      }
+    }
     for(const v of d.volumes){
-      const card=node('div','','e-box storage-disk-card');
+      const card=node('div','','e-box storage-disk-card');card.dataset.diskKind=v.kind==='local'?'local':v.kind==='network'?'network':'unknown';
       card.append(node('h3',v.name),node('p',v.path),node('strong',v.available?fmt(v.free)+' free of '+fmt(v.total)+(v.writable?'':' · read only'):'Offline'));
+      if(!ai)card.append(node('span',v.kind==='network'?'Network share'+(v.filesystem?' · '+v.filesystem:''):v.kind==='local'?'Local disk'+(v.filesystem?' · '+v.filesystem:''):'Storage type unavailable','pro-chip storage-kind-badge'));
       if(!ai&&d.data_store?.available&&d.data_store.volume===v.name)card.append(node('span','Metadata & diagnostics','pro-chip storage-data-badge'));
       if(v.available){const bar=node('progress');bar.max=v.total;bar.value=v.total-v.free;card.append(bar)}
       if(!ai&&v.available){
-        const health=node('p','SMART: checking…','disk-smart-note');
-        const check=node('button','Check disk health');
-        const read=async()=>{if(!card.isConnected||page!=='storage')return;check.disabled=true;health.textContent='SMART: checking…';try{
-          const d=await api('/api/eagle/disk-health?volume='+encodeURIComponent(v.name));if(!card.isConnected)return;
-          const smart=d.smart||{};health.textContent='SMART: '+(smart.status||'unknown').replaceAll('_',' ')+(smart.temperature_c!=null?' · '+smart.temperature_c+' °C':'')+(smart.reason?' · '+smart.reason:'');
+        const net=v.kind==='network';const health=node('p',net?'Connection: checking…':'SMART: checking…','disk-smart-note');
+        const check=node('button',net?'Check connection':'Check disk health');
+        const read=async(manual=false)=>{if(!card.isConnected||page!=='storage')return;check.disabled=true;health.textContent=(net?'Connection':'SMART')+': checking…';try{
+          const url='/api/eagle/disk-health?volume='+encodeURIComponent(v.name);
+          let d=manual?await api('/api/eagle/disk-health',{volume:v.name}):await api(url);
+          for(let i=0;d.pending&&i<8&&card.isConnected&&page==='storage';i++){
+            health.textContent='Health check queued…';await new Promise(resolve=>setTimeout(resolve,3000));
+            if(!card.isConnected||page!=='storage')return;d=await api(url);
+          }
+          if(!card.isConnected)return;
+          if(d.pending){health.textContent='Health check queued. Check again later.';return}
+          const smart=d.smart||{};const stamp=net?d.checked_at:(d.smart_checked_at||smart.checked_at||d.checked_at);
+          health.textContent=net?'Connection: '+(d.status||'unknown').replaceAll('_',' ')+(d.reason?' · '+d.reason:''):'SMART: '+(smart.status||'unknown').replaceAll('_',' ')+(smart.temperature_c!=null?' · '+smart.temperature_c+' °C':'')+(smart.reason?' · '+smart.reason:'');
+          checked.textContent=stamp?'Last checked: '+new Date(stamp*1000).toLocaleString():'Not checked yet';
           health.classList.toggle('disk-smart-warning',smart.status==='warning'||d.ready===false);
-        }catch(e){health.textContent='SMART: unavailable · '+e.message}finally{check.disabled=false}};
-        check.onclick=read;card.append(health,check);
-        healthReads=healthReads.then(read);
+        }catch(e){health.textContent=(net?'Connection':'SMART')+': unavailable · '+e.message}finally{check.disabled=false}};
+        const checked=node('small','','disk-health-checked');check.onclick=()=>read(true);card.append(health,checked,check);
+        healthReads=healthReads.then(()=>read(false));
       }
       const include=toggle(card,'Include in recording pool',selectedPool.includes(v.name));include.name='pool';include.value=v.name;
       if(live.record_volume===v.name)card.append(node('p','Current recording destination','pool-active'));
@@ -1415,6 +1429,8 @@ const Eagle=(()=>{
       el('diagStatus').textContent=d.events.length+' recent '+diagNames[category]+' events';
     }catch(e){if(id===diagRequest){diagEvents=[];el('diagRows').replaceChildren();el('diagStatus').textContent=e.message}}finally{if(id===diagRequest)el('diagExport').disabled=false}
   }
+  let storageDestinations=null,mountRequest=0;
+  function clearStorageDestinations(){mountRequest++;el('mountRows').replaceChildren();el('mountInfo').textContent=''}
   function init(){
     document.addEventListener('pointerdown',ev=>{
       if(!calendarField)return;
@@ -1445,10 +1461,10 @@ const Eagle=(()=>{
     el('rtspMaster').onchange=e=>switchStream(e.target);
     el('rtspReload').onclick=()=>rtsp().catch(error);el('streamLinkProtocol').onchange=()=>rtsp().catch(error);
     async function destinations(nas){
-      const rows=el('mountRows'),hint=el('mountInfo');rows.replaceChildren();hint.textContent='Checking storage…';
+      const id=++mountRequest,rows=el('mountRows'),hint=el('mountInfo');rows.replaceChildren();hint.textContent='Checking storage…';
       try{
         const data=await api('/api/eagle/mounts'+(nas?'?nas=1':''));
-        hint.textContent=data.message;
+        if(id!==mountRequest)return;hint.textContent=data.message;
         for(const item of data.items){
           const row=node('div','','e-row'),btn=node('button',item.mounted?'Register':'Connect');
           row.append(node('p',item.label));rows.append(row);
@@ -1463,8 +1479,9 @@ const Eagle=(()=>{
             catch(e){hint.textContent=e.message}finally{btn.disabled=false}
           };
         }
-      }catch(e){hint.textContent=e.message}
+      }catch(e){if(id===mountRequest)hint.textContent=e.message}
     }
+    storageDestinations=destinations;
     el('findMounts').onclick=()=>destinations(false);
     async function scanNAS(){
       el('nasStatus').textContent='Searching local network for SMB and NFS servers…';el('nasServers').replaceChildren();el('nasScan').disabled=true;
@@ -1489,7 +1506,7 @@ const Eagle=(()=>{
     };
     el('nasClose').onclick=()=>{el('nasPass').value='';el('nasDialog').close()};
     el('nasScan').onclick=scanNAS;
-    el('findNas').onclick=()=>{el('nasDialog').showModal();scanNAS();destinations(true)};
+    el('findNas').onclick=()=>{el('nasDialog').showModal();scanNAS()};
 
     el('diskReload').onclick=()=>enter(page);
     for(const [target,action] of Object.entries({eExport:'export',eAuto:'schedule',eAutoStop:'stop',eInspect:'inspect',eRestore:'restore'}))el(target).onclick=()=>backup(action);
@@ -1558,5 +1575,5 @@ const Eagle=(()=>{
     }
   }
   init();
-  return {captureStill:maskStill,enter,leave,role};
+  return {captureStill:maskStill,enter,leave,role,storageDestinations:nas=>storageDestinations?.(nas),clearStorageDestinations};
 })();

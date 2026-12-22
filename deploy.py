@@ -84,7 +84,7 @@ ORIGINAL.setdefault('eagle/api.py', []).append('cea4203c2facb027c9301ce65255f8d4
 ORIGINAL.setdefault('eagle/app.css', []).append('b9137e54883ff59d4877ec55dac9db994950b652a65ec7c3b010c6c8e2124dff')
 ORIGINAL.setdefault('eagle/app.js', []).append('8cde8461b9d4fddf8fe30f9e884507ac0275a7e03f0bf3339962383bd838e9f0')
 ORIGINAL.setdefault("deploy.py", []).append("86be0fb6022f2d8f56f9771a0b5f2957a5ddeaa0f15c99dc21a0d4b90c5cb144")
-FILES = ['eagle/theme.js','eagle/themes.css','eagle/sftp_archive.py','eagle/sftp_service.py','eagle/playback_cache.py','eagle/alarm_rules.py','eagle/storage_health.py','eagle/recording_schedule.py','eagle/display.js','eagle/workspaces.js','eagle/workspaces.css'] + ['eagle/transport.py','eagle/whep.py','eagle/session.py', 'eagle/nas.py', 'host/worker.py', 'host/install.sh', 'host/install-login.sh', 'test_411.py'] + ['web.py','system_network.py','eagle/linux_auth.py','eagle-host.py','test_release.py','test_gateway.py',
+FILES = ['eagle/alerts.py','eagle/storage_monitor.py','eagle/theme.js','eagle/themes.css','eagle/sftp_archive.py','eagle/sftp_service.py','eagle/playback_cache.py','eagle/alarm_rules.py','eagle/storage_health.py','eagle/recording_schedule.py','eagle/display.js','eagle/workspaces.js','eagle/workspaces.css'] + ['eagle/transport.py','eagle/whep.py','eagle/session.py', 'eagle/nas.py', 'host/worker.py', 'host/install.sh', 'host/install-login.sh', 'test_411.py'] + ['web.py','system_network.py','eagle/linux_auth.py','eagle-host.py','test_release.py','test_gateway.py',
  'web.html',
  'start.sh',
  'launch.sh',

@@ -48,17 +48,31 @@ const EagleWorkspaces=(()=>{
       aiTabs.append(button('Smart Search',()=>showPage('events')),button('Recognition Library',()=>{showPage('events');$('evLibrary').click()}),button('Detection Rules',()=>{},'active'));
       storage.prepend(aiTabs);
       const tabs=make('div','','pro-tabs storage-tabs');tabs.id='proStorageTabs';tabs.hidden=true;tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Storage and recording sections');
-      for(const [id,title] of [['disks','HDD Manager'],['recording','Recording'],['health','HDD Detect'],['archive','SFTP Archive']]){
+      for(const [id,title] of [['disks','Storage Manager'],['recording','Recording'],['archive','SFTP Archive']]){
         const b=button(title,()=>selectStorageTab(id));b.dataset.storageTab=id;b.setAttribute('aria-pressed','false');tabs.append(b)
       }
       storage.querySelector('.page-head').after(tabs);
       const manager=make('section','','recordOnly storage-section');manager.id='proStorageManager';
-      const title=card('Recording disks','Choose the recording pool. Disks are kept separate and existing recordings stay where they are.');
+      const kindTabs=make('div','','pro-tabs storage-kind-tabs');kindTabs.id='proStorageKindTabs';kindTabs.setAttribute('role','group');kindTabs.setAttribute('aria-label','Storage type');
+      for(const [id,label] of [['local','Local Storage'],['network','Network Storage']]){const b=button(label,()=>selectStorageKind(id));b.dataset.storageKindTab=id;b.setAttribute('aria-pressed','false');kindTabs.append(b)}
+      manager.append(kindTabs);
+      const title=card('Local recording disks','Use the recording pool to choose where video is recorded. Existing recordings stay where they are.');
+      title.querySelector('h3').id='proStorageKindTitle';title.querySelector('p').id='proStorageKindNote';
       const volumes=$('eDisks'),poolBar=make('div','','bar'),poolStatus=make('span','','pro-status');poolStatus.id='storagePoolStatus';poolStatus.setAttribute('role','status');
       const poolSave=button('Save recording pool',null,'primary');poolSave.id='storagePoolSave';poolSave.disabled=true;poolBar.append(poolSave,poolStatus);
-      title.append(volumes,poolBar);manager.append(title);
+      const localTools=make('div','','bar');localTools.id='proStorageLocalTools';
+      const netTools=make('div','','bar');netTools.id='proStorageNetworkTools';netTools.hidden=true;
       const host=storage.querySelector(':scope > .recordOnly.e-box');
-      if(host){const setup=make('details','','pro-card storage-add-disks');setup.append(make('summary','Add a disk or NAS'),host);manager.append(setup)}
+      if(host){
+        const local=$('findMounts'),nas=$('findNas'),mountInfo=$('mountInfo'),mountRows=$('mountRows'),nasDialog=$('nasDialog');
+        const oldBar=local.parentElement;
+        local.textContent='Mounted local disks';nas.textContent='Find NAS · SMB / NFS';
+        localTools.append(local);netTools.append(nas,button('Mounted network shares',()=>Eagle.storageDestinations(true)),nasDialog);
+        if(!oldBar.children.length)oldBar.remove();
+        const results=make('div','','storage-mount-results');results.id='proStorageMountResults';results.append(mountInfo,mountRows);
+        title.append(localTools,netTools,volumes,poolBar,results);manager.append(title);
+        const setup=make('details','','pro-card storage-add-disks');setup.id='proStorageLocalAdd';setup.append(make('summary','Add a local disk'),host);manager.append(setup);
+      }else{title.append(localTools,netTools,volumes,poolBar);manager.append(title)}
       tabs.after(manager);
       const policy=$('recSave')?.closest('.panel');if(policy){policy.id='proRecordingPolicy';
         const body=policy.querySelector('.panel-body'),fields=body?.querySelector('.fields');
@@ -70,32 +84,82 @@ const EagleWorkspaces=(()=>{
           $('recChannels').before(make('h3','Camera recording policy','recordOnly recording-section-title'));
         }
       }
-      const h=card('HDD Detect','Check registered volumes and SMART without waking sleeping disks. NAS and virtual disks need host-side monitoring.');h.id='proStorageHealth';h.classList.add('recordOnly','storage-section');const out=make('div','','pro-list');out.id='proDiskHealth';h.append(button('Read storage health',diskHealth),out);storage.append(h);
       const ftp=card('SFTP Archive','Automatically archive finalized recordings over SSH. The original stays on the recording disk.');ftp.id='proStorageArchive';ftp.classList.add('recordOnly','storage-section');const ftpBody=make('div');ftpBody.id='proSftpBody';ftp.append(ftpBody);storage.append(ftp);
    }
    const parent=events.parentElement;
    parent.append(newPage('alarm','Choose what should trigger an alarm, then review and acknowledge it.'),newPage('display','Your monitor, arranged the way you work.'),newPage('audio','Control local playback and optional alarm sounds.'));
    $('evLibrary').style.display='none'; // library tab delegates to the existing dialog and loading logic
+   mountAlerts();
  }
- function role(r){if(r!=='admin')stopSoundPoll();document.querySelectorAll('[data-pro-admin]').forEach(x=>x.hidden=r!=='admin')}
- function stopPoll(){clearInterval(poll);poll=null;pageEpoch++}
+ function role(r){if(r!=='admin')stopSoundPoll();document.querySelectorAll('[data-pro-admin]').forEach(x=>x.hidden=r!=='admin');setAlertRole(r)}
+ let alertTimer=null,alertEpoch=0,alertFetchBusy=false,alertWriteBusy=false,alertState={unread:0,alerts:[]};
+ function mountAlerts(){
+   const user=$('userArea');if(!user)return;
+   const b=button('',()=>{const d=$('topAlertsDialog');if(!d.open)d.showModal();renderAlerts();refreshAlerts()},'top-alerts');b.id='topAlerts';b.hidden=true;b.title='Alerts';b.setAttribute('aria-label','Alerts');
+   b.append(icons('alarm'));const badge=make('span','0','top-alert-badge');badge.id='topAlertCount';badge.hidden=true;b.append(badge);user.before(b);
+   const d=make('dialog','','pro-card alert-dialog');d.id='topAlertsDialog';const head=make('div','','pro-title');head.append(make('h2','Alerts'),button('Close',()=>d.close()));const l=make('div','','alert-list');l.id='topAlertList';const msg=make('p','','pro-status');msg.id='topAlertStatus';msg.setAttribute('role','status');d.append(head,make('p','Select an alert to mark it as read. The event remains in the Alarm and System logs.'),l,msg);document.body.append(d);
+   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentRole==='admin')refreshAlerts()})
+ }
+ function setAlertRole(role){
+   const b=$('topAlerts');if(!b)return;clearInterval(alertTimer);alertTimer=null;alertEpoch++;b.hidden=role!=='admin';
+   if(role==='admin'){refreshAlerts();alertTimer=setInterval(refreshAlerts,10000)}
+   else{if($('topAlertsDialog').open)$('topAlertsDialog').close();alertState={unread:0,alerts:[]};renderAlertBadge()}
+ }
+ function renderAlertBadge(){
+   const b=$('topAlerts'),badge=$('topAlertCount');if(!b||!badge)return;
+   const n=Math.max(0,Number(alertState.unread)||0);badge.textContent=n>999?'999+':String(n);badge.hidden=!n;b.classList.toggle('has-unread',n>0);b.title=n?n+' unread alerts':'No unread alerts';b.setAttribute('aria-label',n?n+' unread alerts':'Alerts, none unread')
+ }
+ function renderAlerts(){
+   renderAlertBadge();const dialog=$('topAlertsDialog');if(!dialog?.open)return;
+   const list=$('topAlertList');list.replaceChildren();
+   if(!alertState.alerts?.length){list.append(make('p','No unread alerts.'));return}
+   for(const alert of alertState.alerts){
+     const b=button('',async()=>{
+       if(alertWriteBusy)return;alertWriteBusy=true;alertEpoch++;b.disabled=true;
+       try{
+         const r=await api('/api/eagle/alert-read',{id:alert.id,at:alert.at});alertState={unread:r.unread,alerts:alertState.alerts.filter(x=>x.id!==alert.id||x.at!==alert.at)};renderAlerts();stateStatus($('topAlertStatus'),'Marked as read.')
+       }catch(e){stateStatus($('topAlertStatus'),e.message,true);b.disabled=false}
+       finally{alertWriteBusy=false;refreshAlerts()}
+     },'alert-row');
+     const title=make('strong',String(alert.event||'Alert').replaceAll('_',' ')), meta=make('span',(alert.source||'System')+' · '+new Date(alert.at*1000).toLocaleString(),'alert-meta'),detail=make('span',alert.detail||'','alert-detail');
+     b.append(title,meta,detail);list.append(b)
+   }
+ }
+ async function refreshAlerts(){
+   if(currentRole!=='admin'||document.hidden||alertFetchBusy||alertWriteBusy)return;const seq=++alertEpoch;alertFetchBusy=true;
+   try{const r=await api('/api/eagle/alerts?limit=100');if(seq!==alertEpoch||currentRole!=='admin')return;alertState=r;renderAlerts()}
+   catch(e){if($('topAlertsDialog')?.open)stateStatus($('topAlertStatus'),e.message,true)}
+   finally{alertFetchBusy=false}
+ }
+  function stopPoll(){clearInterval(poll);poll=null;pageEpoch++}
  function leave(name,next){stopPoll();if(name==='live'&&next!=='live'&&tour?.active){const snap=tour.original;tour.stop({restore:false});if(snap){checked=new Set(snap.cameras.filter(n=>visibleCameras().includes(n)));layout=snap.layout;wallPage=snap.wallPage;zoomed='';markLayout()}}}
- let storageTab='disks',storageArchiveLoaded=false,storageHealthLoaded=false;
+ let storageTab='disks',storageKind='local',storageArchiveLoaded=false;
+ function selectStorageKind(kind,clear=true){
+   kind=kind==='network'?'network':'local';storageKind=kind;
+   const manager=$('proStorageManager');if(!manager)return;manager.dataset.storageKind=kind;
+   for(const b of document.querySelectorAll('[data-storage-kind-tab]')){const on=b.dataset.storageKindTab===kind;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))}
+   if($('proStorageLocalTools'))$('proStorageLocalTools').hidden=kind!=='local';
+   if($('proStorageNetworkTools'))$('proStorageNetworkTools').hidden=kind!=='network';
+   if($('proStorageLocalAdd'))$('proStorageLocalAdd').hidden=kind!=='local';
+   $('proStorageKindTitle').textContent=kind==='local'?'Local recording disks':'Network recording shares';
+   $('proStorageKindNote').textContent=kind==='local'?'Manage directly mounted disks and review their health and SMART status.':'Use mounted SMB / NFS shares for recording. NAS disk health is managed by the NAS itself.';
+   if(clear)Eagle.clearStorageDestinations();
+ }
  function selectStorageTab(name){
-   const sections={disks:'proStorageManager',recording:'proRecordingPolicy',health:'proStorageHealth',archive:'proStorageArchive'};
+   const sections={disks:'proStorageManager',recording:'proRecordingPolicy',archive:'proStorageArchive'};
    if(!Object.prototype.hasOwnProperty.call(sections,name))name='disks';
    storageTab=name;
    for(const [key,id] of Object.entries(sections)){const el=$(id);if(el)el.hidden=key!==name}
    for(const b of document.querySelectorAll('[data-storage-tab]')){const on=b.dataset.storageTab===name;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))}
    if($('diskReload'))$('diskReload').hidden=name!=='disks';
-   if(name==='health'&&!storageHealthLoaded){storageHealthLoaded=true;diskHealth()}
+   if(name==='disks')selectStorageKind(storageKind,false);
    if(name==='archive'&&!storageArchiveLoaded){storageArchiveLoaded=true;sftpPage()}
  }
  function enter(name,aiWorkspace=false){
    const tab=$('proAiTabs');if(tab)tab.hidden=!aiWorkspace;
    const storageTabs=$('proStorageTabs');if(storageTabs)storageTabs.hidden=name!=='storage';
-   if(name==='ai'){const p=$('proRecordingPolicy');if(p)p.hidden=false;for(const id of ['proStorageManager','proStorageHealth','proStorageArchive']){const e=$(id);if(e)e.hidden=true}if($('diskReload'))$('diskReload').hidden=true}
-   if(name==='storage'){$('storageTitle').textContent='Storage & Recording';$('storageDesc').textContent='Recording volumes, camera schedules and archives';storageArchiveLoaded=storageHealthLoaded=false;selectStorageTab(storageTab)}
+   if(name==='ai'){const p=$('proRecordingPolicy');if(p)p.hidden=false;for(const id of ['proStorageManager','proStorageArchive']){const e=$(id);if(e)e.hidden=true}if($('diskReload'))$('diskReload').hidden=true}
+   if(name==='storage'){$('storageTitle').textContent='Storage & Recording';$('storageDesc').textContent='Recording volumes, camera schedules and archives';storageArchiveLoaded=false;selectStorageTab(storageTab)}
    if(name==='alarm'){stopPoll();alarms();}if(name==='display')display();if(name==='audio')audioPage()
  }
  function initAudio(){if(!audio)audio=new EagleDisplay.Audio({storageKey:'eagle.audio.'+(document.getElementById('signedName')?.textContent||'local')});return audio}
@@ -196,11 +260,5 @@ const EagleWorkspaces=(()=>{
      };box.replaceChildren(form,button('Refresh status',sftpPage));
    }catch(e){if(epoch===pageEpoch)box.replaceChildren(make('p',e.message,'pro-error'))}
  }
- async function diskHealth(){
-   const box=$('proDiskHealth');if(!box)return;box.replaceChildren(make('p','Reading registered volumes…'));
-   try{const d=await api('/api/eagle/status');box.replaceChildren();if(!d.volumes?.length){box.append(make('p','No recording disks registered.'));return}
-     for(const volume of d.volumes){const r=make('div','','pro-rule'), out=make('span','Not checked','pro-chip');r.append(make('strong',volume.name),out,button('Check',async()=>{try{out.textContent='Checking…';const x=await api('/api/eagle/disk-health?volume='+encodeURIComponent(volume.name));out.textContent=(x.status||'Unknown')+' · SMART '+(x.smart?.status||'unknown')+(x.smart?.temperature_c!=null?' · '+x.smart.temperature_c+' °C':'');out.classList.toggle('ok',x.ready===true);r.querySelector('p')?.remove();if(x.smart?.reason)r.append(make('p',x.smart.reason));}catch(e){out.textContent=e.message;out.classList.add('alert')}}));box.append(r)}
-   }catch(e){box.replaceChildren(make('p',e.message,'pro-error'))}
- }
- return {mount,role,enter,leave,volume,makeTour,diskHealth};
+ return {mount,role,enter,leave,volume,makeTour};
 })();

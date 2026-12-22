@@ -123,3 +123,28 @@ body[data-screen=storage] #recChannels .e-channel{max-width:620px}
 .storage-add-disks>summary::before,.recording-help>summary::before,.archive-camera-menu>summary::before{content:'›';font-size:20px;line-height:1;transform-origin:center}
 .storage-add-disks[open]>summary::before,.recording-help[open]>summary::before,.archive-camera-menu[open]>summary::before{transform:rotate(90deg)}
 @media(max-width:760px){body[data-screen=storage] #proRecordingPolicy .fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Storage Manager groups by filesystem purpose, not by separate diagnostic action. */
+.storage-kind-tabs{margin:0 0 12px;max-width:100%}
+#proStorageManager[data-storage-kind=local] .storage-disk-card[data-disk-kind=network],
+#proStorageManager[data-storage-kind=network] .storage-disk-card:not([data-disk-kind=network]),
+#proStorageManager[data-storage-kind=local] [data-empty-kind=network],
+#proStorageManager[data-storage-kind=network] [data-empty-kind=local]{display:none!important}
+.storage-kind-badge,.storage-data-badge{justify-self:start}
+.disk-health-checked{font-size:11px;color:var(--muted)}
+.storage-mount-results{max-width:880px}
+.storage-mount-results:has(#mountInfo:empty):has(#mountRows:empty){display:none}
+#proStorageLocalTools,#proStorageNetworkTools{margin:12px 0 4px}
+.topbar .top-alerts{position:relative;display:grid;place-items:center;flex:none;width:42px;height:42px;min-width:36px;padding:0;border-radius:12px;background:transparent;color:inherit;border:1px solid transparent}
+.topbar .top-alerts svg{width:25px;height:25px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.topbar .top-alerts.has-unread{color:#f16d72}
+.top-alert-badge{position:absolute;right:-3px;top:-4px;min-width:19px;height:19px;display:grid;place-items:center;padding:1px 5px;font-size:11px;font-weight:700;line-height:1;background:#ce3344;color:#fff;border-radius:999px;box-shadow:0 1px 3px #0003}
+.topbar .top-alerts.has-unread svg{animation:eagleAlertPulse 1.8s ease-in-out infinite}
+@keyframes eagleAlertPulse{0%,100%{opacity:1}50%{opacity:.42}}
+@media(prefers-reduced-motion:reduce){.topbar .top-alerts.has-unread svg{animation:none}}
+.alert-dialog{width:min(560px,calc(100vw - 28px));max-height:80vh;overflow:auto;margin:auto}
+.alert-list{display:grid;gap:8px;margin:14px 0}
+.alert-row{display:grid;gap:3px;padding:12px;text-align:left;white-space:normal;min-width:0;border-left:3px solid #ce3344!important}
+.alert-row strong{font-size:14px;overflow-wrap:anywhere}
+.alert-meta,.alert-detail{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+:root[data-theme=liquid] .topbar .top-alerts.has-unread{color:#c72c3d!important}
+@media(max-width:760px){.topbar .top-alerts{width:34px;height:34px;min-width:32px}.topbar .top-alerts svg{width:21px;height:21px}.top-alert-badge{font-size:10px;right:-3px;top:-4px;min-width:17px;height:17px}}

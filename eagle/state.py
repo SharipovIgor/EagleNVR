@@ -212,13 +212,19 @@ def directory(name,*parts,create=False):
 
 
 def volumes():
+    from . import storage_health
     result=[]
+    try:mounts=storage_health.parse_mountinfo(Path('/proc/self/mountinfo').read_text())
+    except OSError:mounts=[]
     for name,item in db.read('volumes.json',{}).items():
-        row=dict(name=name,path=item['path'],available=False)
+        row=dict(name=name,path=item['path'],available=False,kind='unknown',filesystem='')
         try:
             path=volume(name)
             usage=shutil.disk_usage(path)
             row.update(total=usage.total,free=usage.free,available=True,writable=os.access(path,os.W_OK))
+            dev=path.stat().st_dev
+            mount=storage_health.select_mount(path,mounts,dev=f'{os.major(dev)}:{os.minor(dev)}')
+            if mount:row.update(filesystem=mount['filesystem'],kind=storage_health.storage_kind(mount['filesystem']))
         except (OSError,Error):pass
         result.append(row)
     return result

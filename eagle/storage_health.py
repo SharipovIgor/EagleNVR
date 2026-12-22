@@ -13,6 +13,12 @@ from pathlib import Path
 
 _NETWORK_FS = frozenset({"nfs", "nfs4", "cifs", "smb3", "smbfs", "ceph", "glusterfs", "fuse.sshfs", "9p"})
 _VIRTUAL_FS = frozenset({"overlay", "tmpfs", "ramfs", "zfs", "btrfs", "fuse", "fuseblk"})
+_LOCAL_FS = frozenset({"ext2","ext3","ext4","xfs","btrfs","zfs","f2fs","exfat","vfat","ntfs","ntfs3","fuseblk","jfs","reiserfs","udf","iso9660","ubifs","overlay"})
+def storage_kind(filesystem):
+    """Network file shares vs locally mounted/block filesystems; unknown is explicit."""
+    if filesystem in _NETWORK_FS or filesystem in ("virtiofs","fuse.rclone","fuse.s3fs"):return "network"
+    if filesystem in _LOCAL_FS:return "local"
+    return "unknown"
 _ESCAPE = re.compile(r"\\([0-7]{3})")
 
 
