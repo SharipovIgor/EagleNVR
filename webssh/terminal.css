@@ -2,15 +2,16 @@
 .ssh-endpoint {display:flex;flex-direction:column;gap:3px;flex:1 1 300px;overflow-wrap:anywhere}
 .ssh-endpoint small,#sshFingerprint,#sshPublic {font:12px/1.55 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
 /* Kali-Dark QTerminal palette; upstream kali-themes configuration uses
-   charcoal rgb(35,37,46), white foreground, 0.95 opacity and Fira Code. */
-:root{--linux-terminal-bg:rgba(35,37,46,.95);--linux-terminal-fg:#ffffff;--linux-terminal-key:#5ebdab;--linux-terminal-edge:rgba(230,230,230,.22);--linux-terminal-font:"Fira Code",FiraCode,ui-monospace,Menlo,Consolas,"Liberation Mono",monospace}
+   charcoal rgb(35,37,46), 0.95 opacity and Fira Code.
+   Brighter green text is an Eagle preference. */
+:root{--linux-terminal-bg:rgba(35,37,46,.95);--linux-terminal-fg:#6cff82;--linux-terminal-key:#6cff82;--linux-terminal-edge:rgba(230,230,230,.22);--linux-terminal-font:"Fira Code",FiraCode,ui-monospace,Menlo,Consolas,"Liberation Mono",monospace}
 #sshStage,#sshPublic{background:var(--linux-terminal-bg)!important;color:var(--linux-terminal-fg)!important;border:1px solid var(--linux-terminal-edge)!important;border-radius:12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.08);font-family:var(--linux-terminal-font);font-size:14px;line-height:1.65}
 #sshStage{margin-top:14px;overflow:hidden}
 #sshTop {padding:6px 12px;background:rgba(0,0,0,.28);display:flex;align-items:center;justify-content:space-between;gap:10px}
 #sshTop button {color:#e6e6e6;background:transparent;border:1px solid #5d6576;padding:4px 9px;font-size:12px}
 #sshState {font-size:13px;overflow-wrap:anywhere}
 #sshState::before {content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#859ebe;margin-right:9px}
-#sshState[data-state=connected]::before {background:#47d4b9}
+#sshState[data-state=connected]::before {background:#6cff82}
 #sshState[data-state=error]::before {background:#fb947f}
 #sshConsole {height:clamp(290px,56vh,820px);padding:12px;overflow:hidden;position:relative}
 #sshPlaceholder {color:var(--linux-terminal-fg);padding:12px;font-family:var(--linux-terminal-font)}

@@ -44,10 +44,10 @@ class SecurityAuditTests(unittest.TestCase):
         js=(root/'webssh/terminal.js').read_text()
         css=(root/'webssh/terminal.css').read_text()
         self.assertIn("allowTransparency:true",js)
-        self.assertIn("background:'#00000000',foreground:'#ffffff'",js)
-        self.assertIn("green:'#5ebdab'",js)
+        self.assertIn("background:'#00000000',foreground:'#6cff82'",js)
+        self.assertIn("green:'#58e86e'",js)
         self.assertIn("brightBlue:'#277fff'",js)
-        self.assertIn("--linux-terminal-bg:rgba(35,37,46,.95);--linux-terminal-fg:#ffffff",css)
+        self.assertIn("--linux-terminal-bg:rgba(35,37,46,.95);--linux-terminal-fg:#6cff82",css)
 
     def test_public_ssh_key_uses_terminal_material(self):
         root=Path(__file__).resolve().parent.parent
