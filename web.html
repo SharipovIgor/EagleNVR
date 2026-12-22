@@ -1230,7 +1230,7 @@ function showPage(name,view){
   if(name==='alarm'&&currentRole!=='admin')return;
   userMenuVisible(false);
   const aiWorkspace=name==='ai'&&view==='ai-workspace';
-  const inSettings=!aiWorkspace&&(name==='settings'||settingsPages.includes(name))&&currentRole==='admin';
+  const inSettings=(name==='settings'||settingsPages.includes(name))&&currentRole==='admin'&&!aiWorkspace;
   if(['settings','account','security','system','storage','ai','backup'].includes(name)&&currentRole!=='admin')return;
   if(['events','playback'].includes(name)&&currentRole==='viewer')return;
   if(page!==name){
