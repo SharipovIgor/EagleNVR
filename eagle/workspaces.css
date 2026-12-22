@@ -148,3 +148,7 @@ body[data-screen=storage] #recChannels .e-channel{max-width:620px}
 .alert-meta,.alert-detail{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 :root[data-theme=liquid] .topbar .top-alerts.has-unread{color:#c72c3d!important}
 @media(max-width:760px){.topbar .top-alerts{width:34px;height:34px;min-width:32px}.topbar .top-alerts svg{width:21px;height:21px}.top-alert-badge{font-size:10px;right:-3px;top:-4px;min-width:17px;height:17px}}
+
+.topbar .top-alerts{width:34px;height:34px;min-width:34px;border-radius:10px}
+.topbar .top-alerts svg{width:20px;height:20px}
+.top-alert-badge{font-size:10px;min-width:16px;height:16px;padding:1px 4px;right:-2px;top:-3px}

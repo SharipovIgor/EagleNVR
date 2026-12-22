@@ -77,7 +77,7 @@ const Eagle=(()=>{
   }
   function role(r){
     const hide=selector=>document.querySelectorAll(selector).forEach(n=>n.hidden=true);
-    if(r!=='admin')hide('#eSettings,[data-config=streams]');
+    if(r!=='admin')hide('[data-config=streams]');
     el('eEventsBox').hidden=r==='viewer';
     if(r==='viewer')hide('[data-home=events],[data-home=playback],[data-home=camera]');
   }
@@ -1557,16 +1557,18 @@ const Eagle=(()=>{
     el('pbVideo').onended=()=>{if(clips[current]&&clips[current+1]&&clips[current+1].at-clips[current].end<3)play(current+1)};
     el('pbLine').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();jump(viewStart+(e.clientX-r.left)/r.width*(viewEnd-viewStart))};
     const standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone;
-    el('installApp').hidden=!!standalone;
+    const installButton=el('installApp'),installStatus=el('installStatus');
+    function installed(){installPrompt=null;installButton.hidden=true;installStatus.hidden=false;installStatus.textContent='Eagle is installed on this device.'}
+    installButton.hidden=true;
+    if(standalone)installed();
     if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});
-    addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e});
-    addEventListener('appinstalled',()=>{el('installApp').hidden=true;installPrompt=null});
-    el('installApp').onclick=async()=>{
-      if(installPrompt){const prompt=installPrompt;installPrompt=null;await prompt.prompt();return}
-      el('installText').textContent='Use a trusted HTTPS address. On iPhone or iPad open Safari, choose Share → Add to Home Screen and enable Open as Web App if offered. On Android open the Chrome menu → Install app or Add to Home screen. On desktop use the install option in your browser. An active connection to your recorder is required.';
-      el('installHelp').showModal();
+    addEventListener('beforeinstallprompt',e=>{e.preventDefault();if(!standalone){installPrompt=e;installButton.hidden=false}});
+    addEventListener('appinstalled',installed);
+    installButton.onclick=async()=>{
+      if(!installPrompt)return;
+      const prompt=installPrompt;installPrompt=null;installButton.hidden=true;
+      try{await prompt.prompt();const choice=await prompt.userChoice;if(choice?.outcome==='accepted')installed()}catch{}
     };
-    el('installOK').onclick=()=>el('installHelp').close();
     addEventListener('pagehide',()=>{wipe();resetBackup()});
     for(const table of document.querySelectorAll('.device-table,#checksPane table,.update-list table')){
       const labels=Array.from(table.querySelectorAll('thead th'),n=>n.textContent);

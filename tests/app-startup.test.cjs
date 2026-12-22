@@ -156,3 +156,16 @@ test('Circular PTZ joystick has center dead zone and updates diagonals during dr
  assert.match(html,/ptzPad.onpointermove=ptzPadTrack/);assert.match(html,/ptzHold.vector=vector/);
  assert.match(html,/ptzPad.onpointerup=ptzPad.onpointercancel=ptzPad.onlostpointercapture/);
 });
+
+test('Install App is a Settings page, not a header button or modal',()=>{
+ const top=html.slice(html.indexOf('<header'),html.indexOf('</header>'));
+ assert.doesNotMatch(top,/id="installApp"/);
+ assert.match(html,/data-setting-open="install"/);
+ assert.match(html,/data-workspace="install"/);
+ assert.match(html,/id="page-install"[\s\S]*?id="installApp"/);
+ assert.doesNotMatch(html,/id="installHelp"/);
+ assert.match(html,/\['settings','install'\]\.includes\(name\)/);
+ assert.match(html,/if\(\['account','security','system','storage','ai','backup'\]\.includes\(name\)&&currentRole!=='admin'\)return/);
+ assert.match(src,/addEventListener\('beforeinstallprompt'/);
+ assert.match(src,/addEventListener\('appinstalled',installed\)/);
+});

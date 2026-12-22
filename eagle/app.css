@@ -678,3 +678,22 @@ body[data-screen=live] .monitor-body #channelsPane{display:flex;flex-direction:c
 @media(min-width:1800px){#ptzPanel .ptz-pad{--ptz-size:176px}}
 @media(max-width:760px){#ptzPanel .ptz-pad{--ptz-size:190px}}
 @media(max-width:300px){#ptzPanel .ptz-pad{--ptz-size:150px}}
+
+/* Compact account controls; the header and navigation retain their existing size. */
+.topbar #systemClock{gap:2px}
+.topbar #headerTime{font-size:16px;font-weight:650}
+.topbar #headerDate{font-size:11px;font-weight:600}
+.topbar #userCenter{gap:6px;padding:3px 6px;border-radius:10px;min-height:34px}
+.topbar #userCenter .avatar{width:27px;height:27px}
+.topbar #userCenter .avatar svg{width:17px;height:17px}
+.topbar #userCenter>svg{width:12px;height:12px}
+.topbar #userCenter .user-meta{gap:2px}
+.topbar #signedName{font-size:12px}
+.topbar #signedRole{font-size:10px}
+#page-install .install-app-panel{max-width:660px}
+#page-install .install-platforms{display:grid;gap:12px;margin-top:16px}
+#page-install .install-platforms>div{border-top:1px solid var(--line);padding-top:12px}
+#page-install .install-platforms h3{font-size:14px;margin:0 0 6px}
+#page-install .install-platforms p{margin:0}
+#page-install #installApp:not([hidden]){display:inline-flex;padding:8px 16px;font-size:14px}
+@media(max-width:455px){.topbar #headerTime{font-size:14px}.topbar #headerDate{font-size:10px}.topbar #userCenter{padding:3px;gap:4px}.topbar #userCenter .avatar{width:25px;height:25px}}
