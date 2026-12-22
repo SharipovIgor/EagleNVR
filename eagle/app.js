@@ -1401,6 +1401,13 @@ const Eagle=(()=>{
     for(const e of current)if(e.at>=floor&&(e.recognition_status==='pending'||!e.recording))from=Math.min(from,e.at-2);
     return Math.floor(Math.max(start,floor,from));
   }
+  function liveEventCameras(registered,health,cache,now){
+    // Keep archived disabled-camera events available in full search. Do not
+    // query intentionally inactive channels repeatedly, except recent events
+    // that may still receive their already-queued recognition/recording result.
+    const pending=new Set(cache.filter(e=>e.at>=now-900&&e.recognition_status==='pending').map(e=>e.camera));
+    return registered.filter(n=>health[n]?.paused!==true||pending.has(n));
+  }
   function eventViewRows(cache,type,camera,tokens,sort,nameOf,resultOf){
     const rows=cache.filter(e=>(!type||e.label===type)&&(!camera||e.camera===camera)&&tokens.every(t=>(e.camera+' '+nameOf(e.camera)+' '+e.label+' '+resultOf(e)+' '+(e.nearby?resultOf(e.nearby):'')).toLowerCase().includes(t)));
     const factor=sort.direction==='asc'?1:-1;
@@ -1506,7 +1513,7 @@ const Eagle=(()=>{
     if(lastEventSync>0&&now-lastEventSync>900){await eventSearch({preservePage:true});return}
     const id=eventSearchId,begin=eventDeltaStart(eventCache,now,start,lastEventSync),end=Math.ceil(now+1);
     if(end<=begin)return;
-    const cams=names(),found=[],deleted=[];let failed=0,capped=0;
+    const cams=liveEventCameras(names(),stats,eventCache,now),found=[],deleted=[];let failed=0,capped=0;
     if(!cams.length)return;
     eventPollBusy=true;
     try{

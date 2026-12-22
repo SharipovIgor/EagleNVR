@@ -4,7 +4,7 @@ const vm=require('node:vm');
 const {readFileSync}=require('node:fs');
 const source=readFileSync(new URL('../eagle/app.js','file://'+__filename),'utf8');
 const i=source.indexOf('  function eventKey('),j=source.indexOf('  function renderEvents(',i);
-const {eventKey,mergeLiveEvents,eventDeltaStart}=vm.runInNewContext(source.slice(i,j)+';({eventKey,mergeLiveEvents,eventDeltaStart})',{});
+const {eventKey,mergeLiveEvents,eventDeltaStart,liveEventCameras}=vm.runInNewContext(source.slice(i,j)+';({eventKey,mergeLiveEvents,eventDeltaStart,liveEventCameras})',{});
 const base={camera:'cam1',volume:'SSD',event_id:'a',at:100,label:'person',recording:null,recognition_status:'pending'};
 test('new events append without duplicating or dropping historical entries',()=>{
  const newer={...base,event_id:'b',at:105};
@@ -135,4 +135,12 @@ test('Show boxes reflects hidden attribute on actual SVG elements, not a JS expa
  video.currentTime=10;enabled=false;render();assert.equal(attributes.has('hidden'),true);
  enabled=true;render();assert.equal(attributes.has('hidden'),false);
  assert.ok(!source.includes("el('evBoxOverlay').hidden"));
+});
+
+test('Live event polling skips paused/disabled cameras while retaining queued completion',()=>{
+ const names=['cam1','cam2','cam3','cam4'];
+ const health={cam1:{paused:false},cam2:{paused:true},cam3:{paused:true},cam4:{paused:true}};
+ const cache=[{camera:'cam3',at:1000,recognition_status:'pending'},{camera:'cam4',at:100,recognition_status:'pending'}];
+ assert.equal(JSON.stringify(liveEventCameras(names,health,cache,1200)),JSON.stringify(['cam1','cam3']));
+ assert.match(source,/const cams=names\(\),found=\[\],deleted=\[\],failedCams/);
 });
