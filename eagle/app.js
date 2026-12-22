@@ -743,6 +743,7 @@ const Eagle=(()=>{
       },120);
     };
     slider.onchange=()=>applyBalance(balanceRate(slider.value));
+    slider.ondblclick=()=>{slider.value='0';applyBalance(0);controller.report()};
     speedControllers.set(v,controller);controller.report();return controller;
   }
   function advancePlayback(rate){

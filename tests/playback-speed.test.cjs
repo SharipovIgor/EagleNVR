@@ -88,3 +88,11 @@ test('slow reverse uses the same bounded seek loop',()=>{
  c.start(-.25);tick();assert.ok(Math.abs(v.currentTime-1.9)<.0001);assert.equal(jobs.size,1);
  c.start(-.5);tick();assert.ok(Math.abs(v.currentTime-1.7)<.0001);assert.equal(jobs.size,1);
 });
+
+test('bipolar slider has symmetric neutral browser tracks and centre reset',()=>{
+ const css=fs.readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.match(css,/\.playback-speed-slider::\-webkit-slider-runnable-track\{[\s\S]*?var\(--balance-track\)/);
+ assert.match(css,/\.playback-speed-slider::\-moz-range-progress\{height:12px;background:transparent/);
+ assert.match(css,/\.playback-speed-slider::\-webkit-slider-thumb\{[\s\S]*?width:25px;height:30px/);
+ assert.match(source,/slider\.ondblclick=\(\)=>\{slider\.value='0';applyBalance\(0\)/);
+});
