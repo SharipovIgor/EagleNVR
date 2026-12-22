@@ -9,7 +9,7 @@ test('dark, light and Liquid Glass persist as browser preference',()=>{
  const x=fixture();theme.init({document:x.doc,storage:x.storage,media:x.media});
  assert.equal(x.doc.documentElement.dataset.theme,'light');
  assert.equal(theme.setChoice('liquid'),true);assert.equal(x.doc.documentElement.dataset.theme,'liquid');assert.equal(x.storage.getItem('eagle.appearance.v1'),'liquid');
- assert.equal(x.color(),'#e9f2fa');theme.setChoice('dark');assert.equal(x.doc.documentElement.dataset.theme,'dark');
+ assert.equal(x.color(),'#081b31');theme.setChoice('dark');assert.equal(x.doc.documentElement.dataset.theme,'dark');
  assert.equal(theme.init({document:x.doc,storage:x.storage,media:x.media}),'dark');
 });
 test('System follows device only while selected, invalid values do not change theme',()=>{
@@ -48,7 +48,7 @@ test('Eagle mark uses one silhouette with theme-sensitive SVG colors',()=>{
  assert.match(html,/id="brand-plume"/);
  assert.match(css,/\.brand-eagle-head\{fill:var\(--logo-head\)\}/);
  assert.match(css,/\[data-theme=dark\] \.brand \.e-logo\{[^}]*--logo-head:#eaf3ff/);
- assert.match(css,/\[data-theme=liquid\] \.brand \.e-logo\{[^}]*--logo-head:#1d4268/);
+ assert.match(css,/\[data-theme=liquid\] \.brand \.e-logo\{[^}]*--logo-head:#f5fbff/);
 });
 
 test('Original Eagle and camera artwork remain, with separate recognition accents',()=>{
@@ -67,4 +67,14 @@ test('Liquid overview uses its own tinted glass and preserves full-strength artw
  assert.match(css,/#page-home \.e-city\{filter:none;opacity:1\}/);
  assert.match(css,/\[data-theme=liquid\] \.e-recognition-art\{[^}]*--det-object:#b7cfe5/);
  assert.match(css,/#page-home \.e-counters span\{color:#d4e4f4/);
+});
+
+test('XBond-inspired Liquid Glass uses transparent blue material across navigation and content',()=>{
+ const css=fs.readFileSync('eagle/themes.css','utf8');
+ assert.match(css,/--glass-clear:linear-gradient\(145deg,rgba\(15,65,120,\.25\),rgba\(3,20,50,\.40\)\)/);
+ assert.match(css,/--glass-edge:rgba\(130,220,255,\.74\)/);
+ assert.match(css,/button\.e-tile,button\.settings-tile,button\.home-tile\)\{[^}]*background:var\(--glass-clear\)!important/);
+ assert.match(css,/backdrop-filter:blur\(25px\) saturate\(135%\)/);
+ assert.match(css,/filter:none;opacity:1/);
+ assert.match(css,/#videoGrid video[^}]+backdrop-filter:none!important/);
 });
