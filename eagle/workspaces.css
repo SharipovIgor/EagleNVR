@@ -194,3 +194,107 @@ body[data-screen=storage] #recChannels .e-channel{max-width:620px}
 @media(max-width:700px){.alarm-scroll{max-height:min(46vh,320px)}.alarm-panel{padding:12px}.alarm-tabs{width:100%}.alarm-table th,.alarm-table td{padding:7px 6px}}
 
 @media(min-width:1151px){body[data-screen=home] #page-home .e-tiles{grid-template-columns:repeat(6,minmax(0,1fr))}}
+
+
+/* Responsive reflow, loaded after app/workspaces/themes. No media processing or page scaling. */
+:root{--reflow-gap:clamp(10px,1.1vw,20px);--reflow-inset:clamp(10px,1.4vw,24px)}
+.workspace{width:100%;max-width:none;min-width:0;padding-inline:var(--reflow-inset)}
+.workspace>.page:not([hidden]),.pro-workspace:not([hidden]){min-width:0;max-width:100%;width:100%;margin-inline:0}
+.page :is(.panel,.panel-body,.e-box,.pro-card,.pro-columns,.fields,.system-grid,.config-block,.camera-settings-tabs,.network-role-grid,.network-section,.archive-field-group,.alarm-panel){min-width:0;max-width:100%}
+.page :is(.panel-body,.pro-card,.e-box){padding-inline:var(--reflow-inset)}
+.page :is(.panel-head,.page-head,.pro-title,.bar,.form-actions,.alarm-toolbar,.alarm-filters){min-width:0;flex-wrap:wrap;gap:var(--reflow-gap)}
+.page :is(.panel-head,.page-head,.pro-title,.bar,.form-actions,.alarm-toolbar,.alarm-filters)>*{min-width:0;max-width:100%}
+.page :is(h2,h3,h4,p,label,.e-note,.pro-status,.note-row,.network-value){overflow-wrap:anywhere}
+
+/* Content-driven grids: a card/form adds or removes columns as its own available width changes. */
+body[data-screen=home] #page-home{max-width:none;width:100%;margin-inline:0}
+body[data-screen=home] #page-home .e-tiles,#page-settings .settings-tiles{
+  width:100%;max-width:none;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:var(--reflow-gap)
+}
+body[data-screen=home] #page-home .e-tile,#page-settings .e-tile{min-width:0;min-height:clamp(105px,10vw,150px);padding:clamp(10px,1.3vw,20px);overflow-wrap:anywhere}
+body[data-screen=home] #page-home .e-tile strong,#page-settings .e-tile strong{white-space:normal;overflow-wrap:anywhere}
+body[data-screen=home] .e-counters{flex-wrap:wrap;gap:8px}
+body[data-screen=home] .e-counters div{flex:1 1 85px;min-width:0}
+.page .fields,.page .archive-fields-grid{width:100%;max-width:none;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:var(--reflow-gap)}
+.page .fields>label,.page .archive-fields-grid>label{min-width:0;max-width:none;width:auto}
+.page .fields :is(input:not([type=checkbox]):not([type=radio]),select,textarea),.page .archive-fields-grid :is(input:not([type=checkbox]),select,textarea){min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+.page .system-grid:not(.system-general-grid),.page .pro-columns{grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:var(--reflow-gap)}
+.page .metrics-grid{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:var(--reflow-gap)}
+.page .camera-settings-tabs{grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr))}
+.page .osd-grid{grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))}
+#interfaceCards{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:var(--reflow-gap)}
+#diagProcesses{grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}
+.page :is(.network-iface-card,.network-role-grid,.rec-card,.record-camera-picker,.record-channel-fields) :is(input:not([type=checkbox]),select,textarea){max-width:100%;min-width:0}
+#page-system-settings #systemLanguageMount label{width:100%;max-width:100%}
+#page-system-settings #recCurrentTime{min-width:0;max-width:100%}
+
+/* Settings sidebar is proportional on desktop, compact local scroll on narrow screens. */
+@media(min-width:901px){
+ .workspace.settings-mode{grid-template-columns:clamp(180px,16vw,238px) minmax(0,1fr);column-gap:var(--reflow-gap)}
+ .workspace.settings-mode>#nvrSettings{min-width:0;width:100%;max-width:100%;padding:clamp(8px,1vw,14px)}
+ #nvrSettings button{min-width:0;white-space:normal;overflow-wrap:anywhere}
+}
+@media(max-width:900px){
+ .workspace.settings-mode{display:block;min-width:0}
+ .workspace.settings-mode>#nvrSettings:not([hidden]){position:static;max-width:100%;width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;margin:0 0 12px;flex-wrap:nowrap;scrollbar-width:thin}
+ .workspace.settings-mode>#nvrSettings button{flex:0 0 auto;max-width:85vw;white-space:normal}
+}
+
+/* Storage card/form widths only; table proportions and schedule cells retain their existing rules. */
+body[data-screen=storage] #page-storage{width:100%;max-width:none;margin-inline:0;min-width:0}
+#proStorageManager>.pro-card,#proStorageHealth,#proStorageArchive,#proRecordingPolicy{width:100%;max-width:none;min-width:0}
+body[data-screen=storage] #proRecordingPolicy .fields{width:100%;max-width:none;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr))}
+body[data-screen=storage] #proRecordingPolicy .fields label{max-width:none}
+body[data-screen=storage] #recChannels .e-channel{width:100%;max-width:none;min-width:0}
+#proSftpBody .pro-form,.archive-fields-grid,.recording-help,.storage-mount-results{width:100%;max-width:none;min-width:0}
+.record-schedule,.schedule-grid{max-width:100%;min-width:0;overflow-x:auto}
+.pro-rule-editor .pro-week{min-width:0;max-width:100%;overflow-x:auto}
+.pro-zone-surface{width:100%;max-width:100%}
+
+/* Preserve right Monitor sidebar and 40/60 AI Events split on wide screens. */
+@media(min-width:761px){
+ body[data-screen=live] .shell:not(.closedChannels) .monitor-body{grid-template-columns:minmax(0,1fr) clamp(185px,16vw,250px);gap:var(--reflow-gap)}
+ #page-live .monitor-head #openChannels{order:0;margin-left:auto;width:clamp(185px,16vw,250px);flex:0 0 auto}
+ body[data-screen=live] .shell:not(.closedChannels) .monitor-body #channelsPane{grid-column:2;grid-row:1}
+ body[data-screen=live] .shell:not(.closedChannels) .monitor-body #videoWall{grid-column:1;grid-row:1}
+}
+#page-live .monitor-body,#page-live #videoWall,#page-live #channelsPane{min-width:0;max-width:100%}
+#videoWall .wall-top,#videoWall .wall-bottom>.toolbar-group{min-width:0;flex-wrap:wrap}
+#videoWall .wall-top>*,#videoWall .wall-bottom>*{min-width:0;max-width:100%}
+#page-live .monitor-head #liveSummary{overflow-wrap:anywhere}
+#page-live #channelsPane .ptz-pad{max-width:100%}
+#page-events .ev-layout,#page-events .ev-preview,#page-events .event-table-column,#page-playback .pb-left,#page-playback .pb-side,.pb-coverage-row{min-width:0;max-width:100%}
+@media(min-width:901px){#page-events .ev-layout{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:var(--reflow-gap)}}
+@media(max-width:900px){#page-events .ev-layout{grid-template-columns:minmax(0,1fr)}#page-events .ev-preview{position:static;min-width:0}}
+#page-events .ev-video-wrap,.pb-screen{min-width:0;max-width:100%}
+#page-events .ev-video-wrap video,.pb-screen video{max-width:100%;object-fit:contain}
+#page-events .ev-preview>.bar,#page-playback .pb-toolbar,.pb-side>.bar{flex-wrap:wrap;min-width:0}
+@media(max-width:520px){.pb-coverage-row{grid-template-columns:minmax(0,1fr)}.pb-coverage-row svg{min-width:0}}
+
+/* Dialogs fit visible viewport, retain scroll within the modal rather than clipping actions. */
+dialog{box-sizing:border-box;max-inline-size:calc(100vw - 24px);max-block-size:calc(100vh - 24px);max-block-size:calc(100dvh - 24px)}
+dialog[open]{overflow:auto;overscroll-behavior:contain;padding:var(--reflow-inset)}
+dialog :is(.fields,.bar,.form-actions,.page-head,.pro-title,.pro-form,.portrait-stage,.rec-form,.face-trail-rows){min-width:0;max-width:100%}
+dialog .fields{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:var(--reflow-gap)}
+dialog :is(label,p,h2,h3,small,.field-row,.rec-card){overflow-wrap:anywhere;min-width:0}
+dialog :is(input:not([type=checkbox]):not([type=radio]),select,textarea){max-width:100%;min-width:0}
+dialog .form-actions,dialog .bar{flex-wrap:wrap}
+#evLibraryDialog,.portrait-dialog,.face-trail-dialog{width:min(820px,calc(100vw - 24px));max-width:calc(100vw - 24px)}
+.portrait-stage{min-height:0;width:100%;max-width:100%}
+.portrait-stage img{max-width:100%;max-height:55vh;max-height:55dvh;object-fit:contain}
+#evLibraryRows .rec-card{min-width:0;flex-wrap:wrap;align-items:center}
+#evLibraryRows .rec-card>*{min-width:0;max-width:100%}
+#evLibraryRows .bar{min-width:0;flex-wrap:wrap}
+#evLibraryRows .bar input{min-width:min(120px,100%)}
+@media(max-width:520px){
+ dialog[open]{max-inline-size:calc(100vw - 16px);max-block-size:calc(100dvh - 16px);padding:12px}
+ #evLibraryDialog,.portrait-dialog,.face-trail-dialog{width:calc(100vw - 16px);max-width:calc(100vw - 16px)}
+ .face-trail-row{grid-template-columns:26px minmax(0,1fr);gap:6px}
+ .face-trail-row .stamp{grid-column:2;grid-row:auto}.face-trail-row button{grid-column:2;grid-row:auto;justify-self:start;max-width:100%}
+ .pro-card .field-row{flex-wrap:wrap;min-width:0}
+ .pro-card .field-row>*{max-width:100%;min-width:0}
+ .theme-grid{grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr))}
+}
+@media(pointer:coarse){dialog :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px}}
+@media(max-width:365px){body[data-screen=home] #page-home .e-tiles,#page-settings .settings-tiles{grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr))}}
+@media(max-height:480px) and (orientation:landscape){dialog[open]{max-block-size:calc(100dvh - 12px);padding:10px}.portrait-stage img{max-height:42dvh}}
