@@ -597,7 +597,7 @@ const Eagle=(()=>{
   let eventPreviewId=0,eventBlob=null;
   const playbackRequests=new WeakMap();
   const speedControllers=new WeakMap();
-  const TRANSPORT_RATES=[-10,-5,-2,-1,-.5,-.25,.25,.5,1,1.25,1.5,2,5,10];
+  const TRANSPORT_RATES=[-10,-5,-2,-1.5,-1.25,-1,-.5,-.25,.25,.5,1,1.25,1.5,2,5,10];
   // Native reverse playback is inconsistent across browsers. A single
   // bounded seek loop is an honest, muted stepped reverse (not native reverse).
   function createSpeedController(v,{onState=()=>{},onBoundary=()=>{},onError=()=>{},
@@ -699,45 +699,46 @@ const Eagle=(()=>{
     }
     return null;
   }
-  // Direction buttons cycle explicit rates; changing direction starts over at 1×.
-  const CYCLE_RATES=[1,2,5,10];
-  function nextDirectionRate(previous,direction){
-    const sign=direction<0?-1:1;
-    const index=Math.sign(previous)===sign?CYCLE_RATES.indexOf(Math.abs(previous)):-1;
-    return sign*CYCLE_RATES[(index+1)%CYCLE_RATES.length];
+  // Balanced speed control: finer steps close to the centre, larger steps at the ends.
+  const BALANCE_RATES=[.25,.5,1,1.25,1.5,2,5,10];
+  function balanceRate(position){
+    const n=Math.max(-8,Math.min(8,Math.round(Number(position)||0)));
+    return n===0?0:Math.sign(n)*BALANCE_RATES[Math.abs(n)-1];
   }
+  function balancePosition(rate){
+    if(!Number.isFinite(rate)||rate===0)return 0;
+    const target=Math.abs(rate);
+    const nearest=BALANCE_RATES.reduce((best,x,i)=>Math.abs(x-target)<Math.abs(BALANCE_RATES[best]-target)?i:best,0);
+    return Math.sign(rate)*(nearest+1);
+  }
+  function balanceLabel(rate){return rate===0?'Paused':(rate<0?'−':'+')+Math.abs(rate)+'×'}
   function bindSpeedControls(v,root,onBoundary){
     if(!root)return null;
-    const state=root.querySelector('.playback-speed-state'),preset=root.querySelector('.playback-speed-preset');
-    const directions=[...root.querySelectorAll('button[data-speed-direction]')];
+    const state=root.querySelector('.playback-speed-state'),slider=root.querySelector('.playback-speed-slider');
     const playButton=root.querySelector('[data-speed-play]'),pause=root.querySelector('[data-speed-pause]'),stopButton=root.querySelector('[data-speed-stop]');
-    let directionRate=0;
     const controller=createSpeedController(v,{onBoundary,
       onError:message=>{state.textContent=message},
       onState:({mode,rate})=>{
-        const ready=v.readyState>=1&&Number.isFinite(v.duration)&&v.duration>0;
-        if(mode==='idle')directionRate=0;
-        else if(rate!==1)directionRate=rate;
-        if(preset){preset.disabled=!ready;preset.value=String(rate)}
-        for(const button of directions){
-          button.disabled=!ready;
-          button.setAttribute('aria-pressed',String(mode!=='idle'&&directionRate!==0&&Math.sign(directionRate)===Number(button.dataset.speedDirection)));
-        }
-        playButton.disabled=!ready;playButton.setAttribute('aria-pressed',String(mode!=='idle'&&rate===1&&directionRate===0));
+        const ready=v.readyState>=1&&Number.isFinite(v.duration)&&v.duration>0,actual=mode==='idle'?0:rate;
+        slider.disabled=!ready;
+        slider.value=String(balancePosition(actual));
+        slider.setAttribute('aria-valuetext',balanceLabel(actual));
+        playButton.disabled=!ready;playButton.setAttribute('aria-pressed',String(mode==='native'));
         pause.disabled=!ready||mode==='idle';pause.setAttribute('aria-pressed',String(ready&&mode==='idle'));
         stopButton.disabled=!ready;
-        state.textContent=mode==='idle'?'Paused':(rate<0?'Reverse':'Forward')+(mode==='seek'?' · stepped':'');
+        state.textContent=balanceLabel(actual)+(mode==='seek'?' · stepped':'');
         if(mode==='seek'&&ready){if(v.id==='pbVideo')el('pbHint').hidden=true;else if(v.id==='evVideo')el('evError').textContent=''}
       }});
-    for(const button of directions)button.onclick=()=>{
-      cancelPendingPlayback(v);const next=nextDirectionRate(directionRate,Number(button.dataset.speedDirection));
-      directionRate=next;if(!controller.start(next))directionRate=0;
+    slider.oninput=()=>{
+      const next=balanceRate(slider.value);
+      if(next===0&&controller.mode==='idle'||controller.mode!=='idle'&&controller.rate===next)return;
+      cancelPendingPlayback(v);
+      if(next===0)controller.stop({keepRate:true});else if(!controller.start(next))controller.report();
     };
-    playButton.onclick=()=>{directionRate=0;cancelPendingPlayback(v);const rate=Number(preset?.value);controller.start(rate>0&&TRANSPORT_RATES.includes(rate)?rate:1)};
-    pause.onclick=()=>{directionRate=0;cancelPendingPlayback(v);controller.stop({keepRate:true})};
-    if(preset)preset.onchange=()=>{directionRate=0;cancelPendingPlayback(v);controller.start(Number(preset.value))};
+    playButton.onclick=()=>{cancelPendingPlayback(v);const rate=controller.rate;controller.start(rate>0&&TRANSPORT_RATES.includes(rate)?rate:1)};
+    pause.onclick=()=>{cancelPendingPlayback(v);controller.stop({keepRate:true})};
     stopButton.onclick=()=>{
-      directionRate=0;cancelPendingPlayback(v);controller.stop();
+      cancelPendingPlayback(v);controller.stop();
       try{if(v.readyState>=1&&Number.isFinite(v.duration))v.currentTime=0}catch{}
       state.textContent='Stopped';
     };

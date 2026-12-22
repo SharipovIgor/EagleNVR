@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const source=fs.readFileSync(new URL('../eagle/app.js','file://'+__filename),'utf8');
 const a=source.indexOf('  const playbackRequests='),b=source.indexOf('  function startEventVideo',a);
-const {createSpeedController,adjacentPlaybackClip,nextDirectionRate}=vm.runInNewContext(source.slice(a,b)+';({createSpeedController,adjacentPlaybackClip,nextDirectionRate});');
+const {createSpeedController,adjacentPlaybackClip,balanceRate,balancePosition}=vm.runInNewContext(source.slice(a,b)+';({createSpeedController,adjacentPlaybackClip,balanceRate,balancePosition});');
 function fixture(initial=5, rejectRate=false){
   const handlers=new Map(),jobs=new Map(),boundaries=[],errors=[],states=[];
   let seq=0,time=0,mediaRate=1;
@@ -62,20 +62,21 @@ test('both players bind speed controls and hidden/page close cleanup',()=>{
  assert.ok(source.includes('cancelPendingPlayback(v);speedControllers.get(v)?.reset()'));
 });
 
-test('repeated direction presses cycle 1, 2, 5, 10, 1 and switching direction resets',()=>{
- let rate=0;for(const expected of [1,2,5,10,1]){rate=nextDirectionRate(rate,1);assert.equal(rate,expected)}
- for(const expected of [-1,-2,-5,-10,-1]){rate=nextDirectionRate(rate,-1);assert.equal(rate,expected)}
- assert.equal(nextDirectionRate(rate,1),1);
- assert.equal(nextDirectionRate(0,-1),-1);
+test('balance slider maps symmetric positions, slow speeds near zero and neutral pause',()=>{
+ const steps=[.25,.5,1,1.25,1.5,2,5,10];
+ assert.equal(balanceRate(0),0);
+ for(const [i,rate] of steps.entries()){
+  assert.equal(balanceRate(i+1),rate);assert.equal(balanceRate(-i-1),-rate);
+  assert.equal(balancePosition(rate),i+1);assert.equal(balancePosition(-rate),-i-1)
+ }
+ assert.equal(balanceRate(99),10);assert.equal(balanceRate(-99),-10);
 });
-test('both players use only five compact transport controls',()=>{
+test('both players have one balance slider and three transport buttons',()=>{
  const html=fs.readFileSync(new URL('../web.html','file://'+__filename),'utf8');
- assert.equal((html.match(/data-speed-direction="-1"/g)||[]).length,2);
- assert.equal((html.match(/data-speed-direction="1"/g)||[]).length,2);
+ assert.equal((html.match(/class="playback-speed-slider" type="range" min="-8" max="8" step="1" value="0"/g)||[]).length,2);
  for(const name of ['play','pause','stop'])assert.equal((html.match(new RegExp('data-speed-'+name+' ','g'))||[]).length,2);
- assert.doesNotMatch(html,/data-speed="-?\d+"/);
+ assert.doesNotMatch(html,/data-speed-direction=|playback-speed-preset/);
 });
-
 test('slow forward uses native playbackRate and Safari ratechange synchronizes transport',()=>{
  const {v,c,jobs}=fixture();
  for(const speed of [.25,.5,1.25,1.5]){assert.equal(c.start(speed),true);assert.equal(v.playbackRate,speed);assert.equal(jobs.size,0)}
