@@ -114,7 +114,7 @@ test('Manually disabled channels are not reported as paused',()=>{
 
 test('Settings opens an overview, remembers open tab state and resets only on close',()=>{
  assert.match(html,/id="page-settings" class="page" hidden/);
- for(const page of ['system','storage','ai','account','security','backup'])assert.ok(html.includes('data-setting-open="'+page+'"'));
+ for(const page of ['system-settings','system','storage','ai','account','install'])assert.ok(html.includes('data-setting-open="'+page+'"'));
  assert.doesNotMatch(html,/data-(?:setting-open|workspace)="camera"/);
  assert.match(html,/data-workspace="settings"/);assert.doesNotMatch(html,/lastSettings/);
  assert.match(html,/inSettings=\(name==='settings'\|\|settingsPages\.includes\(name\)\)/);
@@ -230,4 +230,13 @@ test('Region & Language tile is in Settings with one global Region & Time and NT
  for(const id of ['regionalSettings','panelSettings','systemLanguageMount'])assert.ok(regional.includes('id="'+id+'"'));
  assert.equal((html.match(/id="regionalSettings"/g)||[]).length,1);
  assert.match(html,/\['settings','install','system-settings'\]\.includes\(name\)/);
+});
+
+test('Security and Backup & Restore remain independent Administration destinations, not duplicate Settings pages',()=>{
+ assert.doesNotMatch(html,/data-setting-open="(?:security|backup)"/);
+ assert.doesNotMatch(html,/data-workspace="(?:security|backup)"/);
+ assert.match(html,/data-page="security"/);assert.match(html,/data-page="backup"/);
+ const pages=html.match(/const settingsPages=\[([^\]]+)\]/)[1];assert.doesNotMatch(pages,/'(?:security|backup)'/);
+ const ws=readFileSync(new URL('../eagle/workspaces.js','file://'+__filename),'utf8');
+ assert.match(ws,/\['camera','storage','health','backup','security'\]/);
 });
