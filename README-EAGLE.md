@@ -190,3 +190,36 @@ Debian upgrades remain manual and may restart services. Eagle polls the
 pinned GitHub Releases feed and only presents release links in this checkout.
 Installation, rollback, and Linux WebSSH on a fresh Proxmox LXC still need
 acceptance testing on the target container.
+
+### Region & Language
+
+Open Settings → Region & Language. The recorder has one regional policy shared by
+the UI and local recognition. It stores a region, IANA timezone, date format,
+regional locale and 12/24-hour format. The configured civil time is used by
+recording and alarm schedules and by event/archive date search, including DST.
+Recording timestamps remain UTC. On Proxmox LXC the host owns the real system
+clock; the application does not step that clock.
+
+The plate recognition pipeline reads this same region and selects a candidate
+geometry filter, character set and OCR language. North America and Europe use
+Latin OCR; China uses Simplified Chinese plus English, including the civilian
+province-prefix format. Universal is the compatibility default. The included
+OpenVINO plate detector was trained for Chinese barrier-camera use, so a
+region-specific geometric candidate fallback is used inside the vehicle ROI.
+Two distinct recorded frames must agree. These profiles are not a guarantee of
+real-world recognition accuracy, and specialized, non-Latin European and
+multi-row plate formats still need broader field validation. The Chinese
+Tesseract language package is installed by the fresh LXC installer.
+
+The UI language is independent of the recognition region and is saved locally in
+the browser. English, Russian, Ukrainian, Spanish, German, French and Simplified
+Chinese are available; untranslated messages fall back to English. Data such as
+camera names, IP addresses, usernames, plate strings, event records and logs is
+not sent to a translation service or translated as UI chrome.
+
+The recorder's NTP service synchronizes with an upstream server and serves
+cameras on the camera network. Newly registered cameras default to Eagle NVR
+synchronization; an existing explicitly configured custom server is not
+silently replaced. On Proxmox LXC, chrony runs without stepping the shared clock;
+the Proxmox host must itself be synchronized. The Security and Backup & Restore
+destinations are standalone Administration tiles.
