@@ -39,13 +39,15 @@ class SecurityAuditTests(unittest.TestCase):
         js=(root/'eagle/workspaces.js').read_text()
         self.assertIn("'camera','storage','health','backup','security'",js)
 
-    def test_webssh_black_translucent_terminal_green_text(self):
+    def test_webssh_uses_upstream_kali_dark_palette(self):
         root=Path(__file__).resolve().parent.parent
         js=(root/'webssh/terminal.js').read_text()
         css=(root/'webssh/terminal.css').read_text()
         self.assertIn("allowTransparency:true",js)
-        self.assertIn("background:'#00000000',foreground:'#81ed98'",js)
-        self.assertIn("--linux-terminal-bg:rgba(0,0,0,.82);--linux-terminal-fg:#81ed98",css)
+        self.assertIn("background:'#00000000',foreground:'#ffffff'",js)
+        self.assertIn("green:'#5ebdab'",js)
+        self.assertIn("brightBlue:'#277fff'",js)
+        self.assertIn("--linux-terminal-bg:rgba(35,37,46,.95);--linux-terminal-fg:#ffffff",css)
 
     def test_public_ssh_key_uses_terminal_material(self):
         root=Path(__file__).resolve().parent.parent

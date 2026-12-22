@@ -95,8 +95,8 @@ const GatewaySSH = (() => {
       assets ||= Promise.all([loadScript('xterm.js'),loadScript('addon-fit.js')]).catch(e=>{assets=null;throw e});
       await assets;if(id!==generation)return;
       term=new Terminal({cursorBlink:true,allowProposedApi:false,allowTransparency:true,
-        fontFamily:'ui-monospace, Menlo, Consolas, "Liberation Mono", monospace',
-        fontSize:14,scrollback:1800,theme:{background:'#00000000',foreground:'#81ed98',cursor:'#81ed98',cursorAccent:'#09120c',selectionBackground:'#2b875b80',green:'#6ae789',brightGreen:'#a2ffb0',blue:'#7babff',brightBlue:'#a6c8ff',red:'#f07d83',brightRed:'#ff9da2'},
+        fontFamily:'Fira Code, FiraCode, ui-monospace, Menlo, Consolas, "Liberation Mono", monospace',
+        fontSize:14,scrollback:1800,theme:{background:'#00000000',foreground:'#ffffff',cursor:'#ffffff',cursorAccent:'#23252e',selectionBackground:'#367bf065',black:'#1f2229',red:'#d41919',green:'#5ebdab',yellow:'#fea44c',blue:'#367bf0',magenta:'#9755b3',cyan:'#49aee6',white:'#e6e6e6',brightBlack:'#198388',brightRed:'#ec0101',brightGreen:'#47d4b9',brightYellow:'#ff8a18',brightBlue:'#277fff',brightMagenta:'#962ac3',brightCyan:'#05a1f7',brightWhite:'#ffffff'},
         linkHandler:{activate:()=>{}},windowOptions:{}});
       const fit=new FitAddon.FitAddon();term.loadAddon(fit);
       term.open(el('sshConsole'));
