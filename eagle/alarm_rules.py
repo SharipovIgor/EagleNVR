@@ -26,14 +26,15 @@ MAX_GAP = 5.0  # Do not infer an unseen crossing between sparse idle refreshes.
 MARGIN = .006  # A narrow dead-band suppresses boundary jitter.
 DEFAULT = {'armed': False, 'rules': []}
 _FIELDS = {'id', 'name', 'camera', 'enabled', 'kind', 'classes', 'points', 'direction',
-           'confidence', 'min_area', 'cooldown', 'dwell', 'schedule'}
+           'confidence', 'min_area', 'cooldown', 'dwell', 'schedule', 'browser_sound'}
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS rule_alarms (
     id TEXT PRIMARY KEY, at REAL NOT NULL, camera TEXT NOT NULL,
     rule_id TEXT NOT NULL, rule_name TEXT NOT NULL, kind TEXT NOT NULL,
     label TEXT NOT NULL, score REAL NOT NULL, track_id INTEGER NOT NULL,
     box TEXT NOT NULL, point TEXT NOT NULL, direction TEXT NOT NULL,
-    acknowledged_at REAL, acknowledged_by TEXT
+    acknowledged_at REAL, acknowledged_by TEXT,
+    browser_sound INTEGER NOT NULL DEFAULT 1 CHECK(browser_sound IN (0,1))
 );
 CREATE INDEX IF NOT EXISTS rule_alarms_at ON rule_alarms(at);
 CREATE INDEX IF NOT EXISTS rule_alarms_camera ON rule_alarms(camera, at);
@@ -133,6 +134,9 @@ def validate(raw, cameras=None, *, generate=False):
         if kind not in KINDS:
             raise state.Error('Choose a tripwire, polygon entry, exit or dwell rule.')
         enabled = r.get('enabled', True)
+        browser_sound = r.get('browser_sound', True)
+        if type(browser_sound) is not bool:
+            raise state.Error('Browser alarm sound must be enabled or disabled.')
         classes = r.get('classes', ['person'])
         if (type(enabled) is not bool or not isinstance(classes, list) or not classes or
                 any(not isinstance(c, str) or c not in CLASSES for c in classes) or len(set(classes)) != len(classes)):
@@ -152,7 +156,7 @@ def validate(raw, cameras=None, *, generate=False):
         out.append(dict(id=ident, name=name.strip(), camera=camera, enabled=enabled,
                         kind=kind, classes=list(classes), points=_points(kind, r.get('points')),
                         direction=direction, confidence=confidence, min_area=float(min_area),
-                        cooldown=cooldown, dwell=dwell, schedule=list(schedule)))
+                        cooldown=cooldown, dwell=dwell, schedule=list(schedule), browser_sound=browser_sound))
     return dict(armed=armed, rules=out)
 
 
@@ -373,7 +377,7 @@ class RuleEngine:
                 alarms.append(dict(id=secrets.token_hex(16), at=at, camera=camera,
                                    rule_id=rid, rule_name=rule['name'], kind=rule['kind'],
                                    label=label, score=score, track_id=track,
-                                   box=list(box), point=list(point), direction=direction))
+                                   box=list(box), point=list(point), direction=direction, browser_sound=rule.get('browser_sound', True)))
         return alarms
 
 
@@ -382,6 +386,14 @@ def _connection():
     # Use the same local, marker-verified SQLite disk and lock as diagnostics.
     with diagnostics.connection() as con:
         con.executescript(_SCHEMA)
+        # Existing alarm history remains intact. Old rules/rows retain the prior
+        # browser sound behavior; migration is idempotent across worker/web polls.
+        if 'browser_sound' not in {r[1] for r in con.execute('PRAGMA table_info(rule_alarms)')}:
+            try:
+                con.execute('ALTER TABLE rule_alarms ADD COLUMN browser_sound INTEGER NOT NULL DEFAULT 1 CHECK(browser_sound IN (0,1))')
+            except sqlite3.OperationalError:
+                if 'browser_sound' not in {r[1] for r in con.execute('PRAGMA table_info(rule_alarms)')}:
+                    raise
         yield con
 
 
@@ -406,10 +418,11 @@ def _maybe_prune(con, now):
 
 def _row(values):
     row = dict(zip(('id', 'at', 'camera', 'rule_id', 'rule_name', 'kind', 'label', 'score',
-                    'track_id', 'box', 'point', 'direction', 'acknowledged_at', 'acknowledged_by'), values))
+                    'track_id', 'box', 'point', 'direction', 'acknowledged_at', 'acknowledged_by', 'browser_sound'), values))
     row['box'] = json.loads(row['box'])
     row['point'] = json.loads(row['point'])
     row['acknowledged'] = row['acknowledged_at'] is not None
+    row['browser_sound'] = bool(row['browser_sound'])
     return row
 
 
@@ -421,10 +434,10 @@ def persist(rows):
         con.execute('BEGIN IMMEDIATE')
         for a in rows:
             cursor = con.execute("""INSERT OR IGNORE INTO rule_alarms
-                (id,at,camera,rule_id,rule_name,kind,label,score,track_id,box,point,direction)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (id,at,camera,rule_id,rule_name,kind,label,score,track_id,box,point,direction,browser_sound)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (a['id'], a['at'], a['camera'], a['rule_id'], a['rule_name'], a['kind'],
-                 a['label'], a['score'], a['track_id'], json.dumps(a['box']), json.dumps(a['point']), a['direction']))
+                 a['label'], a['score'], a['track_id'], json.dumps(a['box']), json.dumps(a['point']), a['direction'], int(a.get('browser_sound', True) is not False)))
             if cursor.rowcount:
                 # One local alarm journal + matching diagnostics entry. No outbound action.
                 detail = ' '.join((a['rule_name'] + ' · ' + a['kind'] + ' · ' + a['label']).split())[:240]

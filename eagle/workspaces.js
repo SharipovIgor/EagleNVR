@@ -159,13 +159,28 @@ const EagleWorkspaces=(()=>{
  }
  function initAudio(){if(!audio)audio=new EagleDisplay.Audio({storageKey:'eagle.audio.'+(document.getElementById('signedName')?.textContent||'local')});return audio}
  function volume(){return initAudio().settings.volume}
- function stopSoundPoll(){clearInterval(soundPoll);soundPoll=null}
+ function alarmSoundWindow(payload,cursor){
+   const rows=(Array.isArray(payload)?payload:payload?.events||payload?.alarms||[]).filter(r=>r&&r.id&&Number.isFinite(Number(r.at)));
+   if(!rows.length)return {cursor,play:false};
+   const newest={id:rows[0].id,at:Number(rows[0].at)};
+   if(!cursor)return {cursor:newest,play:false};
+   const seen=rows.findIndex(r=>r.id===cursor.id);
+   const unseen=seen>=0?rows.slice(0,seen):rows.filter(r=>Number(r.at)>cursor.at);
+   const next=(seen>=0||newest.at>cursor.at)?newest:cursor;
+   return {cursor:next,play:unseen.some(r=>!r.acknowledged&&r.browser_sound!==false)};
+ }
+ let soundEpoch=0;
+ function stopSoundPoll(){clearInterval(soundPoll);soundPoll=null;soundEpoch++;alarmSeen=null}
  function startSoundPoll(){
-   stopSoundPoll();
-   const run=async()=>{if(document.hidden||page==='alarm'||currentRole!=='admin'||!initAudio().settings.alarmEnabled)return;try{const r=await api('/api/eagle/alarms?limit=1');const row=(Array.isArray(r)?r:r.events||[])[0];if(row){if(alarmSeen&&row.id!==alarmSeen&&!row.acknowledged)initAudio().notifyAlarm();alarmSeen=row.id}}catch{}};
+   stopSoundPoll();const epoch=soundEpoch;let busy=false;
+   const run=async()=>{
+      if(busy||document.hidden||currentRole!=='admin'||!initAudio().settings.alarmEnabled)return;busy=true;
+      try{const payload=await api('/api/eagle/alarms?limit=20');if(epoch!==soundEpoch||currentRole!=='admin'||!initAudio().settings.alarmEnabled)return;const result=alarmSoundWindow(payload,alarmSeen);alarmSeen=result.cursor;if(result.play)initAudio().notifyAlarm()}
+      catch{}finally{busy=false}
+   };
    run();soundPoll=setInterval(run,5000)
  }
- 
+
  function makeTour(){
    if(tour)return tour;
    tour=new EagleDisplay.Tour({
@@ -229,24 +244,185 @@ const EagleWorkspaces=(()=>{
    b.append(row('Alarm sound',on),row('Sound',tone),button('Test sound',async()=>{if(a.settings.volume===0)return stateStatus(msg,'Volume is zero. Increase volume to preview.',true);if(await a.previewAlarm()){if(on.checked)startSoundPoll();stateStatus(msg,'Preview played.')}else stateStatus(msg,'Browser did not allow audio. Check sound permissions.',true)},'primary'),msg);
    col.append(c,b);s.append(col)
  }
-  function zoneEditor(initial,kind,cam){let pts=(initial||[]).map(p=>p.slice());const area=document.createElementNS('http://www.w3.org/2000/svg','svg');area.setAttribute('viewBox','0 0 640 360');area.classList.add('pro-zone');area.setAttribute('aria-label','Draw normalized alarm geometry');const status=make('p','','pro-status');
-   function draw(){area.replaceChildren();const tag=kind.value==='line'?'polyline':'polygon', shape=document.createElementNS(area.namespaceURI,tag);shape.setAttribute('points',pts.map(([x,y])=>x*640+','+y*360).join(' '));shape.setAttribute('stroke','#69b2ff');shape.setAttribute('stroke-width','3');shape.setAttribute('fill',tag==='polygon'?'#1479ed33':'none');area.append(shape);for(const [x,y] of pts){const dot=document.createElementNS(area.namespaceURI,'circle');dot.setAttribute('cx',x*640);dot.setAttribute('cy',y*360);dot.setAttribute('r','5');dot.setAttribute('fill','#fff');area.append(dot)}status.textContent=pts.length+' points · normalized image coordinates';}
-   const still=make('canvas');still.width=640;still.height=360;still.hidden=true;
-   const surface=make('div','','pro-zone-surface');surface.append(still,area);
-   const capture=button('Capture camera frame',async()=>{capture.disabled=true;try{await Eagle.captureStill(cam.value,still);still.hidden=false;surface.classList.add('with-frame');}catch(e){status.textContent=e.message}finally{capture.disabled=false}});
-   const clear=button('Clear points',()=>{pts=[];draw()});area.addEventListener('pointerup',e=>{const bounds=area.getBoundingClientRect();if(pts.length>=(kind.value==='line'?2:12))return;pts.push([Math.max(0,Math.min(1,(e.clientX-bounds.left)/bounds.width)),Math.max(0,Math.min(1,(e.clientY-bounds.top)/bounds.height))]);draw()});kind.addEventListener('change',()=>{pts=[];draw()});draw();return {node:surface,capture,clear,status,value:()=>pts}}
- function scheduleEditor(initial){const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'], grid=make('div','','pro-week'), data=Array.from({length:7},(_,d)=>Array.from({length:24},(_,h)=>initial?.[d]?.[h]==='0'?0:1));grid.append(make('span',''));for(let h=0;h<24;h++)grid.append(make('span',h%3===0?String(h):''));for(let d=0;d<7;d++){grid.append(make('span',days[d]));for(let h=0;h<24;h++){const b=button('',()=>{data[d][h]=1-data[d][h];b.setAttribute('aria-pressed',String(!!data[d][h]))});b.setAttribute('aria-label',days[d]+' '+h+':00');b.setAttribute('aria-pressed',String(!!data[d][h]));grid.append(b)}}return {grid,value:()=>data.map(row=>row.join(''))}}
- async function alarms(){const s=$('page-alarm');s.querySelectorAll('.pro-columns,.pro-card').forEach(x=>x.remove());const epoch=pageEpoch, col=make('div','','pro-columns'), inbox=card('Alarm inbox','Live alarm journal. Acknowledge events after review.'), rules=card('Rules','Choose classes, channel, geometry and active hours. Existing detection results are reused.');const list=make('div','','pro-list'), form=make('dialog','','pro-card pro-rule-editor'), msg=make('p','','pro-status'), table=make('div','','pro-scroll'), armed=check(false);armed.disabled=true;
-   let saving=false;const setCfg=async(next,closeEditor=false)=>{if(saving)return;saving=true;try{cfg=await api('/api/eagle/alarm-settings',next);renderRules();stateStatus(msg,'Settings saved.');if(closeEditor&&form.open){form.close();form.replaceChildren()}}catch(e){stateStatus(msg,e.message,true);if(form.open)stateStatus(form.querySelector('.pro-editor-status'),e.message,true)}finally{saving=false}};
-   const armRow=row('Armed',armed);armed.onchange=()=>setCfg({...cfg,armed:armed.checked});rules.append(armRow,button('New rule',()=>editRule(null),'primary'),list,msg);inbox.append(table);const systemAlarms=make('div','','pro-list');inbox.append(make('h3','System alerts'),systemAlarms);col.append(inbox,rules);s.append(col,form);
-   function renderRules(){if(epoch!==pageEpoch)return;armed.disabled=false;armed.checked=!!cfg.armed;list.replaceChildren();if(!cfg.rules?.length)list.append(make('p','No alarm rules yet.'));for(const r of cfg.rules||[]){const d=make('div','','pro-rule');d.append(make('strong',r.name),make('span',r.kind+' · '+r.camera,'pro-chip'),button('Edit',()=>editRule(r)),button('Delete',()=>{if(confirm('Delete this alarm rule?'))setCfg({...cfg,rules:cfg.rules.filter(x=>x.id!==r.id)})}));list.append(d)}}
-   function editRule(rule){if(!cfg)return;form.replaceChildren();const r=rule||{}, f=make('form','','pro-form'), label=input('text',r.name||''), cam=select(visibleCameras().map(n=>[n,channelName(n)])), kind=select([['line','Line crossing'],['enter','Enter area'],['exit','Exit area'],['dwell','Dwell']]), enabled=check(r.enabled!==false), confidence=input('number',r.confidence??60,20,100), cooldown=input('number',r.cooldown??30,0,3600), dwell=input('number',r.dwell??10,2,1800), direction=select([['both','Both directions'],['negative_to_positive','Negative → positive'],['positive_to_negative','Positive → negative']]);label.required=true;label.maxLength=64;cam.value=r.camera||cam.value;kind.value=r.kind||'line';direction.value=r.direction||'both';const classes=make('div','','checks');for(const cl of ['person','car','truck','bus','motorcycle','bicycle','pet']){const cb=check((r.classes||['person']).includes(cl));cb.value=cl;classes.append(field(cl,cb))}const z=zoneEditor(r.points,kind,cam), sch=scheduleEditor(r.schedule);
-   const editTitle=make('div','','pro-title');editTitle.append(make('h3',rule?'Edit alarm rule':'New alarm rule'),button('Close',()=>form.close()));const formMsg=make('p','','pro-status pro-editor-status');f.append(editTitle,field('Rule name',label),field('Camera',cam),field('Type',kind),row('Enabled',enabled),make('strong','Object classes'),classes,field('Minimum confidence (%)',confidence),field('Cooldown (seconds)',cooldown),field('Dwell (seconds)',dwell),field('Direction',direction),make('p','Click to mark line endpoints or polygon vertices in the normalized frame.'),z.capture,z.node,z.clear,z.status,make('strong','Active hours (recorder local time)'),sch.grid);
-   const save=make('button','Save rule','primary');save.type='submit';f.append(formMsg,save,button('Cancel',()=>form.close()));f.onsubmit=e=>{e.preventDefault();const obj={...r,id:r.id,name:label.value,camera:cam.value,kind:kind.value,enabled:enabled.checked,classes:[...classes.querySelectorAll('input:checked')].map(x=>x.value),points:z.value(),direction:kind.value==='line'?direction.value:'both',confidence:Number(confidence.value),min_area:r.min_area??0,cooldown:Number(cooldown.value),dwell:Number(dwell.value),schedule:sch.value()};if(!obj.classes.length||obj.points.length<(obj.kind==='line'?2:3))return stateStatus(formMsg,'Select classes and draw valid geometry.',true);if(!obj.id)delete obj.id;const next=[...cfg.rules.filter(x=>x.id!==obj.id),obj];setCfg({...cfg,rules:next},true)};form.append(f);if(!form.open)form.showModal()}
-   async function refresh(){if(document.hidden)return;try{const payload=await api('/api/eagle/alarms?limit=100');if(epoch!==pageEpoch)return;const rows=Array.isArray(payload)?payload:payload.events||payload.alarms||[];table.replaceChildren();if(!rows.length){table.append(make('p','No alarms recorded.'));return}const t=make('table','','pro-table'), h=make('thead'), tr=make('tr');for(const x of ['Time','Camera','Rule','Status',''])tr.append(make('th',x));h.append(tr);const body=make('tbody');for(const r of rows){const line=make('tr');const acknowledged=!!(r.acknowledged||r.ack_at||r.ack);line.append(make('td',new Date(Number(r.at||r.timestamp)*1000).toLocaleString()),make('td',r.camera||'System'),make('td',r.name||r.rule_name||r.kind||'Alarm'),make('td',acknowledged?'Acknowledged':'New'));const td=make('td');if(!acknowledged)td.append(button('Acknowledge',async()=>{try{await api('/api/eagle/alarm-ack',{id:r.id});refresh()}catch(e){stateStatus(msg,e.message,true)}}));line.append(td);body.append(line)}t.append(h,body);table.append(t);const newest=rows[0]?.id;if(alarmSeen!==null&&newest&&alarmSeen!==newest)initAudio().notifyAlarm();alarmSeen=newest||null}catch(e){if(epoch===pageEpoch){table.replaceChildren(make('p',e.message,'pro-error'))}}}
-   try{cfg=await api('/api/eagle/alarm-settings');if(epoch===pageEpoch)renderRules()}catch(e){if(epoch===pageEpoch)stateStatus(msg,e.message,true)}
-   async function refreshSystem(){if(document.hidden)return;try{const d=await api('/api/eagle/system-alarms');if(epoch!==pageEpoch)return;systemAlarms.replaceChildren();if(!d.length)systemAlarms.append(make('p','No system alerts.'));for(const r of d){const line=make('div','','pro-rule');line.append(make('strong',String(r.event||'Alert').replaceAll('_',' ')),make('span',r.source||'System','pro-chip'),make('small',new Date(r.at*1000).toLocaleString()),make('p',r.detail||''));systemAlarms.append(line)}}catch(e){if(epoch===pageEpoch)systemAlarms.replaceChildren(make('p',e.message,'pro-error'))}}
-   if(epoch===pageEpoch){refresh();refreshSystem();let ticks=0;poll=setInterval(()=>{refresh();if(++ticks%3===0)refreshSystem()},5000)}
+  function zoneEditor(initial,kind,cam){
+    let pts=(initial||[]).map(p=>p.slice());const area=document.createElementNS('http://www.w3.org/2000/svg','svg');area.setAttribute('viewBox','0 0 640 360');area.classList.add('pro-zone');area.setAttribute('aria-label','Draw normalized alarm geometry');const status=make('p','','pro-status');
+    const svgText=(x,y,text)=>{const e=document.createElementNS(area.namespaceURI,'text');e.setAttribute('x',String(Math.max(12,Math.min(628,x*640))));e.setAttribute('y',String(Math.max(15,Math.min(345,y*360))));e.setAttribute('fill','#fff');e.setAttribute('font-size','17');e.setAttribute('font-weight','700');e.setAttribute('text-anchor','middle');e.setAttribute('paint-order','stroke');e.setAttribute('stroke','#142633');e.setAttribute('stroke-width','3');e.textContent=text;return e};
+    function draw(){
+      area.replaceChildren();const tag=kind.value==='line'?'polyline':'polygon', shape=document.createElementNS(area.namespaceURI,tag);shape.setAttribute('points',pts.map(([x,y])=>x*640+','+y*360).join(' '));shape.setAttribute('stroke','#69b2ff');shape.setAttribute('stroke-width','3');shape.setAttribute('fill',tag==='polygon'?'#1479ed33':'none');area.append(shape);
+      for(const [x,y] of pts){const dot=document.createElementNS(area.namespaceURI,'circle');dot.setAttribute('cx',x*640);dot.setAttribute('cy',y*360);dot.setAttribute('r','5');dot.setAttribute('fill','#fff');area.append(dot)}
+      if(kind.value==='line'&&pts.length===2){const [[x,y],[u,v]]=pts, len=Math.hypot(u-x,v-y);if(len>.001){const cx=(x+u)/2,cy=(y+v)/2,nx=-(v-y)/len*.075,ny=(u-x)/len*.075;area.append(svgText(cx-nx,cy-ny,'−'),svgText(cx+nx,cy+ny,'+'))}}
+      status.textContent=pts.length+' points · '+(kind.value==='line'?'2 required':'3–12 required');
+    }
+    const still=make('canvas');still.width=640;still.height=360;still.hidden=true;
+    const surface=make('div','','pro-zone-surface');surface.append(still,area);
+    const capture=button('Capture camera frame',async()=>{const name=cam.value;capture.disabled=true;try{await Eagle.captureStill(name,still);if(cam.value===name){still.hidden=false;surface.classList.add('with-frame')}}catch(e){status.textContent=e.message}finally{capture.disabled=false}});
+    const undo=button('Undo point',()=>{pts.pop();draw()}),clear=button('Clear points',()=>{pts=[];draw()});
+    area.addEventListener('pointerup',e=>{const bounds=area.getBoundingClientRect();if(!bounds.width||!bounds.height||pts.length>=(kind.value==='line'?2:12))return;pts.push([Math.max(0,Math.min(1,(e.clientX-bounds.left)/bounds.width)),Math.max(0,Math.min(1,(e.clientY-bounds.top)/bounds.height))]);draw()});
+    kind.addEventListener('change',()=>{pts=[];draw()});cam.addEventListener('change',()=>{pts=[];still.hidden=true;surface.classList.remove('with-frame');draw()});draw();
+    return {node:surface,capture,undo,clear,status,value:()=>pts}
+  }
+  function scheduleEditor(initial){
+    const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'], grid=make('div','','pro-week'), data=Array.from({length:7},(_,d)=>Array.from({length:24},(_,h)=>initial?.[d]?.[h]==='0'?0:1)), controls=[];
+    grid.append(make('span',''));for(let h=0;h<24;h++)grid.append(make('span',h%3===0?String(h):''));
+    for(let d=0;d<7;d++){grid.append(make('span',days[d]));controls[d]=[];for(let h=0;h<24;h++){const b=button('',()=>{data[d][h]=1-data[d][h];b.setAttribute('aria-pressed',String(!!data[d][h]))});b.setAttribute('aria-label',days[d]+' '+h+':00');b.setAttribute('aria-pressed',String(!!data[d][h]));controls[d][h]=b;grid.append(b)}}
+    return {grid,value:()=>data.map(row=>row.join('')),setAll:on=>{for(let d=0;d<7;d++)for(let h=0;h<24;h++){data[d][h]=on?1:0;controls[d][h].setAttribute('aria-pressed',String(!!on))}}}
+  }
+ async function alarms(){
+   const s=$('page-alarm');s.querySelectorAll('.alarm-workspace,.pro-columns,.pro-rule-editor').forEach(x=>x.remove());
+   const epoch=pageEpoch, workspace=make('div','','alarm-workspace'), tabs=make('div','','pro-tabs alarm-tabs'), toolbar=make('div','','alarm-toolbar');
+   tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Alarm sections');
+   const inbox=card('Alarm Inbox','Unacknowledged rule alarms; acknowledge after review.'),
+     records=card('Alarm Records','Recent rule alarms, including acknowledged records.'),
+     system=card('System Alerts','Recorder, camera and storage diagnostics. Read notifications using the Alerts badge above.'),
+     rules=card('Rules','Configure local detection conditions, active hours and browser sound. Rules use the existing AI tracker.');
+   const panels={inbox,records,system,rules}, panelTitles={inbox:'Alarm Inbox',records:'Alarm Records',system:'System Alerts',rules:'Rules'};
+   const tabButtons={}, tableBoxes={}, messages={};let active='inbox',request=0,busy=false,saving=false,configReady=false;
+   cfg=null;
+   const armState=make('span','Reading rules…','pro-chip'), newRule=button('New rule',()=>{selectTab('rules');editRule(null)},'primary');
+   newRule.disabled=true;toolbar.append(armState,newRule);workspace.append(toolbar,tabs);
+   for(const key of Object.keys(panels)){
+      const panel=panels[key], b=button(panelTitles[key],()=>selectTab(key));b.dataset.alarmTab=key;
+      b.id='alarmTab-'+key;b.setAttribute('role','tab');b.setAttribute('aria-controls','alarmPanel-'+key);b.setAttribute('aria-selected','false');
+      b.addEventListener('keydown',e=>{const keys=Object.keys(panels),i=keys.indexOf(key);let next;if(e.key==='ArrowRight')next=keys[(i+1)%keys.length];else if(e.key==='ArrowLeft')next=keys[(i+keys.length-1)%keys.length];else if(e.key==='Home')next=keys[0];else if(e.key==='End')next=keys[keys.length-1];else return;e.preventDefault();selectTab(next);tabButtons[next].focus()});
+      tabButtons[key]=b;tabs.append(b);panel.id='alarmPanel-'+key;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',b.id);
+      panel.classList.add('alarm-panel');workspace.append(panel);
+      const box=make('div','','alarm-scroll');box.id='alarmTable-'+key;box.tabIndex=0;box.setAttribute('role','region');box.setAttribute('aria-label',panelTitles[key]+' table');tableBoxes[key]=box;
+      const status=make('p','','pro-status alarm-status');status.setAttribute('role','status');messages[key]=status;
+   }
+   const form=make('dialog','','pro-card pro-rule-editor');workspace.append(form);s.append(workspace);
+   const camerasForRules=Object.keys(cameras||{}).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+   const cameraFilter=select([['','All cameras'],...camerasForRules.map(n=>[n,channelName(n)])]);
+   cameraFilter.setAttribute('aria-label','Filter by camera');const ackFilter=select([['all','All statuses'],['open','Unacknowledged'],['acked','Acknowledged']]);ackFilter.setAttribute('aria-label','Filter by acknowledgment');
+   const recordControls=make('div','','alarm-filters');recordControls.append(cameraFilter,ackFilter,button('Refresh',()=>refresh(true)));
+   cameraFilter.onchange=ackFilter.onchange=()=>refresh(true);
+   inbox.append(tableBoxes.inbox,messages.inbox);records.append(recordControls,tableBoxes.records,messages.records);
+   system.append(tableBoxes.system,messages.system);
+   const armed=check(false);armed.disabled=true;armed.setAttribute('aria-label','Arm local alarm rules');
+   const armedRow=row('Arm alarm rules',armed);rules.append(armedRow,make('p','Disarming rules does not disable cameras, AI detection or recordings. Only these rule alarms pause.'),tableBoxes.rules,messages.rules);
+   armed.onchange=()=>setCfg({armed:armed.checked});
+   const conditionName={line:'Line crossing',enter:'Enter area',exit:'Exit area',dwell:'Dwell'};
+   const directionName={negative_to_positive:'− → +',positive_to_negative:'+ → −',enter:'Entered',exit:'Exited',dwell:'Dwell'};
+   const date=at=>{const t=Number(at);return Number.isFinite(t)&&t>0?new Date(t*1000).toLocaleString():'—'};
+   function selectTab(name){
+      if(!panels[name])return;active=name;request++;busy=false;
+      for(const [id,panel] of Object.entries(panels)){const on=id===name;panel.hidden=!on;tabButtons[id].classList.toggle('active',on);tabButtons[id].setAttribute('aria-selected',String(on));tabButtons[id].tabIndex=on?0:-1}
+      refresh(true);
+   }
+   function tableFor(key,labels,rows,empty){
+      const box=tableBoxes[key],scroll=box.scrollTop;box.replaceChildren();
+      if(!rows.length){box.append(make('p',empty,'alarm-empty'));return}
+      const t=make('table','','pro-table alarm-table'),h=make('thead'),head=make('tr'),body=make('tbody');
+      for(const label of labels){const th=make('th',label);th.setAttribute('scope','col');head.append(th)}h.append(head);for(const tr of rows)body.append(tr);t.append(h,body);box.append(t);box.scrollTop=scroll;
+   }
+   function emptyRules(){
+      const box=tableBoxes.rules;box.replaceChildren();
+      const e=make('div','','alarm-empty-rule');
+      e.append(make('strong','No alarm rules yet'),make('p',camerasForRules.length?'Add the first tripwire or area rule. It will start evaluating when armed and the camera has AI detection enabled.':'Register a camera and enable AI detection before configuring rules.'));
+      const b=button('Add your first rule',()=>editRule(null),'primary');b.disabled=!camerasForRules.length;e.append(b);box.append(e);
+   }
+   function renderRules(){
+      if(epoch!==pageEpoch||!cfg)return;configReady=true;armed.disabled=saving;armed.checked=cfg.armed===true;newRule.disabled=saving||!camerasForRules.length;
+      armState.textContent=cfg.armed?'Armed':'Disarmed';armState.classList.toggle('ok',cfg.armed);armState.classList.toggle('alert',!cfg.armed);
+      if(!cfg.rules?.length){emptyRules();return}
+      const rows=cfg.rules.map(r=>{
+         const tr=make('tr'), name=make('td'), cond=make('td'), action=make('td'), edits=make('td');
+         name.append(make('strong',r.name),make('small',r.enabled?'Enabled':'Disabled','alarm-sub'));
+         cond.append(make('strong',conditionName[r.kind]||r.kind),make('small',(r.classes||[]).join(', ')+' · ≥'+r.confidence+'% · min '+Number((r.min_area??.002)*100).toFixed(1)+'%','alarm-sub'));
+         cond.append(make('small',(r.kind==='line'?(directionName[r.direction]||'Both directions')+' · ':r.kind==='dwell'?r.dwell+'s dwell · ':'')+r.cooldown+'s cooldown','alarm-sub'));
+         action.append(make('span','Local alarm log','pro-chip'),make('small',r.browser_sound!==false?'Browser sound allowed':'Silent in browser','alarm-sub'));
+         edits.append(button('Edit',()=>editRule(r)),button('Delete',()=>{if(confirm('Delete this alarm rule? Existing alarm records will remain.'))setCfg({rules:cfg.rules.filter(x=>x.id!==r.id)})}));
+         tr.append(name,make('td',camerasForRules.includes(r.camera)?channelName(r.camera):r.camera+' (removed)'),cond,action,edits);return tr;
+      });
+      tableFor('rules',['Rule','Camera','Conditions','Actions',''],rows,'No rules.');
+   }
+   async function setCfg(next,closeEditor=false){
+      if(!configReady||saving)return false;saving=true;armed.disabled=true;newRule.disabled=true;stateStatus(messages.rules,'Saving settings…');
+      const editorStatus=form.querySelector('.pro-editor-status'), saveButton=form.querySelector('button[type=submit]');
+      if(saveButton)saveButton.disabled=true;if(editorStatus)stateStatus(editorStatus,'Saving…');
+      try{const result=await api('/api/eagle/alarm-settings',next);if(epoch!==pageEpoch)return false;cfg=result;stateStatus(messages.rules,'Settings saved.');if(closeEditor&&form.open){form.close();form.replaceChildren()}return true}
+      catch(e){if(epoch===pageEpoch){stateStatus(messages.rules,e.message,true);if(form.open&&editorStatus)stateStatus(editorStatus,e.message,true)}return false}
+      finally{saving=false;if(epoch===pageEpoch){renderRules();if(form.open&&saveButton)saveButton.disabled=false}}
+   }
+   function editRule(rule){
+      if(!configReady||saving||!camerasForRules.length)return;form.replaceChildren();const r=rule||{}, f=make('form','','pro-form'),
+      label=input('text',r.name||''),cam=select(camerasForRules.map(n=>[n,channelName(n)])),
+      kind=select([['line','Line crossing'],['enter','Enter area'],['exit','Exit area'],['dwell','Dwell']]),enabled=check(r.enabled!==false),
+      confidence=input('number',r.confidence??60,20,100),size=input('number',Number(((r.min_area??.002)*100).toFixed(3)),0,100),
+      cooldown=input('number',r.cooldown??30,0,3600),dwell=input('number',r.dwell??5,2,1800),
+      direction=select([['both','Both directions'],['negative_to_positive','− → +'],['positive_to_negative','+ → −']]),sound=check(r.browser_sound!==false);
+      label.required=true;label.maxLength=80;cam.required=true;size.step='.001';for(const i of [confidence,cooldown,dwell,size])i.required=true;
+      if(r.camera&&!camerasForRules.includes(r.camera)){const missing=make('option',r.camera+' (removed)');missing.value=r.camera;missing.disabled=true;cam.prepend(missing)}
+      cam.value=r.camera||camerasForRules[0];kind.value=r.kind||'line';direction.value=r.direction||'both';
+      const classes=make('div','','checks');for(const cl of ['person','car','truck','bus','motorcycle','bicycle','pet']){const cb=check((r.classes||['person']).includes(cl));cb.value=cl;classes.append(field(cl,cb))}
+      const z=zoneEditor(r.points,kind,cam),sch=scheduleEditor(r.schedule);
+      const editTitle=make('div','','pro-title');editTitle.append(make('h3',rule?'Edit alarm rule':'New alarm rule'),button('Close',()=>form.close()));
+      const formMsg=make('p','','pro-status pro-editor-status');formMsg.setAttribute('role','status');
+      const conditionHelp=make('p','','alarm-rule-help'), dwellField=field('Dwell (seconds)',dwell),directionField=field('Direction',direction);
+      function reflectKind(){
+         directionField.hidden=kind.value!=='line';direction.disabled=kind.value!=='line';dwellField.hidden=kind.value!=='dwell';dwell.disabled=kind.value!=='dwell';
+         conditionHelp.textContent=kind.value==='line'?'A tracked object crosses the drawn line. Direction refers to the − and + sides shown on the frame.':
+            kind.value==='enter'?'A tracked object enters the polygon. An object already inside does not count as an entry.':
+            kind.value==='exit'?'A tracked object exits the polygon.':'A tracked object remains inside the polygon for the chosen number of seconds.';
+      }
+      kind.addEventListener('change',reflectKind);reflectKind();
+      const geomTools=make('div','','alarm-filters');geomTools.append(z.capture,z.undo,z.clear);
+      const actions=make('section','','alarm-rule-actions');actions.append(make('h4','Actions'),make('p','Always: create an alarm record and a diagnostic log entry. Recording follows the existing camera recording policy.'),
+         row('Browser alarm sound',sound),make('p','The tone plays only when Alarm sound is enabled and unlocked in Audio settings. No email, relay or other external action is configured here.'));
+      const scheduleTools=make('div','','alarm-filters');scheduleTools.append(button('All hours',()=>sch.setAll(true)),button('Clear hours',()=>sch.setAll(false)));
+      f.append(editTitle,make('h4','Rule'),field('Rule name',label),field('Camera',cam),row('Enabled',enabled),make('h4','Trigger conditions'),
+         field('Type',kind),conditionHelp,make('strong','Object classes'),classes,field('Minimum confidence (%)',confidence),
+         field('Minimum object area (% of image)',size),field('Cooldown (seconds)',cooldown),dwellField,directionField,
+         make('p','Rule coordinates use the bottom center of the AI object box. Camera AI detection and matching object classes must be enabled; motion masks can limit inference.'),
+         make('strong','Draw geometry'),make('p','Capture the camera still, then click line endpoints or polygon vertices.'),geomTools,z.node,z.status,
+         make('h4','Schedule'),make('p','Active hours in recorder local time.'),scheduleTools,sch.grid,actions);
+      const save=make('button','Save rule','primary');save.type='submit';f.append(formMsg,save,button('Cancel',()=>form.close()));
+      f.onsubmit=e=>{
+         e.preventDefault();const obj={id:r.id,name:label.value.trim(),camera:cam.value,kind:kind.value,enabled:enabled.checked,
+          classes:[...classes.querySelectorAll('input:checked')].map(x=>x.value),points:z.value(),
+          direction:kind.value==='line'?direction.value:'both',confidence:Number(confidence.value),min_area:Number(size.value)/100,
+          cooldown:Number(cooldown.value),dwell:Number(dwell.value),schedule:sch.value(),browser_sound:sound.checked};
+         if(!obj.name||!camerasForRules.includes(obj.camera)||!obj.classes.length||(obj.kind==='line'?obj.points.length!==2:obj.points.length<3))
+            return stateStatus(formMsg,'Enter a name, registered camera, classes and valid geometry.',true);
+         if(!obj.id)delete obj.id;const next=[...cfg.rules.filter(x=>x.id!==obj.id),obj];setCfg({rules:next},true);
+      };
+      form.append(f);if(!form.open)form.showModal()
+   }
+   function alarmRows(rows,key){
+     return rows.map(r=>{
+       const tr=make('tr'),ruleCell=make('td'), trigger=make('td'),stateCell=make('td'), action=make('td');
+       const ack=!!r.acknowledged;
+       ruleCell.append(make('strong',r.rule_name||r.name||'Alarm'),make('small',conditionName[r.kind]||r.kind,'alarm-sub'));
+       trigger.append(make('strong',(r.label||'Object')+' · '+Math.round(Number(r.score)||0)+'%'),make('small',directionName[r.direction]||'','alarm-sub'));
+       stateCell.append(make('span',ack?'Acknowledged':'New','pro-chip '+(ack?'ok':'alert')));
+       if(ack&&r.acknowledged_by)stateCell.append(make('small',r.acknowledged_by+' · '+date(r.acknowledged_at),'alarm-sub'));
+       if(!ack){const b=button('Acknowledge',async()=>{b.disabled=true;try{await api('/api/eagle/alarm-ack',{id:r.id});if(epoch===pageEpoch){stateStatus(messages[key],'Acknowledged.');refresh(true)}}catch(e){if(epoch===pageEpoch){stateStatus(messages[key],e.message,true);b.disabled=false}}});action.append(b)}
+       tr.append(make('td',date(r.at),'alarm-time'),make('td',r.camera?channelName(r.camera):'System'),ruleCell,trigger,stateCell,action);return tr;
+     });
+   }
+   async function refresh(force=false){
+     const key=active;if(epoch!==pageEpoch||document.hidden||key==='rules'||(busy&&!force))return;
+     const seq=++request;busy=true;const status=messages[key];
+     try{
+       if(key==='system'){
+         const rows=await api('/api/eagle/system-alarms');if(seq!==request||epoch!==pageEpoch||active!==key)return;
+         if(!Array.isArray(rows))throw Error('Invalid alert data.');
+         tableFor(key,['Time','Source','Event','Severity','Detail'],rows.map(r=>{const tr=make('tr');tr.append(make('td',date(r.at),'alarm-time'),make('td',r.source||'System'),make('td',String(r.event||'Alert').replaceAll('_',' ')),make('td',r.level||'—'),make('td',r.detail||'','alarm-detail-cell'));return tr}),'No system alerts.');
+         stateStatus(status,rows.length?'Showing '+rows.length+' recent system alerts.':'No system alerts.');
+       }else{
+         const q=new URLSearchParams({ack:key==='inbox'?'open':ackFilter.value,limit:'100'});
+         if(key==='records'&&cameraFilter.value)q.set('camera',cameraFilter.value);
+         const payload=await api('/api/eagle/alarms?'+q);if(seq!==request||epoch!==pageEpoch||active!==key)return;
+         const rows=Array.isArray(payload)?payload:payload.events||payload.alarms||[];
+         tableFor(key,['Time','Camera','Rule','Trigger','Status',''],alarmRows(rows,key),key==='inbox'?'No unacknowledged alarms.':'No matching alarm records.');
+         stateStatus(status,rows.length?'Showing '+rows.length+' recent '+(key==='inbox'?'unacknowledged alarms.':'alarm records.'):(key==='inbox'?'You are all caught up.':'No matching records.'));
+       }
+     }catch(e){if(seq===request&&epoch===pageEpoch&&active===key){stateStatus(status,e.message,true)}}
+     finally{if(seq===request)busy=false}
+   }
+   selectTab('inbox');
+   try{const result=await api('/api/eagle/alarm-settings');if(epoch===pageEpoch){cfg=result;renderRules();if(!cfg.rules?.length&&active==='inbox'){selectTab('rules')}}}
+   catch(e){if(epoch===pageEpoch){armState.textContent='Rules unavailable';stateStatus(messages.rules,e.message,true)}}
+   if(epoch===pageEpoch)poll=setInterval(()=>refresh(),5000)
  }
  async function sftpPage(){
    const box=$('proSftpBody');if(!box)return;
