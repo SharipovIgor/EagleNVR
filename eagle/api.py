@@ -491,6 +491,10 @@ def dispatch(h,web):
             if path=='/api/eagle/nas-shares':
                 try:return h.reply(nas.shares(data))
                 except ValueError as e:return h.reply({'error':str(e)},400)
+            if path=='/api/eagle/smart-search':
+                if not h.web_identity or h.web_identity!=webssh.identity(h.user,web.users().get(h.user)):
+                    return h.reply({'error':'Sign in again.'},403)
+                return h.reply(semantic.smart_search_plan(data))
             if path=='/api/eagle/summary':
                 if not h.web_identity or h.web_identity!=webssh.identity(h.user,web.users().get(h.user)):
                     return h.reply({'error':'Sign in again.'},403)

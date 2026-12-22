@@ -1443,12 +1443,70 @@ const Eagle=(()=>{
     }
     return {found,deleted,failed,capped}
   }
+  // Text-only Smart Search; use stored detector/OCR/semantic metadata, not video decoding.
+  let smartPlan=null,smartRun=0;
+  function localSmartPlan(query){
+    let q=query.toLowerCase().normalize('NFKC'),labels=[],terms=[];
+    const camera=q.match(/(?:camera|cam|channel|камер[а-еуы])\s*(\d{1,3})\b/u);
+    if(camera)q=q.replace(camera[0],' ');
+    const time=(pattern)=>{const m=q.match(pattern);if(!m)return '';q=q.replace(m[0],' ');return m[1].padStart(2,'0')+':'+m[2]};
+    const after=time(/(?:after|from|после|с)\s*([01]?\d|2[0-3]):([0-5]\d)/u);
+    const before=time(/(?:before|until|до)\s*([01]?\d|2[0-3]):([0-5]\d)/u);
+    const words=q.match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu)||[];
+    const stop=new Set('find show search me all any the a an of on in at for events event and or please with by from to what looking for recorded detected detection happened today yesterday найди найти покажи мне все любых на в по и или с за где что события событие сегодня вчера был была были который которые обнаружен обнаружены пожалуйста'.split(' '));
+    const aliases=[
+      ['person',/^(person|persons|people|human|humans|man|men|woman|women|человек\p{L}*|люд\p{L}*|мужчин\p{L}*|женщин\p{L}*)$/u],
+      ['car',/^(car|cars|автомобил\p{L}*|машин\p{L}*)$/u],
+      ['truck',/^(truck|trucks|грузовик\p{L}*)$/u],['bus',/^(bus|buses|автобус\p{L}*)$/u],
+      ['bicycle',/^(bike|bikes|bicycle|bicycles|велосипед\p{L}*)$/u],
+      ['motorcycle',/^(motorcycle|motorcycles|мотоцикл\p{L}*)$/u],
+      ['pet',/^(pet|pets|animal|animals|животн\p{L}*)$/u],
+      ['face',/^(face|faces|лицо|лица|лиц)$/u],['license_plate',/^(plate|plates|номер\p{L}*)$/u],
+      ['motion',/^(motion|движени\p{L}*)$/u]];
+    for(const w of words){
+      if(stop.has(w)||w==='license'||w==='licence')continue;
+      const a=aliases.find(([,re])=>re.test(w));if(a){labels.push(a[0]);continue}
+      if(/^(dog|dogs|собак\p{L}*)$/u.test(w)){labels.push('pet');terms.push('dog');continue}
+      if(/^(cat|cats|кошк\p{L}*|кот\p{L}*)$/u.test(w)){labels.push('pet');terms.push('cat');continue}
+      terms.push(w)
+    }
+    return {labels:[...new Set(labels)],terms:[...new Set(terms)],camera:camera?'cam'+Number(camera[1]):'',after,before};
+  }
+  function smartMatches(e,plan,nameOf,resultOf,timeOf){
+    if(!plan)return true;
+    const semanticLabels=e.label==='semantic'?localSmartPlan(e.description||'').labels:[];
+    if(plan.labels.length&&!plan.labels.includes(e.label)&&!plan.labels.includes(e.nearby?.label)&&!semanticLabels.some(x=>plan.labels.includes(x)))return false;
+    if(plan.camera&&e.camera!==plan.camera)return false;
+    const time=timeOf(e.at);if(plan.after&&time<plan.after||plan.before&&time>plan.before)return false;
+    const hay=[e.camera,nameOf(e.camera),e.label,resultOf(e),e.description,e.detail,e.plate,e.nearby?.description,e.nearby?.detail,e.nearby?.plate].join(' ').toLowerCase().normalize('NFKC');
+    return plan.terms.every(term=>hay.includes(term.toLowerCase().normalize('NFKC')));
+  }
+  function smartLocalTime(at){
+    const parts=new Intl.DateTimeFormat('en-GB',{timeZone:EagleRegional.settings().timezone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(at*1000);
+    return parts.find(p=>p.type==='hour').value+':'+parts.find(p=>p.type==='minute').value;
+  }
+  async function smartSearch(query,date,model=false){
+    query=query.trim();if(!query||query.length>500)throw Error('Enter a search query (up to 500 characters).');
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>localDay()||!Number.isFinite(EagleRegional.dayBounds(date)[0]))throw Error('Choose a valid date.');
+    const id=++smartRun;let plan=localSmartPlan(query),mode='Local AI event index';
+    if(model&&currentRole==='admin'){
+      try{const r=await api('/api/eagle/smart-search',{query,consent:true});if(r.available){plan=r;mode='AI interpreted query'}else mode+=' · No language model configured'}
+      catch{mode+=' · Model unavailable'}
+    }
+    if(id!==smartRun||page!=='events')return;
+    if(!plan.labels.length&&!plan.terms.length&&!plan.camera&&!plan.after&&!plan.before)throw Error('Describe an object, camera, or event to find.');
+    smartPlan={...plan,mode};eventTypeFilter='';eventCameraFilter='';eventPageIndex=0;
+    el('evQuery').value=query;el('evDate').value=date;syncDateButtons('ev',el('evDate'));
+    try{sessionStorage.setItem('eagle.events.date',date)}catch{}
+    await eventSearch();
+  }
   function renderEvents(resetScroll=false){
     const rows=el('evRows'),scroll=rows.closest('.ev-table'),scrollTop=resetScroll?0:scroll?.scrollTop||0;rows.replaceChildren();
     const raw=el('evQuery').value.toLowerCase().trim();
     const normalized=raw.replace(/(?:camera|cam|channel|камера|камере|камеры)\s*(\d+)/g,'cam$1').replace(/люди|человек|people|persons/g,'person').replace(/машины|машина|автомобиль|cars/g,'car').replace(/движение/g,'motion').replace(/собака|кошка|dog|cat/g,'pet');
     const tokens=normalized.split(/[\s,]+/).filter(t=>t&&!['and','on','in','show','events','event','и','на','покажи','события'].includes(t));
-    const found=eventViewRows(eventCache,eventTypeFilter,eventCameraFilter,tokens,eventSort,channelName,eventResult);
+    const cache=smartPlan?eventCache.filter(e=>smartMatches(e,smartPlan,channelName,eventResult,smartPlan.after||smartPlan.before?smartLocalTime:()=>'')):eventCache;
+    const found=eventViewRows(cache,eventTypeFilter,eventCameraFilter,smartPlan?[]:tokens,eventSort,channelName,eventResult);
     const visible=eventPageSlice(found,eventPageIndex,EVENT_PAGE_SIZE);eventPageIndex=visible.index;
     for(const e of visible.items){
       const tr=node('tr'),url=e.recording?recordingUrl(e.camera,e.recording,e.at):'#evDialog';
@@ -1468,13 +1526,13 @@ const Eagle=(()=>{
     const today=localDay();
     if(eventPager){eventPager.pager.hidden=visible.pages<=1;eventPager.prev.disabled=visible.index===0;eventPager.next.disabled=visible.index>=visible.pages-1;eventPager.range.textContent=(visible.total?visible.begin+1:0)+'–'+visible.end+' of '+visible.total}
     refreshEventHeaders();
-    el('evStatus').textContent=found.length+' matching AI events'+(el('evDate').value===today?' · Live':'')+(visible.pages>1?' · Showing '+(visible.begin+1)+'–'+visible.end:'')+(eventFailures?' · Some channels or storage unavailable':'')+(eventCapped?' · Event history query limit reached':'');
+    el('evStatus').textContent=found.length+' matching AI events'+(el('evDate').value===today?' · Live':'')+(visible.pages>1?' · Showing '+(visible.begin+1)+'–'+visible.end:'')+(eventFailures?' · Some channels or storage unavailable':'')+(eventCapped?' · Event history query limit reached':'')+(smartPlan?' · '+smartPlan.mode:'');
   }
   let eventFailures=0;
   async function eventPage(){
     eventReady=true;mountEventHeaders();cameraChecks();typeChecks();
     const field=el('evDate'),implicit=prepareDate(field,'eagle.events.date');dateControls('ev',field,'eagle.events.date',eventSearch);
-    el('evSearch').onclick=()=>eventSearch();el('evQuery').oninput=()=>{eventPageIndex=0;renderEvents(true)};
+    el('evSearch').onclick=()=>eventSearch();el('evQuery').oninput=()=>{smartRun++;smartPlan=null;eventPageIndex=0;renderEvents(true)};
     const library=el('evLibrary'),dialog=el('evLibraryDialog');
     library.hidden=currentRole!=='admin';
     library.onclick=()=>{dialog.showModal();loadLibrary()};
@@ -1990,5 +2048,5 @@ const Eagle=(()=>{
     }
   }
   init();
-  return {captureStill:maskStill,enter,leave,role,refreshOpsAlerts:opsAlerts,storageDestinations:nas=>storageDestinations?.(nas),clearStorageDestinations};
+  return {captureStill:maskStill,enter,leave,role,smartSearch,refreshOpsAlerts:opsAlerts,storageDestinations:nas=>storageDestinations?.(nas),clearStorageDestinations};
 })();

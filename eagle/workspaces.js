@@ -17,6 +17,31 @@ const EagleWorkspaces=(()=>{
  const icons=(kind)=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 32 32');s.setAttribute('aria-hidden','true');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d',paths[kind]);s.append(p);return s};
  const titles={alarm:['Alarm','Rules and activity'],display:['Display','Layout and automatic tour'],audio:['Audio','Live sound and alarm tones'],backup:['Backup & Restore','Export recorder settings'],health:['Operations','Diagnostics and maintenance'],camera:['Device Manager','Cameras and configuration'],storage:['Storage & Recording','Disk management and schedules'],security:['Security','Audit, updates and WebSSH']};
  let requested=null, pageEpoch=0, poll=null, cfg=null, alarmSeen=null, audio=null, tour=null, soundPoll=null, tourPrefs=null,tourPrefsKey=null;
+ // A native modal keeps the search lightweight and accessible on desktop/mobile.
+ function openSmartSearch(){
+   const t=s=>globalThis.EagleI18n?.t(s)??s;
+   const dialog=make('dialog','','smart-search-dialog'),form=make('form','','smart-search-form');
+   dialog.setAttribute('aria-labelledby','smartSearchTitle');
+   const title=make('h2',t('Smart Search'));title.id='smartSearchTitle';
+   const query=make('textarea');query.required=true;query.maxLength=500;query.rows=3;query.placeholder=t('Example: cars on camera 2 after 15:00');query.value=$('evQuery').value;
+   const date=input('date',$('evDate').value||EagleRegional.day());date.required=true;date.max=EagleRegional.day();
+   const note=make('p','Searches stored AI detections and descriptions. No video is reprocessed.','smart-search-note');
+   const model=check(false),modelLabel=make('label','','smart-search-provider');modelLabel.append(model,make('span','Use configured AI provider (send query text only)'));modelLabel.hidden=true;
+   const status=make('p','','pro-status');status.setAttribute('role','status');
+   const close=button(t('Cancel'),()=>dialog.close()),submit=button(t('Search'),null,'primary');submit.type='submit';
+   const actions=make('div','','bar');actions.append(close,submit);
+   form.append(title,field(t('What do you want to find?'),query),field(t('Date'),date),note,modelLabel,status,actions);
+   dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+   dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}});
+   form.onsubmit=async e=>{e.preventDefault();submit.disabled=true;status.textContent=t('Searching…');try{await Eagle.smartSearch(query.value,date.value,model.checked);if(dialog.open)dialog.close()}catch(err){status.textContent=err.message;submit.disabled=false}};
+   dialog.showModal();query.focus();
+   if(currentRole==='admin')api('/api/eagle/semantic').then(c=>{
+     if(!dialog.open)return;
+     if(c.enabled&&c.model){modelLabel.hidden=false;note.textContent='Optional AI interprets your query. Only the text you type is sent; matching occurs locally.';
+       try{model.checked=['localhost','127.0.0.1','[::1]'].includes(new URL(c.url).hostname)&&['ollama','lmstudio','custom'].includes(c.provider)}catch{}
+     }else note.textContent='No language model configured. Search uses the local AI event index; configure a model in AI & Event settings for language-model interpretation.';
+   }).catch(()=>{});
+ }
  const stateStatus=(e,msg,bad=false)=>{e.textContent=msg;e.classList.toggle('pro-error',bad)};
  function tile(key,group){const [title,desc]=titles[key].map(v=>globalThis.EagleI18n?.t(v)??v);const t=make('button','','e-tile');t.type='button';t.dataset.home=key;if(group==='admin')t.dataset.proAdmin='';const i=make('span','','pro-tile-icon');i.append(icons(key));t.append(i,make('strong',title),make('small',desc));return t}
  function newPage(name,description){const s=make('section','','page pro-workspace');s.id='page-'+name;s.hidden=true;const top=make('div','','pro-title');const text=make('div');text.append(make('h2',globalThis.EagleI18n?.t(titles[name][0])??titles[name][0]),make('p',description));top.append(text);s.append(top);return s}
@@ -41,7 +66,7 @@ const EagleWorkspaces=(()=>{
    const library=button((globalThis.EagleI18n?.t('Recognition Library')??'Recognition Library'),()=>$('evLibrary').click());library.dataset.proAdmin='';
    const status=$('evStatus'), title=head.querySelector('h2'), titleGroup=title?.parentElement;
    const tabs=make('div','','pro-tabs event-overview-tabs');
-   const search=button((globalThis.EagleI18n?.t('Smart Search')??'Smart Search'),()=>{},'active');search.setAttribute('aria-current','page');
+   const search=button((globalThis.EagleI18n?.t('Smart Search')??'Smart Search'),openSmartSearch,'active');search.setAttribute('aria-current','page');
    tabs.append(search,library);toolbar.append(tabs,status);head.before(toolbar);titleGroup?.remove();
    head.classList.add('event-search-toolbar');
    const libraryTitle=$('evLibraryDialog')?.querySelector('h2');if(libraryTitle)libraryTitle.textContent=(globalThis.EagleI18n?.t('Recognition Library')??'Recognition Library');

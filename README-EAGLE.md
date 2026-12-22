@@ -223,3 +223,17 @@ synchronization; an existing explicitly configured custom server is not
 silently replaced. On Proxmox LXC, chrony runs without stepping the shared clock;
 the Proxmox host must itself be synchronized. The Security and Backup & Restore
 destinations are standalone Administration tiles.
+
+### Smart Search
+
+The AI Events **Smart Search** dialog accepts a description and recorder-local
+date, then searches the existing event index (object types, camera, time,
+recognized plate text, and stored descriptions). With **AI & Event → Semantic
+Analysis** configured and enabled, the existing model/provider can interpret the
+query into validated filters. Only the query text is sent to the provider for
+this explicit action; footage and event metadata remain local. With no model,
+or if a request fails, a lightweight local query parser is used and the mode
+is shown alongside the event count. Search does not decode old recordings or
+infer attributes that have not been stored; visual details such as color require
+existing semantic descriptions. No additional API key or model configuration
+is required.

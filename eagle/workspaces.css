@@ -326,3 +326,15 @@ dialog .form-actions,dialog .bar{flex-wrap:wrap}
 @media(max-width:700px){#page-events .event-overview-toolbar{gap:8px}#page-events #evStatus{font-size:14px}}
 #page-events .event-overview-tabs{margin:0;flex:0 1 auto}
 @media(max-width:700px){#page-events .event-overview-tabs{width:auto;max-width:100%}}
+
+.smart-search-dialog{width:min(520px,calc(100vw - 24px));max-width:100%;padding:20px}
+.smart-search-form{display:grid;gap:13px}
+.smart-search-form h2{margin:0;font-size:21px}
+.smart-search-form label{display:grid;gap:6px}
+.smart-search-form textarea,.smart-search-form input[type=date]{width:100%;max-width:100%;min-width:0}
+.smart-search-form textarea{min-height:84px;resize:vertical}
+.smart-search-form .smart-search-provider{display:flex;align-items:center;gap:8px}
+.smart-search-form .smart-search-provider[hidden]{display:none}
+.smart-search-note,.smart-search-form .pro-status{font-size:12px;line-height:1.45;margin:0;color:var(--muted)}
+.smart-search-form .bar{justify-content:flex-end;margin:0}
+@media(max-width:700px){.smart-search-dialog{padding:15px}}
