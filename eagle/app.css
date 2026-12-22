@@ -768,3 +768,8 @@ tr[data-table-filter-hidden=true]{display:none!important}
 .operations-journals .log-filter-bar label,.operations-toolbar label{display:grid;gap:5px;margin:0;align-content:end}
 .operations-journals .log-filter-bar :is(input,select,button),.operations-toolbar :is(input,select,button){min-height:36px}
 .operations-toolbar .operations-count{align-self:flex-end;padding-bottom:9px}
+
+.operations-mode{display:grid;gap:5px;align-content:end;flex:none}
+.operations-mode strong{font-size:12px;line-height:1.25;color:var(--muted);font-weight:650}
+#opsJournalSwitch{min-height:36px;min-width:105px;border-radius:9px;color:var(--accent);border-color:var(--line)}
+.operations-toolbar>.operations-log-toolbar,.operations-toolbar>.operations-alert-toolbar{align-items:flex-end;flex-wrap:wrap;gap:9px;margin:0;min-width:0}

@@ -27,10 +27,19 @@ _SCHEMA = (
         read_at REAL NOT NULL, PRIMARY KEY(username,event_id,event_at)
     )""",
     "CREATE INDEX IF NOT EXISTS alert_receipts_event ON alert_receipts(event_id,event_at)",
+    """CREATE TABLE IF NOT EXISTS alert_dismissals (
+        username TEXT NOT NULL, event_id INTEGER NOT NULL, event_at REAL NOT NULL,
+        dismissed_at REAL NOT NULL, PRIMARY KEY(username,event_id,event_at)
+    )""",
+    "CREATE INDEX IF NOT EXISTS alert_dismissals_event ON alert_dismissals(event_id,event_at)",
     "CREATE INDEX IF NOT EXISTS events_alert_kind_at ON events(event,at,id)",
 )
 _EVENT_FILTER = 'e.event IN (' + ','.join('?' for _ in ALERT_EVENTS) + ') AND e.at>=?'
-_UNREAD = _EVENT_FILTER + """ AND NOT EXISTS (
+_VISIBLE = _EVENT_FILTER + """ AND NOT EXISTS (
+    SELECT 1 FROM alert_dismissals d
+    WHERE d.username=? AND d.event_id=e.id AND d.event_at=e.at
+)"""
+_UNREAD = _VISIBLE + """ AND NOT EXISTS (
     SELECT 1 FROM alert_receipts r
     WHERE r.username=? AND r.event_id=e.id AND r.event_at=e.at
 )"""
@@ -67,12 +76,16 @@ def _maintenance(con, now, cfg, cutoff):
                     OR NOT EXISTS (SELECT 1 FROM events e
                     WHERE e.id=alert_receipts.event_id AND e.at=alert_receipts.event_at)""",
                     (cutoff,))
+        con.execute("""DELETE FROM alert_dismissals WHERE event_at<?
+                    OR NOT EXISTS (SELECT 1 FROM events e
+                    WHERE e.id=alert_dismissals.event_id AND e.at=alert_dismissals.event_at)""",
+                    (cutoff,))
         con.execute("INSERT OR REPLACE INTO housekeeping VALUES('alert_receipts_prune',?)", (now,))
 
 
 def _count(con, user, cutoff):
     return int(con.execute('SELECT count(*) FROM events e WHERE ' + _UNREAD,
-                           (*ALERT_EVENTS, cutoff, user)).fetchone()[0])
+                           (*ALERT_EVENTS, cutoff, user, user)).fetchone()[0])
 
 
 def unread(user, limit=100):
@@ -93,7 +106,7 @@ def unread(user, limit=100):
         rows = con.execute("""SELECT e.id,e.at,e.level,e.source,e.event,e.detail
                             FROM events e WHERE """ + _UNREAD +
                            ' ORDER BY e.at DESC,e.id DESC LIMIT ?',
-                           (*ALERT_EVENTS, cutoff, user, limit)).fetchall()
+                           (*ALERT_EVENTS, cutoff, user, user, limit)).fetchall()
     keys = ('id','at','level','source','event','detail')
     return dict(unread=count, alerts=[dict(zip(keys,row)) for row in rows])
 
@@ -113,6 +126,52 @@ def mark_read(user, ident, at):
         if row is None:
             raise state.Error('This alert is no longer available. Refresh the list.')
         con.execute('INSERT OR IGNORE INTO alert_receipts VALUES(?,?,?,?)',
+                    (user, ident, at, now))
+        remaining = _count(con, user, cutoff)
+    return dict(ok=True, unread=remaining)
+
+
+def history(user, limit=10):
+    """Retained actionable history for this account, excluding its dismissals."""
+    user = _user(user)
+    if type(limit) is not int or not 1 <= limit <= MAX_LIST:
+        raise state.Error('Invalid alert history limit.')
+    cfg, now = diagnostics.settings(), time.time()
+    cutoff = now-cfg['days']*86400
+    with diagnostics.connection() as con:
+        _schema(con)
+        _maintenance(con, now, cfg, cutoff)
+        if not con.in_transaction:
+            con.execute('BEGIN')
+        total = int(con.execute('SELECT count(*) FROM events e WHERE ' + _VISIBLE,
+                                (*ALERT_EVENTS, cutoff, user)).fetchone()[0])
+        count = _count(con, user, cutoff)
+        rows = con.execute("""SELECT e.id,e.at,e.level,e.source,e.event,e.detail,
+                              EXISTS(SELECT 1 FROM alert_receipts r
+                                WHERE r.username=? AND r.event_id=e.id AND r.event_at=e.at)
+                              FROM events e WHERE """ + _VISIBLE +
+                           ' ORDER BY e.at DESC,e.id DESC LIMIT ?',
+                           (user, *ALERT_EVENTS, cutoff, user, limit)).fetchall()
+    keys = ('id','at','level','source','event','detail')
+    return dict(total=total, unread=count,
+                alerts=[{**dict(zip(keys,row[:6])), 'read': bool(row[6])} for row in rows])
+
+
+def dismiss(user, ident, at):
+    """Hide one exact retained alert for this account, without modifying its event."""
+    user = _user(user)
+    _target(ident, at)
+    cfg, now = diagnostics.settings(), time.time()
+    cutoff = now-cfg['days']*86400
+    with diagnostics.connection() as con:
+        _schema(con)
+        con.execute('BEGIN IMMEDIATE')
+        _maintenance(con, now, cfg, cutoff)
+        row = con.execute('SELECT 1 FROM events e WHERE e.id=? AND e.at=? AND ' + _EVENT_FILTER,
+                          (ident, at, *ALERT_EVENTS, cutoff)).fetchone()
+        if row is None:
+            raise state.Error('This alert is no longer available. Refresh the list.')
+        con.execute('INSERT OR IGNORE INTO alert_dismissals VALUES(?,?,?,?)',
                     (user, ident, at, now))
         remaining = _count(con, user, cutoff)
     return dict(ok=True, unread=remaining)

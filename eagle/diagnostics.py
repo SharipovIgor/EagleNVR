@@ -36,6 +36,13 @@ def prune(con,cfg):
     con.execute('DELETE FROM events WHERE at<?',(time.time()-cfg['days']*86400,))
     # Bound disk usage even during storms.
     con.execute('DELETE FROM events WHERE id < (SELECT max(id)-200000 FROM events)')
+    # Remove orphan user UI metadata alongside original diagnostic retention.
+    # These tables are optional before the first alert route is used.
+    names = {row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('alert_receipts','alert_dismissals')")}
+    for table in ('alert_receipts','alert_dismissals'):
+        if table in names:
+            con.execute(f"""DELETE FROM {table} WHERE NOT EXISTS
+                         (SELECT 1 FROM events e WHERE e.id={table}.event_id AND e.at={table}.event_at)""")
     con.execute("INSERT OR REPLACE INTO housekeeping VALUES('prune',?)",(time.time(),))
 def log(source,event,detail='',level='info'):
     """Call only with curated, non-secret messages; failures must not stop recording."""
@@ -69,18 +76,31 @@ CATEGORY_SQL = """CASE
          OR source IN ('network','dns','dhcp','ntp') THEN 'network'
     ELSE 'system' END"""
 LOG_CATEGORIES = ('all','system','network','ai')
-def recent(source='',level='',limit=250,category='all'):
+def _recent(source,level,limit,category,with_total=False):
     if category not in LOG_CATEGORIES:raise ValueError('Invalid log category.')
     cfg=settings();now=time.time()
     clauses=['at>=?']; values=[now-cfg['days']*86400]
     if source:clauses.append('source=?');values.append(source)
     if level:clauses.append('level=?');values.append(level)
     if category!='all':clauses.append('('+CATEGORY_SQL+')=?');values.append(category)
+    where=' WHERE '+' AND '.join(clauses)
     with connection() as con:
         last=con.execute("SELECT at FROM housekeeping WHERE key='prune'").fetchone()
         if not last or now-last[0]>=300:prune(con,cfg)
-        rows=con.execute('SELECT at,level,source,event,detail,'+CATEGORY_SQL+' AS category FROM events'+(' WHERE '+' AND '.join(clauses) if clauses else '')+' ORDER BY id DESC LIMIT ?',(*values,min(1000,max(1,limit)))).fetchall()
-        return [dict(zip(('at','level','source','event','detail','category'),row)) for row in rows]
+        if with_total:
+            if not con.in_transaction:con.execute('BEGIN')
+            total=int(con.execute('SELECT count(*) FROM events'+where,values).fetchone()[0])
+        rows=con.execute('SELECT at,level,source,event,detail,'+CATEGORY_SQL+' AS category FROM events'+where+' ORDER BY id DESC LIMIT ?',(*values,min(1000,max(1,limit)))).fetchall()
+        events=[dict(zip(('at','level','source','event','detail','category'),row)) for row in rows]
+        return dict(events=events,total=total) if with_total else events
+
+def recent(source='',level='',limit=250,category='all'):
+    return _recent(source,level,limit,category)
+
+def recent_page(source='',level='',limit=250,category='all'):
+    if type(limit) is not int or not 1 <= limit <= 1000:raise ValueError('Invalid log limit.')
+    return _recent(source,level,limit,category,True)
+
 def resources():
     fields={}
     try:

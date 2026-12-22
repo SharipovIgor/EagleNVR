@@ -43,3 +43,13 @@ class LogCategories(unittest.TestCase):
 
     def test_invalid_category(self):
         with self.assertRaises(ValueError):diagnostics.recent(category="system' OR 1=1")
+
+    def test_page_total_matches_all_filters_before_limit(self):
+        for i in range(17):self.insert('cam1','signal_lost','warning')
+        for i in range(25):self.insert('cam2','signal_restored','info')
+        result=diagnostics.recent_page(source='cam1',level='warning',category='network',limit=10)
+        self.assertEqual(result['total'],17)
+        self.assertEqual(len(result['events']),10)
+        self.assertTrue(all(r['source']=='cam1' and r['level']=='warning' for r in result['events']))
+        for invalid in (0,-1,1001,True,'10'):
+            with self.assertRaises(ValueError):diagnostics.recent_page(limit=invalid)

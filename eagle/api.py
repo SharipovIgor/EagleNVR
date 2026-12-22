@@ -425,13 +425,22 @@ def dispatch(h,web):
                 try:limit=int(q.get('limit','100'))
                 except ValueError:raise state.Error('Invalid alert limit.')
                 return h.reply(alerts.unread(h.user,limit))
+            if path=='/api/eagle/alert-history':
+                try:limit=int(q.get('limit','10'))
+                except ValueError:raise state.Error('Invalid alert history limit.')
+                return h.reply(alerts.history(h.user,limit))
             if path=='/api/eagle/system-alarms':
                 recent=[r for category in ('system','network','ai') for r in diagnostics.recent(limit=250,category=category)]
                 recent.sort(key=lambda r:r.get('at',0),reverse=True)
                 return h.reply([r for r in recent if str(r.get('event','')).startswith(('signal_','lens_','storage_smart_')) or r.get('event') in ('recording_storage_error','event_storage_unavailable','watchdog_restart','archive_worker_start_failed','ai_backend_fallback')][:60])
             if path=='/api/eagle/disk-health':
                 return h.reply(storage_monitor.snapshot(q.get('volume','')))
-            if path=='/api/eagle/diagnostics':return h.reply(dict(settings=diagnostics.settings(),events=diagnostics.recent(q.get('source',''),q.get('level',''),category=q.get('category','all')),resources=diagnostics.resources()))
+            if path=='/api/eagle/diagnostics':
+                try:
+                    limit=int(q.get('limit','250'))
+                    page=diagnostics.recent_page(q.get('source',''),q.get('level',''),limit=limit,category=q.get('category','all'))
+                except ValueError as e:raise state.Error('Invalid log limit or category.') from e
+                return h.reply(dict(settings=diagnostics.settings(),resources=diagnostics.resources(),**page))
             if path=='/api/eagle/semantic':return h.reply(semantic.public())
             if path=='/api/eagle/models':return h.reply(model_catalog.catalog())
             if path=='/api/eagle/trajectory':
@@ -489,6 +498,7 @@ def dispatch(h,web):
                 if not h.web_identity or h.web_identity!=webssh.identity(h.user,web.users().get(h.user)):
                     return h.reply({'error':'Sign in again.'},403)
                 if path=='/api/eagle/alert-read':return h.reply(alerts.mark_read(h.user,data.get('id'),data.get('at')))
+                if path=='/api/eagle/alert-dismiss':return h.reply(alerts.dismiss(h.user,data.get('id'),data.get('at')))
                 if path=='/api/eagle/disk-health':return h.reply(storage_monitor.request(data.get('volume','')))
                 if path=='/api/eagle/sftp-archive':return h.reply(sftp_service.configure(data))
                 if path=='/api/eagle/alarm-settings':return h.reply(alarm_rules.configure(data))

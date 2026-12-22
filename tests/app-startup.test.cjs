@@ -204,3 +204,12 @@ test('Primary navigation shares one vector symbol palette in Home, nav and Setti
  const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
  assert.doesNotMatch(css,/\.e-tile\[data-home=events\]>span/);
 });
+
+test('Operations mode button advertises the other journal and leaves original logs immutable',()=>{
+ assert.match(html,/System Resources, Event Log and Alerts/);
+ assert.match(html,/id="opsJournalName"[^>]*>System Log/);
+ assert.match(html,/id="opsJournalSwitch"[^>]*>Alerts/);
+ assert.match(src,/const next=alerts\?'System Log':'Alerts'/);
+ assert.match(src,/mode.value=mode.value==='alerts'\?'logs':'alerts'/);
+ assert.match(src,/api\('\/api\/eagle\/alert-dismiss'/);
+});

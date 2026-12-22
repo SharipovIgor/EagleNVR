@@ -106,4 +106,92 @@ class AlertTests(unittest.TestCase):
         self.assertEqual(alerts.unread('admin')['unread'],0)
         self.assertEqual(alerts.unread('other')['unread'],1)
 
+    def test_history_and_dismiss_per_user(self):
+        first,t=self.event('signal_lost')
+        second,v=self.event('alarm_rule',self.now+.1)
+        third,w=self.event('watchdog_restart',self.now+.2)
+        self.event('ordinary_info',self.now+.3)
+        alerts.mark_read('igor',first,t)
+        h=alerts.history('igor',1)
+        self.assertEqual((h['total'],h['unread'],len(h['alerts'])),(3,2,1))
+        self.assertFalse(h['alerts'][0]['read'])
+        self.assertEqual([r['read'] for r in alerts.history('igor')['alerts']],[False,False,True])
+        self.assertEqual(alerts.dismiss('igor',second,v),{'ok':True,'unread':1})
+        self.assertEqual(alerts.dismiss('igor',second,v),{'ok':True,'unread':1})
+        self.assertEqual(alerts.dismiss('igor',first,t),{'ok':True,'unread':1})
+        self.assertEqual([r['id'] for r in alerts.history('igor')['alerts']],[third])
+        self.assertEqual(alerts.unread('igor')['unread'],1)
+        self.assertEqual(alerts.history('other')['total'],3)
+        self.assertEqual(alerts.unread('other')['unread'],3)
+        with diagnostics.connection() as c:
+            self.assertEqual(c.execute('select count(*) from events').fetchone()[0],4)
+            self.assertEqual(c.execute('select count(*) from alert_receipts').fetchone()[0],1)
+            self.assertEqual(c.execute('select count(*) from alert_dismissals').fetchone()[0],2)
+
+    def test_dismiss_stale_pair_nonalert_and_retention_cleanup(self):
+        ident,t=self.event('signal_lost',self.now-2*86400)
+        spam,s=self.event('stream_error')
+        for badid,badat in ((False,t),(ident,t+.001),(ident,float('nan')),(spam,s)):
+            with self.assertRaises(state.Error):alerts.dismiss('igor',badid,badat)
+        alerts.mark_read('igor',ident,t)
+        alerts.dismiss('igor',ident,t)
+        diagnostics.configure({'days':1})
+        with diagnostics.connection() as c:
+            self.assertEqual(c.execute('select count(*) from alert_dismissals').fetchone()[0],0)
+            self.assertEqual(c.execute('select count(*) from alert_receipts').fetchone()[0],0)
+            self.assertEqual(c.execute('select count(*) from events').fetchone()[0],1)
+        fresh,v=self.event('signal_lost',self.now+1,ident)
+        self.assertEqual(alerts.history('igor')['unread'],1)
+        with self.assertRaises(state.Error):alerts.dismiss('igor',ident,t)
+        self.assertEqual(alerts.dismiss('igor',fresh,v)['unread'],0)
+
+    def test_history_limit_and_dismiss_does_not_acknowledge_alarm(self):
+        from eagle import alarm_rules
+        row=dict(id='2'*32,at=self.now,camera='cam1',rule_id='line1',rule_name='test line',
+                 kind='line',label='person',score=90,track_id=1,box=[.1,.1,.2,.2],point=[.15,.2],
+                 direction='negative_to_positive')
+        alarm_rules.persist([row])
+        for limit in (0,alerts.MAX_LIST+1,True,'10'):
+            with self.assertRaises(state.Error):alerts.history('igor',limit)
+        with patch.object(diagnostics.socket,'socket') as sock:
+            entry=alerts.history('igor')['alerts'][0]
+            alerts.dismiss('igor',entry['id'],entry['at'])
+            sock.assert_not_called()
+        self.assertFalse(alarm_rules.recent()[0]['acknowledged'])
+        self.assertEqual(alerts.history('igor')['total'],0)
+        self.assertEqual(alerts.history('other')['total'],1)
+
+    def test_history_api_admin_and_authenticated_dismiss(self):
+        import io,json,threading
+        from email.message import Message
+        from types import SimpleNamespace
+        from eagle import api
+        ident,t=self.event('signal_lost')
+        def fake(path, role='admin', command='GET', body=None, auth='token'):
+            data=json.dumps(body or {}).encode()
+            headers=Message()
+            headers['X-Camera-Panel']='1'
+            headers['Content-Type']='application/json'
+            headers['Content-Length']=str(len(data))
+            return SimpleNamespace(path=path,role=role,command=command,user='igor',
+                web_identity=auth,headers=headers,rfile=io.BytesIO(data),
+                reply=lambda value,status=200:(value,status))
+        web=SimpleNamespace(LOCK=threading.RLock(),users=lambda:{'igor':{}})
+        with patch.object(api.webssh,'origin'),patch.object(api.webssh,'identity',return_value='token'),patch.object(api.diagnostics,'resources',return_value={}):
+            result,code=api.dispatch(fake('/api/eagle/alert-history?limit=10'),web)
+            self.assertEqual(code,200)
+            self.assertEqual(result['unread'],1)
+            self.assertEqual(api.dispatch(fake('/api/eagle/alert-history',role='operator'),web)[1],403)
+            self.assertEqual(api.dispatch(fake('/api/eagle/alert-history?limit=bad'),web)[1],400)
+            result,code=api.dispatch(fake('/api/eagle/diagnostics?limit=1'),web)
+            self.assertEqual((code,result['total'],len(result['events'])),(200,1,1))
+            self.assertEqual(api.dispatch(fake('/api/eagle/diagnostics?limit=-1'),web)[1],400)
+            payload={'id':ident,'at':t,'username':'other'}
+            self.assertEqual(api.dispatch(fake('/api/eagle/alert-dismiss',command='POST',body=payload,auth='wrong'),web)[1],403)
+            self.assertEqual(api.dispatch(fake('/api/eagle/alert-dismiss',role='operator',command='POST',body=payload),web)[1],403)
+            result,code=api.dispatch(fake('/api/eagle/alert-dismiss',command='POST',body=payload),web)
+            self.assertEqual((code,result),(200,{'ok':True,'unread':0}))
+            self.assertEqual(alerts.history('other')['total'],1)
+            self.assertEqual(alerts.history('igor')['total'],0)
+
 if __name__=='__main__':unittest.main()
