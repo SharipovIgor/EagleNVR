@@ -46,6 +46,19 @@ class Recorder(unittest.TestCase):
         self.assertEqual(state.policy()['disabled'],['cam2'])
         self.assertEqual((db.ROOT/'camera-vault.key').stat().st_mode&0o777,0o600)
 
+    def test_region_in_encrypted_backup(self):
+        import json
+        from eagle import regional
+        values=regional.settings()
+        values.update(region='china',timezone='Asia/Shanghai')
+        db.save('regional.json',regional.validate(values))
+        blob=backup.pack(self.phrase)
+        files,_=backup.unpack(blob,self.phrase)
+        self.assertEqual(json.loads(files['regional.json'])['region'],'china')
+        self.assertEqual(json.loads(files['regional.json'])['timezone'],'Asia/Shanghai')
+        bad=dict(files);bad['regional.json']=json.dumps({**values,'region':'unknown-invalid'}).encode()
+        with self.assertRaises(ValueError):backup.inspect_files(bad)
+
     def test_protected_backup(self):
         blob=backup.pack(self.phrase)
         for buf,phrase in ((blob,'wrong test passphrase'),(blob[:-32],self.phrase)):
