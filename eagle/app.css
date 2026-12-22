@@ -890,20 +890,7 @@ tr[data-table-filter-hidden=true]{display:none!important}
 #systemLanguageMount label{max-width:360px}
 #systemLanguageMount select{width:100%}
 
-/* Follow the Settings convention on desktop: controls on the left, content on the right.
-   Keep the compact mobile layout and Playback untouched. */
-@media(min-width:761px){
- body[data-screen=live] .monitor-body{grid-template-columns:210px minmax(0,1fr)}
- body[data-screen=live] .shell.closedChannels .monitor-body{grid-template-columns:minmax(0,1fr)}
- body[data-screen=live] .shell:not(.closedChannels) .monitor-body #channelsPane{grid-column:1;grid-row:1}
- body[data-screen=live] .shell:not(.closedChannels) .monitor-body #videoWall{grid-column:2;grid-row:1}
- body[data-screen=live] .shell.closedChannels .monitor-body #videoWall{grid-column:1;grid-row:1}
- #page-live .monitor-head #openChannels{order:-1;margin-left:0;width:210px;flex:0 0 auto}
-}
-@media(min-width:1800px){
- body[data-screen=live] .shell:not(.closedChannels) .monitor-body{grid-template-columns:230px minmax(0,1fr)}
- #page-live .monitor-head #openChannels{width:230px}
-}
+/* AI preview receives the larger desktop column; Monitor retains its original right sidebar. */
 @media(min-width:901px){
  #page-events .ev-layout{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px}
  #page-events .ev-table td,#page-events .ev-table th{padding:8px 9px}
