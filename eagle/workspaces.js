@@ -15,7 +15,7 @@ const EagleWorkspaces=(()=>{
  };
  const icons=(kind)=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 32 32');s.setAttribute('aria-hidden','true');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d',paths[kind]);s.append(p);return s};
  const titles={alarm:['Alarm','Rules and activity'],display:['Display','Layout and automatic tour'],audio:['Audio','Live sound and alarm tones'],backup:['Backup & Restore','Export recorder settings'],health:['Operations','Diagnostics and maintenance'],camera:['Device Manager','Cameras and configuration'],storage:['Storage & Recording','Disk management and schedules']};
- let requested=null, pageEpoch=0, poll=null, cfg=null, alarmSeen=null, audio=null, tour=null, soundPoll=null;
+ let requested=null, pageEpoch=0, poll=null, cfg=null, alarmSeen=null, audio=null, tour=null, soundPoll=null, tourPrefs=null,tourPrefsKey=null;
  const stateStatus=(e,msg,bad=false)=>{e.textContent=msg;e.classList.toggle('pro-error',bad)};
  function tile(key,group){const [title,desc]=titles[key];const t=make('button','','e-tile');t.type='button';t.dataset.home=key;if(group==='admin')t.dataset.proAdmin='';const i=make('span','','pro-tile-icon');i.append(icons(key));t.append(i,make('strong',title),make('small',desc));return t}
  function newPage(name,description){const s=make('section','','page pro-workspace');s.id='page-'+name;s.hidden=true;const top=make('div','','pro-title');const text=make('div');text.append(make('h2',titles[name][0]),make('p',description));top.append(text);s.append(top);return s}
@@ -128,7 +128,7 @@ const EagleWorkspaces=(()=>{
    finally{alertFetchBusy=false}
  }
   function stopPoll(){clearInterval(poll);poll=null;pageEpoch++}
- function leave(name,next){stopPoll();if(name==='live'&&next!=='live'&&tour?.active){const snap=tour.original;tour.stop({restore:false});if(snap){checked=new Set(snap.cameras.filter(n=>visibleCameras().includes(n)));layout=snap.layout;wallPage=snap.wallPage;zoomed='';markLayout()}}}
+ function leave(name,next){stopPoll();if(name==='live'&&next!=='live'&&tour?.active){const snap=tour.original;tour.stop({restore:false});if(snap){checked=new Set(snap.cameras.filter(n=>visibleCameras().includes(n)));layout=snap.layout;wallPage=snap.wallPage;zoomed='';markLayout();if(!snap.live&&live)preview('')}}}
  let storageTab='disks',storageKind='local',storageArchiveLoaded=false;
  function selectStorageKind(kind,clear=true){
    kind=kind==='network'?'network':'local';storageKind=kind;
@@ -155,7 +155,7 @@ const EagleWorkspaces=(()=>{
    const storageTabs=$('proStorageTabs');if(storageTabs)storageTabs.hidden=name!=='storage';
    if(name==='ai'){const p=$('proRecordingPolicy');if(p)p.hidden=false;for(const id of ['proStorageManager','proStorageArchive']){const e=$(id);if(e)e.hidden=true}if($('diskReload'))$('diskReload').hidden=true}
    if(name==='storage'){$('storageTitle').textContent='Storage & Recording';$('storageDesc').textContent='Recording volumes, camera schedules and archives';storageArchiveLoaded=false;selectStorageTab(storageTab)}
-   if(name==='alarm'){stopPoll();alarms();}if(name==='display')display();if(name==='audio')audioPage()
+   if(name==='live')makeTour();if(name==='alarm'){stopPoll();alarms();}if(name==='display')display();if(name==='audio')audioPage()
  }
  function initAudio(){if(!audio)audio=new EagleDisplay.Audio({storageKey:'eagle.audio.'+(document.getElementById('signedName')?.textContent||'local')});return audio}
  function volume(){return initAudio().settings.volume}
@@ -170,13 +170,33 @@ const EagleWorkspaces=(()=>{
    if(tour)return tour;
    tour=new EagleDisplay.Tour({
     apply:x=>{if(page!=='live')return;checked=new Set(x.cameras.filter(n=>visibleCameras().includes(n)));zoomed='';wallPage=0;layout=x.size===1?'auto':String(x.size);markLayout();selectionChanged()},
-    restore:x=>{if(!x)return;checked=new Set(x.cameras.filter(n=>visibleCameras().includes(n)));layout=x.layout;wallPage=x.wallPage;zoomed='';markLayout();selectionChanged()},
-    onState:s=>{const b=$('proTourStop');if(b){b.hidden=!s.active;b.textContent=s.paused?'Tour paused · Stop':'Stop tour · '+(s.index+1)+'/'+s.total}}
+    restore:x=>{if(!x)return;checked=new Set(x.cameras.filter(n=>visibleCameras().includes(n)));layout=x.layout;wallPage=x.wallPage;zoomed='';markLayout();if(!x.live&&live)preview('');selectionChanged()},
+    onState:s=>{const b=$('proTourStop');if(b){b.textContent=!s.active?'Start Tour':s.paused?'Stop Tour · paused':'Stop Tour · '+(s.index+1)+'/'+s.total;b.setAttribute('aria-pressed',String(s.active));b.classList.toggle('active',s.active)}}
    });
-   const anchor=$('page-live')?.querySelector('.page-head,.monitor-toolbar,.bar,.live-toolbar')||$('page-live');if(anchor){const b=button('Stop tour',()=>tour.stop());b.id='proTourStop';b.hidden=true;anchor.append(b)}
+   const anchor=$('page-live')?.querySelector('.wall-top .toolbar-group,.page-head,.monitor-toolbar,.bar,.live-toolbar')||$('page-live');
+   if(anchor){const b=button('Start Tour',()=>{if(tour.active){tour.stop();return}const msg=$('proTourStatus');stateStatus(msg,'');startTour(msg)});b.id='proTourStop';b.setAttribute('aria-pressed','false');b.title='Start or stop the automatic tour using Display settings';const msg=make('span','','pro-status');msg.id='proTourStatus';msg.setAttribute('role','status');anchor.append(b,msg)}
    $('page-live')?.addEventListener('pointerdown',e=>{if(tour.active&&!e.target.closest('#proTourStop'))tour.interaction()});$('stopLive')?.addEventListener('click',()=>{if(tour.active)tour.stop()},true);
    return tour;
  }
+ function loadTourPrefs(){
+   const key='eagle.monitor.tour.'+($('signedName')?.textContent||'local');
+   if(tourPrefsKey!==key){tourPrefsKey=key;tourPrefs=null;try{const p=JSON.parse(localStorage.getItem(key));if(validTourPrefs(p))tourPrefs=p}catch{}}
+   return tourPrefs;
+ }
+ function validTourPrefs(p){return !!p&&[1,4,16,64].includes(p.size)&&Number.isFinite(p.dwellSeconds)&&p.dwellSeconds>=5&&p.dwellSeconds<=120&&Array.isArray(p.cameras)&&p.cameras.length<=256&&p.cameras.every(n=>typeof n==='string'&&n.length>0&&n.length<=128)}
+ function persistTourPrefs(p){loadTourPrefs();if(!validTourPrefs(p))return false;tourPrefs={...p,cameras:[...new Set(p.cameras)]};try{localStorage.setItem(tourPrefsKey,JSON.stringify(tourPrefs))}catch{}return true}
+ function startTour(msg){
+   const eligible=visibleCameras(), prefs=loadTourPrefs()||{cameras:chosenNames().length?chosenNames():eligible,size:1,dwellSeconds:15};
+   const ids=prefs.cameras.filter(n=>eligible.includes(n));
+   if(!ids.length)return stateStatus(msg,'Select at least one enabled camera in Display.',true);
+   if(!Number.isFinite(prefs.dwellSeconds)||prefs.dwellSeconds<5||prefs.dwellSeconds>120)return stateStatus(msg,'Enter 5–120 seconds in Display.',true);
+   const engine=makeTour();if(engine.active)return;
+   const snap={cameras:[...checked],layout,wallPage,live};
+   if(page!=='live'){checked=new Set(ids.slice(0,prefs.size));zoomed='';wallPage=0;layout=prefs.size===1?'auto':String(prefs.size);markLayout();showPage('live')}
+   if(!live)preview('auto');
+   engine.start({cameras:ids,size:prefs.size,dwellSeconds:prefs.dwellSeconds,current:snap});
+ }
+
  function appearance(){
    const c=card('Appearance','Choose the look of Eagle across all pages. Saved on this browser.');
    const grid=make('div','','theme-grid'),items=[];
@@ -191,9 +211,12 @@ const EagleWorkspaces=(()=>{
  }
  function display(){const s=$('page-display');s.querySelectorAll('.pro-columns').forEach(x=>x.remove());const col=make('div','','pro-columns'), c=card('Automatic tour','Cycle through selected cameras in one visible Monitor layout. No additional streams.'), a=card('Monitor layout','Select a layout and open your live view.');
    const size=select([['1','One camera'],['4','2 × 2 · 4 cameras'],['16','4 × 4 · 16 cameras'],['64','8 × 8 · 64 cameras']]), seconds=input('number',15,5,120);
-   const pick=make('div','','pro-list');for(const n of visibleCameras()){const cb=check(true);cb.value=n;pick.append(row(channelName(n),cb))}
+   const prefs=loadTourPrefs();if(prefs){size.value=String(prefs.size);seconds.value=String(prefs.dwellSeconds)}
+   const pick=make('div','','pro-list');for(const n of visibleCameras()){const cb=check(!prefs||prefs.cameras.includes(n));cb.value=n;pick.append(row(channelName(n),cb))}
    const msg=make('p','','pro-status');
-   c.append(row('Cameras per view',size),row('Dwell (seconds)',seconds),pick,button('Start tour',()=>{const ids=[...pick.querySelectorAll('input:checked')].map(x=>x.value);if(!ids.length)return stateStatus(msg,'Select at least one enabled camera.',true);if(!seconds.checkValidity())return stateStatus(msg,'Enter 5–120 seconds.',true);const snap={cameras:[...checked],layout,wallPage};checked=new Set(ids.slice(0,Number(size.value)));zoomed='';wallPage=0;layout=Number(size.value)===1?'auto':size.value;markLayout();showPage('live');makeTour().start({cameras:ids,size:Number(size.value),dwellSeconds:Number(seconds.value),current:snap})},'primary'),msg);
+   const saveTourPrefs=()=>persistTourPrefs({cameras:[...pick.querySelectorAll('input:checked')].map(x=>x.value),size:Number(size.value),dwellSeconds:Number(seconds.value)});
+   size.onchange=saveTourPrefs;seconds.onchange=saveTourPrefs;pick.addEventListener('change',saveTourPrefs);
+   c.append(row('Cameras per view',size),row('Dwell (seconds)',seconds),pick,button('Start tour',()=>{if(!saveTourPrefs())return stateStatus(msg,'Enter 5–120 seconds.',true);startTour(msg)},'primary'),msg);
    for(const [v,l] of [['auto','Automatic'],['4','2 × 2 · 4 cameras'],['16','4 × 4 · 16 cameras'],['64','8 × 8 · 64 cameras']])a.append(row(l,button('Open Monitor',()=>{showPage('live');document.querySelector('[data-layout="'+v+'"]')?.click()})));
    col.append(appearance(),c,a);s.append(col)
  }
