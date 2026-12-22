@@ -246,7 +246,7 @@ test('Monitor retains right camera sidebar and AI preview dominates desktop layo
  assert.match(css,/\.monitor-body\{display:grid;grid-template-columns:minmax\(0,1fr\) 210px/);
  assert.match(css,/body\[data-screen=live\] \.monitor-body #channelsPane\{[^}]*grid-column:2;grid-row:1/);
  assert.doesNotMatch(css,/\.monitor-body #videoWall\{grid-column:2;grid-row:1\}/);
- assert.match(css,/#page-events \.ev-layout\{grid-template-columns:minmax\(0,2fr\) minmax\(0,3fr\)/);
+ assert.match(css,/#page-events \.ev-layout\{grid-template-columns:minmax\(0,3fr\) minmax\(0,2fr\)/);
 });
 
 test('Event preview has no redundant clear button or idle hint and aligns with list',()=>{

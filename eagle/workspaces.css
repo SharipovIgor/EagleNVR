@@ -251,7 +251,7 @@ body[data-screen=storage] #recChannels .e-channel{width:100%;max-width:none;min-
 .pro-rule-editor .pro-week{min-width:0;max-width:100%;overflow-x:auto}
 .pro-zone-surface{width:100%;max-width:100%}
 
-/* Preserve right Monitor sidebar and 40/60 AI Events split on wide screens. */
+/* Preserve right Monitor sidebar and dominant 60/40 AI Preview split on wide screens. */
 @media(min-width:761px){
  body[data-screen=live] .shell:not(.closedChannels) .monitor-body{grid-template-columns:minmax(0,1fr) clamp(185px,16vw,250px);gap:var(--reflow-gap)}
  #page-live .monitor-head #openChannels{order:0;margin-left:auto;width:clamp(185px,16vw,250px);flex:0 0 auto}
@@ -264,7 +264,7 @@ body[data-screen=storage] #recChannels .e-channel{width:100%;max-width:none;min-
 #page-live .monitor-head #liveSummary{overflow-wrap:anywhere}
 #page-live #channelsPane .ptz-pad{max-width:100%}
 #page-events .ev-layout,#page-events .ev-preview,#page-events .event-table-column,#page-playback .pb-left,#page-playback .pb-side,.pb-coverage-row{min-width:0;max-width:100%}
-@media(min-width:901px){#page-events .ev-layout{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:var(--reflow-gap)}}
+@media(min-width:901px){#page-events .ev-layout{grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--reflow-gap)}}
 @media(max-width:900px){#page-events .ev-layout{grid-template-columns:minmax(0,1fr)}#page-events .ev-preview{position:static;min-width:0}}
 #page-events .ev-video-wrap,.pb-screen{min-width:0;max-width:100%}
 #page-events .ev-video-wrap video,.pb-screen video{max-width:100%;object-fit:contain}
@@ -298,3 +298,15 @@ dialog .form-actions,dialog .bar{flex-wrap:wrap}
 @media(pointer:coarse){dialog :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px}}
 @media(max-width:365px){body[data-screen=home] #page-home .e-tiles,#page-settings .settings-tiles{grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr))}}
 @media(max-height:480px) and (orientation:landscape){dialog[open]{max-block-size:calc(100dvh - 12px);padding:10px}.portrait-stage img{max-height:42dvh}}
+
+/* The preview is the main workspace on the left; the event list is a compact right panel. */
+#page-events #evDialog{grid-column:1;grid-row:1;min-width:0}
+#page-events .ev-layout>:is(.ev-table,.event-table-column){grid-column:2;grid-row:1;min-width:0}
+#page-events .ev-table table{font-size:12px}
+#page-events .ev-table :is(th,td){text-align:center;vertical-align:middle}
+#page-events .ev-table .table-head-trigger{justify-content:center;text-align:center;font-size:11.5px}
+#page-events .ev-table .table-head-menu{justify-content:center}
+@media(max-width:900px){
+ #page-events .ev-layout>:is(.ev-table,.event-table-column){grid-column:1;grid-row:2}
+ #page-events .ev-table table{font-size:12px}
+}

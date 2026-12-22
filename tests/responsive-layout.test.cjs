@@ -11,7 +11,7 @@ test('Dashboard and Settings grids reflow based on available space instead of sc
 test('Monitor right camera sidebar, AI dominant preview and narrow grids remain',()=>{
  assert.match(layout,/monitor-body\{grid-template-columns:minmax\(0,1fr\) clamp\(185px,16vw,250px\)/);
  assert.match(app,/#channelsPane\{position:static;top:auto;grid-column:2;grid-row:1/);
- assert.match(layout,/#page-events \.ev-layout\{grid-template-columns:minmax\(0,2fr\) minmax\(0,3fr\)/);
+ assert.match(layout,/#page-events \.ev-layout\{grid-template-columns:minmax\(0,3fr\) minmax\(0,2fr\)/);
  assert.match(layout,/@media\(max-width:900px\)\{#page-events \.ev-layout\{grid-template-columns:minmax\(0,1fr\)/);
 });
 test('Forms, storage cards and dialogs can shrink inside their parent or scroll locally',()=>{
@@ -19,4 +19,11 @@ test('Forms, storage cards and dialogs can shrink inside their parent or scroll 
  assert.match(layout,/dialog\[open\]\{overflow:auto;overscroll-behavior:contain/);
  assert.match(layout,/max-block-size:calc\(100dvh - 24px\)/);
  assert.match(layout,/\.portrait-stage img\{max-width:100%;max-height:55vh/);
+});
+
+test('AI Preview is the dominant left-side pane and every table cell is centered',()=>{
+ assert.match(layout,/#page-events #evDialog\{grid-column:1;grid-row:1/);
+ assert.match(layout,/\.ev-layout>:is\(\.ev-table,\.event-table-column\)\{grid-column:2;grid-row:1/);
+ assert.match(layout,/#page-events \.ev-table table\{font-size:12px\}/);
+ assert.match(layout,/#page-events \.ev-table :is\(th,td\)\{text-align:center;vertical-align:middle\}/);
 });

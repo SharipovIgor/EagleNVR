@@ -892,7 +892,7 @@ tr[data-table-filter-hidden=true]{display:none!important}
 
 /* AI preview receives the larger desktop column; Monitor retains its original right sidebar. */
 @media(min-width:901px){
- #page-events .ev-layout{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px}
+ #page-events .ev-layout{grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px}
  #page-events .ev-table td,#page-events .ev-table th{padding:8px 9px}
  #page-events .ev-table{min-width:0;overflow:auto}
  #page-events .ev-preview{min-width:0}
