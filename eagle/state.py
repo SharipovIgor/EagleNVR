@@ -9,6 +9,7 @@ import tempfile
 import time
 
 import credentials as db
+from . import recording_schedule
 
 CHANNEL = re.compile(r'cam[1-9][0-9]{0,5}')
 VOLUME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,39}')
@@ -90,10 +91,9 @@ def mode(c,cam):
 
 
 def scheduled(c,cam,now=None):
-    # Hour cells on the recorder's local week, Monday=0. DST follows host time.
-    t=time.localtime(time.time() if now is None else now)
+    # Legacy hourly and quarter-hour schedules preserve recorder-local time.
     grid=c['schedules'].get(cam,['1'*24]*7)
-    return grid[t.tm_wday][t.tm_hour]=='1'
+    return recording_schedule.scheduled(grid,now)
 
 
 def worker_channels(c):
@@ -142,7 +142,9 @@ def validate(c,channels):
     if any(v not in RECORD_MODES for v in c['recording_modes'].values()):raise Error('Choose a recording mode.')
     volumes=c['storage_pool']
     if not isinstance(volumes,list) or any(not isinstance(v,str) or not VOLUME.fullmatch(v) for v in volumes) or len(set(volumes))!=len(volumes):raise Error('Choose valid recording pool disks.')
-    if any(not isinstance(g,list) or len(g)!=7 or any(not isinstance(row,str) or not re.fullmatch('[01]{24}',row) for row in g) for g in c['schedules'].values()):raise Error('Invalid weekly schedule.')
+    try:
+        for grid in c['schedules'].values():recording_schedule.validate_grid(grid)
+    except ValueError as exc:raise Error('Invalid weekly schedule.') from exc
     if type(c['overwrite'])!=bool:raise Error('Invalid overwrite mode.')
     if type(c['event_hold'])!=int or not 10<=c['event_hold']<=300:raise Error('Set event hold between 10 and 300 seconds.')
     if type(c['motion_sensitivity'])!=int or not 1<=c['motion_sensitivity']<=100:raise Error('Set motion sensitivity between 1 and 100.')
