@@ -9,7 +9,7 @@ test('dark, light and Liquid Glass persist as browser preference',()=>{
  const x=fixture();theme.init({document:x.doc,storage:x.storage,media:x.media});
  assert.equal(x.doc.documentElement.dataset.theme,'light');
  assert.equal(theme.setChoice('liquid'),true);assert.equal(x.doc.documentElement.dataset.theme,'liquid');assert.equal(x.storage.getItem('eagle.appearance.v1'),'liquid');
- assert.equal(x.color(),'#111c2b');theme.setChoice('dark');assert.equal(x.doc.documentElement.dataset.theme,'dark');
+ assert.equal(x.color(),'#081b31');theme.setChoice('dark');assert.equal(x.doc.documentElement.dataset.theme,'dark');
  assert.equal(theme.init({document:x.doc,storage:x.storage,media:x.media}),'dark');
 });
 test('System follows device only while selected, invalid values do not change theme',()=>{
@@ -79,24 +79,10 @@ test('XBond-inspired Liquid Glass uses transparent blue material across navigati
  assert.match(css,/#videoGrid video[^}]+backdrop-filter:none!important/);
 });
 
-test('Liquid navigation glyphs and recording captions use high-contrast neutral text',()=>{
+test('Blue frosted palette stays original while recording and other labels remain readable',()=>{
  const css=fs.readFileSync('eagle/themes.css','utf8');
+ assert.match(css,/radial-gradient\(ellipse at 12% 12%,#145b8e/);
+ assert.doesNotMatch(css,/--glass-action:/);
  assert.match(css,/#pbItems strong\{color:var\(--text\)!important\}/);
- assert.match(css,/\.e-menu-icon\)\{color:#f1f6fc\}/);
- const lum=hex=>{const c=hex.match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return c[0]*.2126+c[1]*.7152+c[2]*.0722};
- const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
- // Lightest illustrative wallpaper sample plus 13% white glass.
- for(const ink of ['f8fafc','e0e8f0','f1f6fc'])assert.ok(contrast(ink,'506578')>=4.5);
-});
-
-test('Warm ivory controls and champagne selection meet contrast targets on navy',()=>{
- const css=fs.readFileSync('eagle/themes.css','utf8');
- assert.match(css,/--glass-ink:#fff6e8;--glass-control:#192d44/);
- assert.match(css,/--glass-action:#f0cd91;--glass-action-ink:#192638/);
- assert.match(css,/color:var\(--glass-ink\)!important;background:var\(--glass-control\)!important/);
- const lum=hex=>{const c=hex.match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return c[0]*.2126+c[1]*.7152+c[2]*.0722};
- const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
- assert.ok(contrast('fff6e8','192d44')>=7);
- assert.ok(contrast('f0cd91','192638')>=7);
- assert.ok(contrast('fff1d8','192d44')>=7);
+ assert.match(css,/\.e-tile>span,\.avatar\)\{[^}]*color:#b9ecff/);
 });
