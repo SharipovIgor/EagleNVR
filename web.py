@@ -486,14 +486,36 @@ def sdk_timezone(ip,zone):
     put(ip,ep+'/timeZone',zone)
     if get(ip,ep).get('timeZone')!=zone:raise ValueError('Camera timezone not confirmed.')
 
+CLOCK_SYNC_INTERVAL=24*60*60
+
+def clock_check_due(last,now):
+    return type(last) not in (int,float) or not -1e12<last<1e12 or last>now+60 or now-last>=CLOCK_SYNC_INTERVAL
+
 def clock_sync_mode(name,mode=None,write=False):
     with LOCK:
         cfg=read('panel-settings.json',{});modes=cfg.get('recorder_clock_sync',{})
         if not isinstance(modes,dict):modes={}
         if not write:return modes.get(name)
-        if mode in ('native','managed'):modes[name]=mode
-        else:modes.pop(name,None)
-        cfg['recorder_clock_sync']=modes;save('panel-settings.json',cfg)
+        checked=cfg.get('recorder_clock_checked',{})
+        if not isinstance(checked,dict):checked={}
+        if mode in ('native','managed'):
+            modes[name]=mode;checked[name]=time.time()
+        else:
+            modes.pop(name,None);checked.pop(name,None)
+        cfg['recorder_clock_sync']=modes;cfg['recorder_clock_checked']=checked;save('panel-settings.json',cfg)
+
+def claim_clock_check(name,mode,now):
+    # Persist an attempt before contacting the camera: even an unavailable
+    # camera won't be polled every five minutes. Manual sync remains immediate.
+    with LOCK:
+        cfg=read('panel-settings.json',{})
+        modes=cfg.get('recorder_clock_sync',{})
+        if not isinstance(modes,dict) or modes.get(name)!=mode:return False
+        checked=cfg.get('recorder_clock_checked',{})
+        if not isinstance(checked,dict):checked={}
+        if not clock_check_due(checked.get(name),now):return False
+        checked[name]=now;cfg['recorder_clock_checked']=checked;save('panel-settings.json',cfg)
+        return True
 
 def camera_ntp_status(name,ip,clock):
     result=recorder_ntp.camera_status(ip,clock)
@@ -1319,26 +1341,34 @@ class Handler(BaseHTTPRequestHandler):
                     return result
                 return self.reply(batch(target,dispatch))
         except Exception as e:self.reply({'error':str(e)},400)
+def maintain_recorder_clocks_once(now=None):
+    now=time.time() if now is None else now
+    cfg=read('panel-settings.json',{})
+    modes=cfg.get('recorder_clock_sync',{});checked=cfg.get('recorder_clock_checked',{})
+    if not isinstance(modes,dict):return
+    if not isinstance(checked,dict):checked={}
+    paused=set(eagle_state.policy().get('paused',[]))
+    due=[(name,ip,modes[name]) for name,ip in cams().items()
+         if modes.get(name) in ('native','managed') and name not in paused and
+         protocol(name)=='netsdk' and clock_check_due(checked.get(name),now)]
+    if not due or not recorder_ntp.probe('127.0.0.1')['ready']:return
+    for name,ip,mode in due:
+        if not claim_clock_check(name,mode,now):continue
+        try:
+            zone,offset=recorder_ntp.recorder_zone();current=get(ip,'/NetSDK/System/time')
+            if clock_sync_mode(name)!=mode:continue
+            if mode=='native':
+                if current.get('ntp',{}).get('ntpEnabled') and current.get('timeZone')!=zone:sdk_timezone(ip,zone)
+            elif not current.get('ntp',{}).get('ntpEnabled'):
+                diff=abs(datetime.datetime.fromisoformat(current['localTime']).timestamp()-time.time())
+                if current.get('timeZone')!=zone or diff>3:
+                    sync_browser(ip,{'timestamp':time.time()*1000,'offset':offset,'_received':time.monotonic()})
+        except Exception as e:print('Camera clock maintenance:',name,type(e).__name__,flush=True)
+
 def maintain_recorder_clocks():
     while True:
-        time.sleep(300)
-        try:
-            if not recorder_ntp.probe('127.0.0.1')['ready']:continue
-            modes=read('panel-settings.json',{}).get('recorder_clock_sync',{})
-            paused=set(eagle_state.policy().get('paused',[]))
-            if not isinstance(modes,dict):continue
-            for name,ip in cams().items():
-                if modes.get(name) not in ('native','managed') or name in paused or protocol(name)!='netsdk':continue
-                try:
-                    zone,offset=recorder_ntp.recorder_zone();current=get(ip,'/NetSDK/System/time')
-                    if clock_sync_mode(name)!=modes[name]:continue
-                    if modes[name]=='native':
-                        if current.get('ntp',{}).get('ntpEnabled') and current.get('timeZone')!=zone:sdk_timezone(ip,zone)
-                    elif not current.get('ntp',{}).get('ntpEnabled'):
-                        diff=abs(datetime.datetime.fromisoformat(current['localTime']).timestamp()-time.time())
-                        if current.get('timeZone')!=zone or diff>3:
-                            sync_browser(ip,{'timestamp':time.time()*1000,'offset':offset,'_received':time.monotonic()})
-                except Exception as e:print('Camera clock maintenance:',name,type(e).__name__,flush=True)
+        time.sleep(300) # Cheap local due-date check; camera queries at most daily.
+        try:maintain_recorder_clocks_once()
         except Exception as e:print('Recorder clock maintenance:',type(e).__name__,flush=True)
 
 if __name__=='__main__':

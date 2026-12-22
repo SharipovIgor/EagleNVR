@@ -40,6 +40,19 @@ class RecorderNtp(unittest.TestCase):
         with m.patch.object(web,'put') as put,m.patch.object(web,'get',return_value={'timeZone':'GMT-08:00'}):
             web.sdk_timezone('test','GMT-08:00')
             put.assert_called_once_with('test','/NetSDK/System/time/timeZone','GMT-08:00')
+    def test_daily_due_check(self):
+        now=1700000000
+        self.assertTrue(web.clock_check_due(None,now))
+        self.assertFalse(web.clock_check_due(now-300,now))
+        self.assertFalse(web.clock_check_due(now-86399,now))
+        self.assertTrue(web.clock_check_due(now-86400,now))
+        self.assertTrue(web.clock_check_due(now+100,now))
+    def test_daily_tick_skips_not_due_and_paused(self):
+        now=1700000000
+        cfg={'recorder_clock_sync':{'cam1':'managed','cam2':'managed'},'recorder_clock_checked':{'cam1':now-900}}
+        with m.patch.object(web,'read',return_value=cfg),m.patch.object(web.eagle_state,'policy',return_value={'paused':['cam2']}),m.patch.object(web,'cams',return_value={'cam1':'test1','cam2':'test2'}),m.patch.object(web,'protocol',return_value='netsdk'),m.patch.object(ntp,'probe') as probe,m.patch.object(web,'get') as get:
+            web.maintain_recorder_clocks_once(now)
+            probe.assert_not_called();get.assert_not_called()
     def test_invalid_upstream(self):
         for s in ['','-option','good\nserver bad','x;id','x y']:
             self.assertFalse(ntp.valid_upstream(s))

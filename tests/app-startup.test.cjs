@@ -128,3 +128,9 @@ test('Live controls stay on the right when the camera title is hidden',()=>{
  const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
  assert.match(css,/#videoGrid \.tile-head \.tile-actions\{[^}]*margin-left:auto;justify-content:flex-end/);
 });
+
+test('Camera time uses one clear sync status and daily managed sync',()=>{
+ assert.match(html,/Eagle-managed sync · every 24 hours/);
+ assert.doesNotMatch(html,/Sync with browser \(NTP off\)|Eagle-managed sync \(every 5 min\)/);
+ assert.match(html,/if\(r.mode==='managed'\)parts.push/);
+});
