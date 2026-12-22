@@ -122,3 +122,12 @@ test('15 second jumps clamp cleanly to the media bounds',()=>{
  assert.equal(boundedMediaSeek(90,100,15),99.95);
  assert.equal(boundedMediaSeek(1,NaN,15),null);
 });
+
+test('Both desktop players show a compact shortcut hint directly above the speed fader',()=>{
+ const html=fs.readFileSync(new URL('../web.html','file://'+__filename),'utf8');
+ assert.equal((html.match(/class="player-keyboard-hint"/g)||[]).length,2);
+ for(const id of ['ev','pb'])assert.ok(html.includes('Volume</p><div id="'+id+'SpeedControls"'));
+ const css=fs.readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.match(css,/\.player-keyboard-hint\{[^}]*text-align:center;[^}]*color:var\(--muted\)/);
+ assert.match(css,/@media\(hover:none\) and \(pointer:coarse\)\{\.player-keyboard-hint\{display:none\}/);
+});
