@@ -48,13 +48,15 @@ test('Eagle mark uses one silhouette with theme-sensitive SVG colors',()=>{
  assert.match(html,/id="brand-plume"/);
  assert.match(css,/\.brand-eagle-head\{fill:var\(--logo-head\)\}/);
  assert.match(css,/\[data-theme=dark\] \.brand \.e-logo\{[^}]*--logo-head:#eaf3ff/);
- assert.match(css,/\[data-theme=liquid\] \.brand \.e-logo\{[^}]*--logo-head:#1d4268/);
+ assert.match(css,/\[data-theme=liquid\] \.brand \.e-logo\{[^}]*--logo-head:#ffffff/);
 });
 
-test('Header, app icon and dashboard share the new optical Eagle symbol rather than the old camera',()=>{
+test('The American bald eagle mark is shared by header and app icon, and overview includes camera detection brackets',()=>{
  const html=fs.readFileSync('web.html','utf8'),svg=fs.readFileSync('eagle/eagle.svg','utf8'),css=fs.readFileSync('eagle/themes.css','utf8');
- const shape='M12 48C29 24 57 19 84 37l-9 10c-19-11-41-7-57 11z';
- assert.ok(svg.includes(shape));assert.equal(html.split(shape).length-1,2);
- assert.match(html,/id="eagle-lens"/);assert.doesNotMatch(html,/id="ceramic"/);
- assert.match(css,/\[data-theme=liquid\] \.e-city\{[^}]*--optic-lens-top:/);
+ const shape='M17 64c3-16 11-28 23-37 9-7 19-10 29-6 8 3 12 9 12 17l-5 10-9 6c-4 12-11 20-23 25l-4-10-7 5-3-10-9 4z';
+ assert.ok(svg.includes(shape));assert.ok(html.includes(shape));
+ assert.match(svg,/id="eagle-beak"/);
+ assert.match(html,/class="hero-detection"/);assert.match(html,/class="hero-camera-body"/);
+ for(const label of ['PERSON','CAR','PET'])assert.ok(html.includes('>'+label+'</text>'));
+ assert.match(css,/\[data-theme=liquid\] \.e-city\{[^}]*--det-outline:/);
 });
