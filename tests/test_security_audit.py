@@ -53,3 +53,12 @@ class SecurityAuditTests(unittest.TestCase):
         root=Path(__file__).resolve().parent.parent
         css=(root/'webssh/terminal.css').read_text()
         self.assertRegex(css,r'#sshStage,#sshPublic\s*\{[^}]*background:var\(--linux-terminal-bg\)!important;color:var\(--linux-terminal-fg\)!important')
+
+    def test_terminal_resize_and_responsive_key_width(self):
+        root=Path(__file__).resolve().parent.parent
+        css=(root/'webssh/terminal.css').read_text()
+        js=(root/'webssh/terminal.js').read_text()
+        self.assertRegex(css,r'#sshConsole\s*\{[^}]*resize:vertical')
+        self.assertRegex(css,r'#sshPublic\s*\{[^}]*width:50%')
+        self.assertIn('@media(max-width:760px){#sshPublic{width:100%',css)
+        self.assertIn("observer.observe(el('sshConsole'))",js)
