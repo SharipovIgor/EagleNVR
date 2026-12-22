@@ -62,20 +62,19 @@ test('both players bind speed controls and hidden/page close cleanup',()=>{
  assert.ok(source.includes('cancelPendingPlayback(v);speedControllers.get(v)?.reset()'));
 });
 
-test('balance slider maps symmetric positions, slow speeds near zero and neutral pause',()=>{
- const steps=[.25,.5,1,1.25,1.5,2,5,10];
+test('full-width balance maps linearly from minus 100 to plus 100 using quarter steps',()=>{
  assert.equal(balanceRate(0),0);
- for(const [i,rate] of steps.entries()){
-  assert.equal(balanceRate(i+1),rate);assert.equal(balanceRate(-i-1),-rate);
-  assert.equal(balancePosition(rate),i+1);assert.equal(balancePosition(-rate),-i-1)
+ for(const rate of [-10,-5,-2,-1.5,-1,-.5,-.25,.25,.5,1,1.25,1.5,2,5,10]){
+  assert.equal(balanceRate(rate*10),rate);assert.equal(balancePosition(rate),rate*10)
  }
- assert.equal(balanceRate(99),10);assert.equal(balanceRate(-99),-10);
+ assert.equal(balanceRate(999),10);assert.equal(balanceRate(-999),-10);
 });
-test('both players have one balance slider and three transport buttons',()=>{
+test('both players use only one centered speed slider and retain native media controls',()=>{
  const html=fs.readFileSync(new URL('../web.html','file://'+__filename),'utf8');
- assert.equal((html.match(/class="playback-speed-slider" type="range" min="-8" max="8" step="1" value="0"/g)||[]).length,2);
- for(const name of ['play','pause','stop'])assert.equal((html.match(new RegExp('data-speed-'+name+' ','g'))||[]).length,2);
- assert.doesNotMatch(html,/data-speed-direction=|playback-speed-preset/);
+ assert.equal((html.match(/class="playback-speed-slider" type="range" min="-100" max="100" step="2.5" value="0"/g)||[]).length,2);
+ assert.match(html,/<video id="evVideo" controls/);assert.match(html,/<video(?=[^>]*id="pbVideo")(?=[^>]*\bcontrols\b)[^>]*>/);
+ assert.doesNotMatch(html,/data-speed-(?:direction|play|pause|stop)=?|playback-speed-preset/);
+ const css=fs.readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');assert.match(css,/\.playback-balance\{flex:0 0 100%;width:100%/);
 });
 test('slow forward uses native playbackRate and Safari ratechange synchronizes transport',()=>{
  const {v,c,jobs}=fixture();

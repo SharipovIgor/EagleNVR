@@ -811,9 +811,9 @@ tr[data-table-filter-hidden=true]{display:none!important}
 .playback-speed-state{min-width:0}
 
 /* Mixer-style balance: a compact symmetric speed slider with a neutral centre. */
-.playback-balance{width:min(260px,100%);min-width:132px;display:grid;gap:1px;align-items:center}
+.playback-balance{flex:0 0 100%;width:100%;min-width:0;display:grid;gap:3px;align-items:center;box-sizing:border-box}
 .playback-speed-slider{width:100%;min-width:0;margin:0;accent-color:var(--accent);height:24px;touch-action:pan-y}
 .playback-balance-labels{display:grid;grid-template-columns:1fr 1fr 1fr;font-size:10px;line-height:1;color:var(--muted);font-variant-numeric:tabular-nums}
 .playback-balance-labels span:nth-child(2){text-align:center}.playback-balance-labels span:last-child{text-align:right}
-.playback-speed-state{min-width:60px;font-size:12px;font-weight:650}
-@media(max-width:760px){.playback-balance{width:min(240px,100%)}.playback-speed-slider{height:32px}}
+.playback-speed-state{flex-basis:100%;width:100%;min-width:0;text-align:center;font-size:13px;font-weight:650}
+@media(max-width:760px){.playback-speed-slider{height:36px}}
