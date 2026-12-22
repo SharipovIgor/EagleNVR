@@ -41,3 +41,12 @@ test('Home branding remains visible and legible in all themes and small viewport
  assert.doesNotMatch(base,/\.brand \.e-logo\{display:none/);
  assert.match(css,/\[data-theme=liquid\] #page-home \.e-kicker\{color:#17677b/);
 });
+
+test('Eagle mark uses one silhouette with theme-sensitive SVG colors',()=>{
+ const html=fs.readFileSync('web.html','utf8'),css=fs.readFileSync('eagle/themes.css','utf8');
+ assert.match(html,/<svg[^>]*class="e-logo"/);
+ assert.match(html,/id="brand-plume"/);
+ assert.match(css,/\.brand-eagle-head\{fill:var\(--logo-head\)\}/);
+ assert.match(css,/\[data-theme=dark\] \.brand \.e-logo\{[^}]*--logo-head:#eaf3ff/);
+ assert.match(css,/\[data-theme=liquid\] \.brand \.e-logo\{[^}]*--logo-head:#1d4268/);
+});

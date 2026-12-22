@@ -38,7 +38,7 @@ html[data-theme=liquid]{
 :root[data-theme=liquid] :is(.e-tile[data-home=events]>span,.e-tile[data-home=health]>span,.e-tile[data-home=backup]>span){background:linear-gradient(140deg,#efffff,#c2ede7);color:#107c70}
 :root[data-theme=liquid] .topbar{background:var(--theme-header);border-bottom:1px solid #ffffffbb;box-shadow:0 5px 22px #466a9620;color:var(--text)}
 :root[data-theme=liquid] :is(.topbar .brand h1,.topbar .brand small,.topbar .clock,.topbar #signedName,.topbar #signedRole,.topbar #headerDate,.topbar #headerTime){color:var(--text)}
-:root[data-theme=liquid] .brand .e-logo{background:#1e3450;border-radius:13px;padding:4px}
+:root[data-theme=liquid] .brand .e-logo{background:linear-gradient(145deg,#ffffffcc,#dceaff80);border-radius:13px;padding:3px;box-shadow:inset 0 1px 0 #fff,0 2px 5px #486b9a21}
 :root[data-theme=liquid] .topbar .nav button:not(.active){background:transparent;color:#405b7a;border-color:transparent}
 :root[data-theme=liquid] .topbar .nav button:not(.active):hover{background:#ffffffb3;color:#1b4b83}
 :root[data-theme=liquid] .topbar .nav button.active{background:linear-gradient(145deg,#f9fdff,#d8e8ff)!important;color:#1760b5!important;border:1px solid #ffffffd9;box-shadow:0 3px 12px #648bbd2b!important;border-radius:17px}
@@ -81,3 +81,14 @@ html[data-theme=liquid]{
 :root[data-theme=liquid] #page-home .e-counters div:not(:first-child){border-color:#7894b44d}
 :root[data-theme=liquid] #page-home .e-city{filter:drop-shadow(0 4px 7px #254b7130)}
 :root[data-theme=liquid] .brand .e-logo{box-sizing:border-box;object-fit:contain}
+
+/* One Eagle silhouette, with palette tokens per theme instead of hiding or replacing its identity. */
+.brand .e-logo{--logo-plume-start:#b9fff4;--logo-plume-end:#0eb8c4;--logo-head:#f6fcff;--logo-eye:#102840;--logo-accent:#37e7cf}
+.brand .e-logo .brand-plume-start{stop-color:var(--logo-plume-start)}
+.brand .e-logo .brand-plume-end{stop-color:var(--logo-plume-end)}
+.brand .e-logo .brand-eagle-head{fill:var(--logo-head)}
+.brand .e-logo .brand-eagle-eye{fill:var(--logo-eye)}
+.brand .e-logo .brand-eagle-accent{fill:var(--logo-accent)}
+:root[data-theme=dark] .brand .e-logo{--logo-plume-start:#9cebe7;--logo-plume-end:#31a7b7;--logo-head:#eaf3ff;--logo-eye:#122a3f;--logo-accent:#69e3db}
+:root[data-theme=liquid] .brand .e-logo{--logo-plume-start:#59bebc;--logo-plume-end:#087d98;--logo-head:#1d4268;--logo-eye:#f5fbff;--logo-accent:#187c9a}
+@media(max-width:455px){:root[data-theme=liquid] .brand .e-logo{padding:2px;border-radius:8px}}
