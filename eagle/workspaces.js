@@ -77,13 +77,25 @@ const h=card('HDD Detect','Check registered volumes and SMART without waking sle
    $('page-live')?.addEventListener('pointerdown',e=>{if(tour.active&&!e.target.closest('#proTourStop'))tour.interaction()});$('stopLive')?.addEventListener('click',()=>{if(tour.active)tour.stop()},true);
    return tour;
  }
+ function appearance(){
+   const c=card('Appearance','Choose the look of Eagle across all pages. Saved on this browser.');
+   const grid=make('div','','theme-grid'),items=[];
+   const refresh=()=>items.forEach(([id,b])=>b.setAttribute('aria-pressed',String(EagleThemes.getChoice()===id)));
+   for(const t of EagleThemes.options){
+     const b=button('',()=>{EagleThemes.setChoice(t.id);refresh()},'theme-choice');
+     b.setAttribute('aria-label',t.title+' theme');
+     const preview=make('span','','theme-preview '+t.id);preview.setAttribute('aria-hidden','true');preview.append(make('i'),make('b'));
+     b.append(preview,make('strong',t.title),make('small',t.description));grid.append(b);items.push([t.id,b]);
+   }
+   refresh();c.append(grid);return c;
+ }
  function display(){const s=$('page-display');s.querySelectorAll('.pro-columns').forEach(x=>x.remove());const col=make('div','','pro-columns'), c=card('Automatic tour','Cycle through selected cameras in one visible Monitor layout. No additional streams.'), a=card('Monitor layout','Select a layout and open your live view.');
    const size=select([['1','One camera'],['4','2 × 2'],['16','4 × 4']]), seconds=input('number',15,5,120);
    const pick=make('div','','pro-list');for(const n of visibleCameras()){const cb=check(true);cb.value=n;pick.append(row(channelName(n),cb))}
    const msg=make('p','','pro-status');
    c.append(row('Cameras per view',size),row('Dwell (seconds)',seconds),pick,button('Start tour',()=>{const ids=[...pick.querySelectorAll('input:checked')].map(x=>x.value);if(!ids.length)return stateStatus(msg,'Select at least one enabled camera.',true);if(!seconds.checkValidity())return stateStatus(msg,'Enter 5–120 seconds.',true);const snap={cameras:[...checked],layout,wallPage};checked=new Set(ids.slice(0,Number(size.value)));zoomed='';wallPage=0;layout=Number(size.value)===1?'auto':size.value;markLayout();showPage('live');makeTour().start({cameras:ids,size:Number(size.value),dwellSeconds:Number(seconds.value),current:snap})},'primary'),msg);
    for(const [v,l] of [['auto','Automatic'],['4','2 × 2'],['16','4 × 4']])a.append(row(l,button('Open Monitor',()=>{showPage('live');document.querySelector('[data-layout="'+v+'"]')?.click()})));
-   col.append(c,a);s.append(col)
+   col.append(appearance(),c,a);s.append(col)
  }
  function audioPage(){const s=$('page-audio');s.querySelectorAll('.pro-columns').forEach(x=>x.remove());const a=initAudio(), col=make('div','','pro-columns'), c=card('Live playback','Live streams remain muted until you unmute a camera. Recordings are unchanged.'), b=card('Alarm sounds','Sound is optional, local to this browser, and needs your interaction.');
    const vol=input('range',Math.round(a.settings.volume*100),0,100), v=make('span',vol.value+'%');vol.setAttribute('aria-label','Volume');vol.oninput=()=>{a.set({volume:Number(vol.value)/100});v.textContent=vol.value+'%'};const wrap=make('div');wrap.append(vol,v);c.append(row('Volume',wrap));const on=check(a.settings.alarmEnabled), msg=make('p','','pro-status');on.onchange=async()=>{a.set({alarmEnabled:on.checked});if(on.checked&&!await a.unlockAlarm())stateStatus(msg,'Browser sound unavailable. Try the test button.',true);else{if(on.checked)startSoundPoll();else stopSoundPoll();stateStatus(msg,on.checked?'Alarm sound enabled.':'Alarm sound disabled.')}};b.append(row('Alarm sound',on),button('Test sound',async()=>{if(!on.checked)return stateStatus(msg,'Enable alarm sounds first.');if(await a.unlockAlarm()&&a.notifyAlarm()){startSoundPoll();stateStatus(msg,'Test sound played.')}else stateStatus(msg,'Sound unavailable or recently played.')},'primary'),msg);col.append(c,b);s.append(col)
