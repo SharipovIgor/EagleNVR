@@ -50,3 +50,11 @@ test('Eagle mark uses one silhouette with theme-sensitive SVG colors',()=>{
  assert.match(css,/\[data-theme=dark\] \.brand \.e-logo\{[^}]*--logo-head:#eaf3ff/);
  assert.match(css,/\[data-theme=liquid\] \.brand \.e-logo\{[^}]*--logo-head:#1d4268/);
 });
+
+test('Header, app icon and dashboard share the new optical Eagle symbol rather than the old camera',()=>{
+ const html=fs.readFileSync('web.html','utf8'),svg=fs.readFileSync('eagle/eagle.svg','utf8'),css=fs.readFileSync('eagle/themes.css','utf8');
+ const shape='M12 48C29 24 57 19 84 37l-9 10c-19-11-41-7-57 11z';
+ assert.ok(svg.includes(shape));assert.equal(html.split(shape).length-1,2);
+ assert.match(html,/id="eagle-lens"/);assert.doesNotMatch(html,/id="ceramic"/);
+ assert.match(css,/\[data-theme=liquid\] \.e-city\{[^}]*--optic-lens-top:/);
+});
