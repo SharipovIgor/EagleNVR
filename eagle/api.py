@@ -426,7 +426,7 @@ def dispatch(h,web):
                 return h.reply([r for r in recent if str(r.get('event','')).startswith(('signal_','lens_')) or r.get('event') in ('recording_storage_error','event_storage_unavailable','watchdog_restart','archive_worker_start_failed','ai_backend_fallback')][:60])
             if path=='/api/eagle/disk-health':
                 return h.reply(storage_health.inspect_storage(state.volume(q.get('volume',''))))
-            if path=='/api/eagle/diagnostics':return h.reply(dict(settings=diagnostics.settings(),events=diagnostics.recent(q.get('source',''),q.get('level','')),resources=diagnostics.resources()))
+            if path=='/api/eagle/diagnostics':return h.reply(dict(settings=diagnostics.settings(),events=diagnostics.recent(q.get('source',''),q.get('level',''),category=q.get('category','all')),resources=diagnostics.resources()))
             if path=='/api/eagle/semantic':return h.reply(semantic.public())
             if path=='/api/eagle/models':return h.reply(model_catalog.catalog())
             if path=='/api/eagle/trajectory':

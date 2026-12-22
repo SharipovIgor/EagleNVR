@@ -1366,19 +1366,30 @@ const Eagle=(()=>{
     if(Number.isFinite(seek)){zoom(seek);jump(seek)}else{if(clips.length)cursor=clips[clips.length-1].at;zoom(cursor)}
     listing();loadCoverage();
   }
-  let diagEvents=[];
+  let diagEvents=[],diagCategory='system',diagRequest=0;
+  const diagNames={all:'All',system:'System',network:'Network',ai:'AI & Recognition'};
+  function selectLogCategory(category,refresh=true) {
+    if(!Object.prototype.hasOwnProperty.call(diagNames,category))category='system';
+    diagCategory=category;
+    el('diagCategory').value=category;
+    try{localStorage.setItem('eagle.logs.category',category)}catch{}
+    if(refresh){diagEvents=[];el('diagRows').replaceChildren();diagnostics()}
+  }
   async function diagnostics(reset=false){
     el('diagAdmin').hidden=currentRole!=='admin';if(currentRole!=='admin')return;
+    const id=++diagRequest,category=diagCategory;
+    el('diagStatus').textContent='Loading '+diagNames[category]+' logs…';el('diagExport').disabled=true;
     try{
-      const d=await api('/api/eagle/diagnostics?'+new URLSearchParams({source:el('diagSource').value.trim(),level:el('diagLevel').value}));
+      const d=await api('/api/eagle/diagnostics?'+new URLSearchParams({source:el('diagSource').value.trim(),level:el('diagLevel').value,category}));
+      if(id!==diagRequest||page!=='health')return;
       if(reset){const c=d.settings;el('diagDays').value=c.days;el('diagForward').checked=c.enabled;el('diagHost').value=c.host;el('diagPort').value=c.port}
       const r=d.resources,m=r.mem,mb=v=>(v/1048576).toFixed(0)+' MB';
       el('diagResources').textContent=r.cores+' CPU threads · load '+r.load.map(x=>x.toFixed(2)).join(' / ')+' · RAM '+mb(m.MemTotal-m.MemAvailable)+' used / '+mb(m.MemTotal)+' total';
       el('diagProcesses').replaceChildren(...r.processes.map(p=>node('p',p.name+' · '+p.processes+' processes · '+mb(p.rss)+' RSS (shared pages may repeat)')));
       diagEvents=d.events;const rows=el('diagRows');rows.replaceChildren();
       for(const x of d.events){const tr=node('tr');for(const v of [new Date(x.at*1000).toLocaleString(),x.level,x.source,x.event,x.detail])tr.append(node('td',v));rows.append(tr)}
-      el('diagStatus').textContent=d.events.length+' recent events';
-    }catch(e){el('diagStatus').textContent=e.message}
+      el('diagStatus').textContent=d.events.length+' recent '+diagNames[category]+' events';
+    }catch(e){if(id===diagRequest){diagEvents=[];el('diagRows').replaceChildren();el('diagStatus').textContent=e.message}}finally{if(id===diagRequest)el('diagExport').disabled=false}
   }
   function init(){
     document.addEventListener('pointerdown',ev=>{
@@ -1391,9 +1402,13 @@ const Eagle=(()=>{
     el('faceTrailClose').onclick=()=>{faceTrailRun++;el('faceTrailDialog').close()};el('portraitClose').onclick=()=>el('portraitDialog').close();el('portraitDialog').addEventListener('close',()=>{el('portraitLarge').removeAttribute('src');el('portraitDetails').replaceChildren()});
     for(const name of ['loadedmetadata','seeked','timeupdate','playing','pause'])el('evVideo').addEventListener(name,renderEventBoxes);
     const showBoxes=(on,paint=true)=>{const b=el('evBoxes');b.setAttribute('aria-pressed',String(on));b.classList.toggle('active',on);if(paint)renderEventBoxes();try{localStorage.setItem('eagle.events.boxes',on?'on':'off')}catch{}};try{showBoxes(localStorage.getItem('eagle.events.boxes')!=='off',false)}catch{showBoxes(true,false)};el('evBoxes').onclick=()=>showBoxes(el('evBoxes').getAttribute('aria-pressed')!=='true');window.addEventListener('resize',renderEventBoxes);
+    try{selectLogCategory(localStorage.getItem('eagle.logs.category')||'system',false)}catch{selectLogCategory('system',false)}
+    el('diagCategory').onchange=()=>selectLogCategory(el('diagCategory').value);
+    el('diagLevel').onchange=()=>diagnostics();
+    el('diagSource').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();diagnostics()}};
     el('diagExport').onclick=()=>{
       const url=URL.createObjectURL(new Blob([JSON.stringify(diagEvents,null,2)],{type:'application/json'}));
-      const a=node('a');a.href=url;a.download='eagle-diagnostics.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)
+      const a=node('a');a.href=url;a.download='eagle-logs-'+diagCategory+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)
     };
     el('diagRefresh').onclick=()=>diagnostics();el('diagFilter').onclick=()=>diagnostics();
     el('diagSave').onclick=async()=>{

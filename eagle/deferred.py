@@ -198,6 +198,10 @@ def finish(job,status,result=None,crop=b'',vector=None):
                     c.execute("delete from crops where id=? and not exists(select 1 from face_links where id=?) and coalesce(match_name,'')=''",(old_id,old_id))
         c.execute('update enrichment_jobs set status=? where id=?',(status,job.id))
         c.execute('delete from enrichment_reanalysis where job_id=?',(job.id,))
+    # Report outcome after SQLite commit. Keep names, plate text, crops and embeddings
+    # exclusively in the recognition library; syslog metadata contains no identities.
+    if status in ('matched','candidate','no_match','no_improvement'):
+        diagnostics.log(job.camera,'recognition_result',job.kind.replace('_',' ')+' · '+status.replace('_',' '))
 
 
 def retry(job,now,waiting_for_segment=False):

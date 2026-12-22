@@ -57,14 +57,30 @@ def log(source,event,detail='',level='info'):
                 sock.settimeout(.1)
                 sock.sendto(body.encode('utf-8'),(str(target),cfg['port']))
     except Exception:pass
-def recent(source='',level='',limit=250):
-    clauses=[]; values=[]
+# Classification is derived from curated event codes, never from user text.
+# Existing rows need no database migration; categories partition all records.
+CATEGORY_SQL = """CASE
+    WHEN event IN ('ai_detection','motion_detected','alarm_rule','lens_obstructed','lens_restored','lens_recovered')
+         OR event GLOB 'recognition_*' OR event GLOB 'archive_recognition_*'
+         OR event GLOB 'semantic_*' THEN 'ai'
+    WHEN event GLOB 'stream_*' OR event GLOB 'signal_*'
+         OR event GLOB 'network_*' OR event GLOB 'dhcp_*' OR event GLOB 'dns_*'
+         OR event GLOB 'ntp_*' OR event IN ('native_rtsp_fallback','connected','disconnected','connection_failed')
+         OR source IN ('network','dns','dhcp','ntp') THEN 'network'
+    ELSE 'system' END"""
+LOG_CATEGORIES = ('all','system','network','ai')
+def recent(source='',level='',limit=250,category='all'):
+    if category not in LOG_CATEGORIES:raise ValueError('Invalid log category.')
+    cfg=settings();now=time.time()
+    clauses=['at>=?']; values=[now-cfg['days']*86400]
     if source:clauses.append('source=?');values.append(source)
     if level:clauses.append('level=?');values.append(level)
+    if category!='all':clauses.append('('+CATEGORY_SQL+')=?');values.append(category)
     with connection() as con:
-        prune(con,settings())
-        rows=con.execute('SELECT at,level,source,event,detail FROM events'+(' WHERE '+' AND '.join(clauses) if clauses else '')+' ORDER BY id DESC LIMIT ?',(*values,min(1000,max(1,limit))))
-        return [dict(zip(('at','level','source','event','detail'),row)) for row in rows]
+        last=con.execute("SELECT at FROM housekeeping WHERE key='prune'").fetchone()
+        if not last or now-last[0]>=300:prune(con,cfg)
+        rows=con.execute('SELECT at,level,source,event,detail,'+CATEGORY_SQL+' AS category FROM events'+(' WHERE '+' AND '.join(clauses) if clauses else '')+' ORDER BY id DESC LIMIT ?',(*values,min(1000,max(1,limit)))).fetchall()
+        return [dict(zip(('at','level','source','event','detail','category'),row)) for row in rows]
 def resources():
     fields={}
     try:
