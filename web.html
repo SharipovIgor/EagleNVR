@@ -26,7 +26,7 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <script src="/eagle/theme.js"></script>
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Eagle AI NVR">
 </head><body>
-<header class="topbar"><div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" class="e-logo" width="49" height="49" aria-hidden="true" focusable="false"><defs> <linearGradient id="mark-surface" x1="0" y1="0" x2="1" y2="1"><stop class="brand-surface-start" stop-color="#253e5c"/><stop class="brand-surface-end" offset="1" stop-color="#0b2038"/></linearGradient> <linearGradient id="brand-plume" x1="0" y1="0" x2="1" y2="1"><stop class="brand-plume-start" stop-color="#85b4d6"/><stop class="brand-plume-end" offset="1" stop-color="#2f5c83"/></linearGradient> <linearGradient id="eagle-beak" x1="0" y1="0" x2=".7" y2="1"><stop stop-color="#ffdb85"/><stop offset="1" stop-color="#e6ab39"/></linearGradient></defs><rect x="4" y="4" width="88" height="88" rx="25" fill="url(#mark-surface)"/><!-- Restrained, unmistakable bald eagle: white head, hooked gold bill, blue shoulder. --><path fill="url(#brand-plume)" d="M12 78C23 58 34 50 49 49l30 15c-5 13-16 21-30 24H29C22 86 16 83 12 78z"/><path class="brand-eagle-head" fill="#f5f8fc" d="M17 64c3-16 11-28 23-37 9-7 19-10 29-6 8 3 12 9 12 17l-5 10-9 6c-4 12-11 20-23 25l-4-10-7 5-3-10-9 4z"/><path class="brand-eagle-beak" fill="url(#eagle-beak)" d="M72 38c9 0 16 5 17 12 1 5-1 9-7 12l1-7c-3-3-8-4-15-4l-3-5z"/><path class="brand-eagle-eye" fill="#142d49" d="M57 34c4-2 10-2 15 0l-7 5-5-2z"/><circle cx="64.5" cy="35.8" r="1.2" fill="#f6fbff"/><path fill="#cddce9" d="M38 44c-6 9-8 15-8 20l3 10 7-5 4 10c10-4 19-13 23-25-8 4-17 6-23 3z" opacity=".8"/></svg><div><h1>Eagle AI NVR</h1><small>VIDEO MANAGEMENT</small></div></div><nav class="nav" aria-label="Main menu"><button data-page="home" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v11H3z M9 21v-7h6v7"/></svg>Home</button><button data-page="live" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>Monitor</button><button data-page="camera" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/></svg>Device Manager</button><button data-page="settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/></svg>Settings</button><button data-page="system" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M19 5l-3 3M8 16l-3 3"/></svg>System Config</button><button data-page="health" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Diagnostics</button><button data-page="account" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3"/></svg>Users &amp; Permissions</button><button data-page="security" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 6v6c0 5-4 8-9 10-5-2-9-5-9-10V6z"/><path d="m8 12 3 3 5-6"/></svg>Security Center</button><button data-page="playback" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M28 16a12 12 0 1 1-4-9M28 3v8h-8M13 10l9 6-9 6z"/></svg>Playback</button><button data-page="events" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3v5M16 24v5M3 16h5M24 16h5M7 7l4 4M21 21l4 4M7 25l4-4M21 11l4-4"/><circle cx="16" cy="16" r="5"/></svg>AI Events</button><button data-page="storage" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 5h24v9H4zm0 13h24v9H4zM8 9.5h2m4 0h1m-7 13h2m4 0h1m6-13h3m-3 13h3"/></svg>Recording</button><button data-page="ai" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 8h16v16H8zM12 12h8v8h-8zM12 3v5m8-5v5M12 24v5m8-5v5M3 12h5m-5 8h5m16-8h5m-5 8h5"/></svg>AI Settings</button><button data-page="backup" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 28V12m-6 6 6-6 6 6M9 23H7a6 6 0 0 1-1-12 10 10 0 0 1 19-1 7 7 0 0 1 0 13h-2"/></svg>Backup & Restore</button></nav><div class="top-right">
+<header class="topbar"><div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" class="e-logo" width="49" height="49" aria-hidden="true" focusable="false"><defs><linearGradient id="brand-plume" x1="0" x2=".7" y1="0" y2="1"><stop class="brand-plume-start" stop-color="#b9fff4"/><stop class="brand-plume-end" offset="1" stop-color="#0eb8c4"/></linearGradient></defs><path fill="url(#brand-plume)" d="M5 12 52 5l38 10-4 31Q80 72 48 92L24 74l19 7Q71 67 76 48l6-27-31-8-27 4 13 8z"/><path class="brand-eagle-head" fill="#f6fcff" d="M4 24q28-3 49 1 11 1 15 11l11 6q1 7-8 14l1-7-14-2-8 6 11 1-22 21-19-12 18 1 7-8-26 1 14-7-22-7 28-1-8-5z"/><path class="brand-eagle-eye" fill="#102840" d="m36 30 28 7-9 4-8-1z"/><path class="brand-eagle-accent" fill="#37e7cf" d="m48 35 11 2-6 3z"/><path fill="url(#brand-plume)" d="m7 50 14 3-5 4zM13 61l22 9-9 1z"/></svg><div><h1>Eagle AI NVR</h1><small>VIDEO MANAGEMENT</small></div></div><nav class="nav" aria-label="Main menu"><button data-page="home" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v11H3z M9 21v-7h6v7"/></svg>Home</button><button data-page="live" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>Monitor</button><button data-page="camera" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/></svg>Device Manager</button><button data-page="settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/></svg>Settings</button><button data-page="system" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M19 5l-3 3M8 16l-3 3"/></svg>System Config</button><button data-page="health" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Diagnostics</button><button data-page="account" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3"/></svg>Users &amp; Permissions</button><button data-page="security" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 6v6c0 5-4 8-9 10-5-2-9-5-9-10V6z"/><path d="m8 12 3 3 5-6"/></svg>Security Center</button><button data-page="playback" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M28 16a12 12 0 1 1-4-9M28 3v8h-8M13 10l9 6-9 6z"/></svg>Playback</button><button data-page="events" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3v5M16 24v5M3 16h5M24 16h5M7 7l4 4M21 21l4 4M7 25l4-4M21 11l4-4"/><circle cx="16" cy="16" r="5"/></svg>AI Events</button><button data-page="storage" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 5h24v9H4zm0 13h24v9H4zM8 9.5h2m4 0h1m-7 13h2m4 0h1m6-13h3m-3 13h3"/></svg>Recording</button><button data-page="ai" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 8h16v16H8zM12 12h8v8h-8zM12 3v5m8-5v5M12 24v5m8-5v5M3 12h5m-5 8h5m16-8h5m-5 8h5"/></svg>AI Settings</button><button data-page="backup" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 28V12m-6 6 6-6 6 6M9 23H7a6 6 0 0 1-1-12 10 10 0 0 1 19-1 7 7 0 0 1 0 13h-2"/></svg>Backup & Restore</button></nav><div class="top-right">
 
 
 <time id="systemClock" class="clock"><strong id="headerTime"></strong><span id="headerDate"></span></time>
@@ -39,58 +39,61 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <p id="accessNote" hidden></p><button type="button" id="signOut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4H4v16h5M13 8l5 4-5 4M8 12h14"/></svg>Sign out</button></div></div></div></header>
 <div class="shell no-sidebar">
 <main class="workspace"><nav id="nvrSettings" class="nvr-settings" aria-label="Recorder settings" hidden><strong>Settings</strong><button data-workspace="settings"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Overview</button><span class="settings-group-label">NETWORK</span><button data-workspace="system" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5m-7 5v-5h14v5"/></svg>Network</button><span class="settings-group-label">RECORDING & AI</span><button data-workspace="storage" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h2m-2 9h2M16 7.5h2m-2 9h2"/></svg>Storage & Recording</button><button data-workspace="ai" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 2v4m4-4v4m-4 12v4m4-4v4M2 10h4m-4 4h4m12-4h4m-4 4h4"/><circle cx="12" cy="12" r="2.5"/></svg>AI & Events</button><span class="settings-group-label">SYSTEM CONTROL</span><button data-workspace="account" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 9a3 3 0 0 0 0-6m2 10a5 5 0 0 1 3 5v2"/></svg>Users & Permissions</button><button data-workspace="security" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="m12 2 8 4v5c0 5-3.3 8.6-8 11-4.7-2.4-8-6-8-11V6zM8 12l3 3 5-6"/></svg>Security</button><button data-workspace="backup" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9V4h5m11 11v5h-5M4 4l5 5m11 11-5-5"/><path d="M5 16a8 8 0 0 0 11 3M19 8A8 8 0 0 0 8 5"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>Backup & Restore</button><button type="button" data-workspace="install"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15v5h14v-5M12 3v12m-4-4 4 4 4-4"/></svg>Install App</button></nav><button id="changeWarning" hidden>Change the initial administrator password now ›</button><p id="error" role="alert"></p>
-<section id="page-home" class="page"><div class="e-hero"><svg class="e-city" aria-hidden="true" viewBox="0 0 520 160" preserveAspectRatio="xMaxYMid slice">
+<section id="page-home" class="page"><div class="e-hero"><svg class="e-city" aria-hidden="true" viewBox="0 0 760 224" preserveAspectRatio="xMaxYMid meet">
 <defs>
- <radialGradient id="eagle-ambient" cx="76%" cy="50%" r="65%"><stop class="optic-halo" stop-color="#429db7" stop-opacity=".25"/><stop offset="1" stop-color="#429db7" stop-opacity="0"/></radialGradient>
- <linearGradient id="camera-body" x1="0" y1="0" x2=".2" y2="1"><stop class="cam-body-top" stop-color="#f5f8fd"/><stop offset=".45" class="cam-body-mid" stop-color="#ccd9e5"/><stop offset="1" class="cam-body-bottom" stop-color="#7f98b1"/></linearGradient>
- <linearGradient id="eagle-rim" x1="0" y1="0" x2="1" y2="1"><stop class="optic-rim-top" stop-color="#d1edf0"/><stop offset=".45" class="optic-rim-mid" stop-color="#50778b"/><stop offset="1" class="optic-rim-bottom" stop-color="#162840"/></linearGradient>
- <radialGradient id="eagle-lens" cx="43%" cy="28%" r="75%"><stop class="optic-lens-top" stop-color="#416b91"/><stop offset=".65" class="optic-lens-mid" stop-color="#163449"/><stop offset="1" class="optic-lens-bottom" stop-color="#091b2b"/></radialGradient>
+<pattern id="mesh" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" stroke="#79c8f0" stroke-opacity=".15" fill="none"/></pattern>
+<linearGradient id="ceramic" x2=".15" y2="1"><stop stop-color="#fff"/><stop offset=".32" stop-color="#d7e8f7"/><stop offset=".74" stop-color="#95b2c7"/><stop offset="1" stop-color="#506e85"/></linearGradient>
+<linearGradient id="rim" x2=".6" y2="1"><stop stop-color="#f6fcff"/><stop offset=".55" stop-color="#aac4d6"/><stop offset="1" stop-color="#385872"/></linearGradient>
+<radialGradient id="optic" cx=".36" cy=".3" r=".73"><stop stop-color="#7ac5ff"/><stop offset=".22" stop-color="#29517e"/><stop offset=".51" stop-color="#04101e"/><stop offset=".72" stop-color="#0c3848"/><stop offset="1" stop-color="#020815"/></radialGradient>
+<linearGradient id="field"><stop stop-color="#3cecd0" stop-opacity="0"/><stop offset="1" stop-color="#27d6d4" stop-opacity=".22"/></linearGradient>
 </defs>
-<rect width="520" height="160" fill="url(#eagle-ambient)"/>
-<g class="hero-detection" stroke="#8bdce9" fill="none" stroke-width="1.5" stroke-linecap="round">
- <!-- Subtle, open-corner detection marks over simplified objects. -->
- <g transform="translate(146 36)">
-  <path d="M0 12V0h12M51 0h12v12M0 91v12h12m51-12v12H51"/>
-  <g class="hero-object" fill="#9cb6cd" stroke="none">
-   <circle cx="31.5" cy="24" r="9"/><path d="M19 42q12-13 25 0l5 25-8 2-4-18-1 18 10 22-8 4-13-23-4 23-9-2 4-28 4-14-8 18-7-4z"/>
+<path fill="url(#mesh)" d="M0 0h760v224H0z"/>
+<g fill="none" stroke="#42decf" stroke-opacity=".22"><circle cx="468" cy="117" r="154"/><circle cx="468" cy="117" r="144" stroke-dasharray="1 6"/><path d="M90 0 418 126 96 224M440 0v224M0 112h760"/></g>
+<path fill="url(#field)" d="M0 13 412 108v46L0 275z"/>
+<g class="hero-recognized" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <g transform="translate(178 55)">
+  <path class="hero-detection" d="M0 12V0h12m37 0h12v12M0 88v12h12m37 0h12V88"/>
+  <g class="hero-object" stroke-width="2.4">
+   <circle cx="30.5" cy="17" r="9"/>
+   <path d="M30.5 27v34m-13 32 13-32 14 32M15 56l6-20q9-10 19 0l6 20"/>
   </g>
-  <rect x="0" y="-12" width="48" height="12" rx="3" class="hero-label-bg" fill="#24546b" stroke="none"/><text x="5" y="-3" class="hero-label" fill="#def8ff" stroke="none" font-size="8" font-weight="600" font-family="system-ui,sans-serif">PERSON</text>
  </g>
- <g transform="translate(225 72)">
-  <path d="M0 10V0h10M77 0h10v10M0 47v10h10m77-10v10H77"/>
-  <g class="hero-object" fill="#9cb6cd" stroke="none">
-   <path d="M10 28l9-5 7-14h35l7 14 9 5 4 9v8H6v-8z" rx="4"/>
-   <rect x="10" y="40" width="11" height="10" rx="2"/><rect x="66" y="40" width="11" height="10" rx="2"/>
-   <path d="M29 13h29l6 11H23z" class="hero-car-glass" fill="#314d68"/>
-   <rect x="15" y="29" width="11" height="5" rx="2" fill="#e8f5ff"/><rect x="61" y="29" width="11" height="5" rx="2" fill="#e8f5ff"/>
-   <rect x="32" y="35" width="24" height="9" rx="1.5" fill="#f7fbff"/>
-   <text x="44" y="41.5" text-anchor="middle" fill="#18354f" font-size="5.8" font-weight="700" font-family="system-ui,sans-serif">EGL 01</text>
+ <g transform="translate(270 122)">
+  <path class="hero-detection" d="M0 10V0h10m89 0h10v10M0 52v10h10m89 0h10V52"/>
+  <g class="hero-object" stroke-width="1.9">
+   <path d="M10 37l3-10 14-6 11-12q3-3 9-3h25q4 0 7 4l10 15 10 6q3 2 3 8v10H10z" fill="#7e9bb2" fill-opacity=".34"/>
+   <path d="M31 23 42 10h26l12 15-49-2z" fill="#173951" fill-opacity=".87"/>
+   <path d="M70 10l-3 14m-8 4h25m-69 3 11-3m64 3 7 4M33 49h35"/>
+   <circle cx="26" cy="49" r="8" fill="#173951"/><circle cx="83" cy="49" r="8" fill="#173951"/>
+   <path d="M42 36h20m12 0h9" stroke-width="3"/>
+   <rect x="46" y="39" width="18" height="7" rx="1" fill="#e4f1f8" stroke="none"/>
+   <text x="55" y="44" text-anchor="middle" font-size="4.8" font-weight="700" fill="#18354f" stroke="none">EGL 01</text>
   </g>
-  <path class="hero-plate-box" d="M29 36v-4h5m25 4v-4h-5M29 43v4h5m25-4v4h-5" fill="none" stroke="#ffdc65" stroke-width="1.6"/>
-  <rect x="0" y="-12" width="31" height="12" rx="3" class="hero-label-bg" fill="#24546b" stroke="none"/><text x="5" y="-3" class="hero-label" fill="#def8ff" stroke="none" font-size="8" font-weight="600" font-family="system-ui,sans-serif">CAR</text>
+  <path class="hero-plate-box" d="M43 40v-4h5m19 4v-4h-5M43 45v4h5m19-4v4h-5"/>
  </g>
- <g transform="translate(268 16)">
-  <path d="M0 8V0h8M49 0h8v8M0 32v8h8m49-8v8h-8"/>
-  <path class="hero-object" fill="#9cb6cd" stroke="none" d="M6 23l-1-7 5 3 6 1 6-4 14 2 7-4 4-7 5 5-2 8-7 6-1 9h-5l-2-8-11 1-2 7h-5l-1-9z"/>
-  <rect x="0" y="-11" width="30" height="11" rx="3" class="hero-label-bg" fill="#24546b" stroke="none"/><text x="4" y="-3" class="hero-label" fill="#def8ff" stroke="none" font-size="8" font-weight="600" font-family="system-ui,sans-serif">PET</text>
+ <g transform="translate(310 27)">
+  <path class="hero-detection" d="M0 9V0h9m58 0h9v9M0 48v9h9m58 0h9V48"/>
+  <g class="hero-object" stroke-width="2.2">
+   <path d="M10 22q3-9 8-1l5 6 24-1 8-9 1-7 8 5 4 7-6 6-8 1-3 9 3 13h-5l-8-14H29l-3 14h-5l-1-16q-10 0-10-13z" fill="#7e9bb2" fill-opacity=".25"/>
+   <circle cx="62" cy="21" r="1" fill="currentColor" stroke="none"/>
+  </g>
  </g>
 </g>
-<!-- Camera is a polished, simplified optical instrument with no bulky mount illustration. -->
-<g transform="translate(410 78) rotate(-8)">
- <rect x="-13" y="27" width="97" height="19" rx="10" fill="#142d46" opacity=".25"/>
- <path d="M20 28h30l12 29h-54z" fill="url(#camera-body)" class="hero-camera-mount"/>
- <rect x="4" y="53" width="72" height="9" rx="4.5" fill="url(#camera-body)"/>
- <rect x="-33" y="-36" width="125" height="72" rx="27" fill="url(#camera-body)" class="hero-camera-body" stroke="#adc0d2" stroke-width=".6"/>
- <path d="M10-27h56" stroke="#fff" stroke-opacity=".72" stroke-width="1.4" stroke-linecap="round"/>
- <path d="M86-18q-5-12-15-14" fill="none" stroke="#f8fbff" stroke-opacity=".6" stroke-width="1.2" stroke-linecap="round"/>
- <ellipse cx="-30" cy="0" rx="29" ry="36" fill="url(#eagle-rim)"/>
- <ellipse cx="-31" cy="0" rx="25.2" ry="31.5" fill="url(#eagle-lens)"/>
- <ellipse cx="-31" cy="0" rx="19" ry="24" fill="none" class="optic-inner-ring" stroke="#bddbe9" stroke-opacity=".5" stroke-width=".8"/>
- <ellipse cx="-31" cy="0" rx="13.5" ry="17" class="optic-pupil" fill="#102840"/>
- <ellipse cx="-36" cy="-8" rx="5.5" ry="3" fill="#c7f5ff" opacity=".75" transform="rotate(-20 -36 -8)"/>
- <circle cx="76" cy="22" r="2.5" fill="#4eb5a5"/>
-</g>
-</svg>
+<g transform="translate(451 127) rotate(-13)">
+<path fill="url(#ceramic)" d="M169 1h56l20 88-24 10-28-71h-24z"/>
+<ellipse cx="246" cy="95" rx="23" ry="55" fill="#53748d"/><ellipse cx="239" cy="94" rx="21" ry="54" fill="url(#rim)"/>
+<path d="M0-69h157q50 4 50 68t-50 68H0z" fill="url(#ceramic)"/>
+<path d="M58-67q48 52 3 126m100-123q43 60 1 125" fill="none" stroke="#6d8a9f" stroke-opacity=".55"/>
+<path d="M-27-56Q-7-80 43-76l142 3 22 16L55-50 43-20-44-14z" fill="url(#rim)"/>
+<path d="M70-43h115" stroke="#fff" stroke-width="3" opacity=".6"/>
+<text x="103" y="4" font-family="Arial,sans-serif" font-weight="bold" font-size="11" letter-spacing="2.5" fill="#29455d">EAGLE</text>
+<g transform="scale(.84 1)">
+<circle r="71" fill="url(#rim)"/><circle r="63" fill="#0a1825" stroke="#4d6476" stroke-width="3"/>
+<circle r="54" stroke="#456078" fill="none"/><circle r="49" stroke="#7fa5c5" stroke-dasharray="2 6.1" stroke-width="4" opacity=".6"/>
+<circle r="41" stroke="#52718a" stroke-width="2" fill="url(#optic)"/><circle r="29" stroke="#3e919c" fill="none"/><circle r="20" fill="#030b18"/>
+<ellipse cx="-11" cy="-18" rx="12" ry="6" transform="rotate(-30)" fill="#c5efff" opacity=".67"/>
+<path d="M5 32q22-4 26-24" fill="none" stroke="#5dfbe1" stroke-width="3"/><circle cy="58" r="2.7" fill="#32fbd4"/>
+</g></g></svg>
 <div class="e-intro"><div class="e-kicker">EAGLE &nbsp; / &nbsp; CONTROL CENTER</div>
 <h2>System overview</h2><div class="e-counters"><div><strong id="eCount">—</strong><span>Channels</span></div><div id="eEventsBox" hidden><strong id="eEventsToday">—</strong><span>AI Events today</span></div></div></div></div>
 <div class="e-group"><h3>Operation</h3><div class="e-tiles"><button data-home="live" class="e-tile"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 4h26v19H3zM10 28h12m-6-5v5M3 13h26M16 4v19"/></svg></span><strong>Monitor</strong><small>Live view</small></button><button data-home="playback" class="e-tile"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M28 16a12 12 0 1 1-4-9M28 3v8h-8M13 10l9 6-9 6z"/></svg></span><strong>Playback</strong><small>Video archive</small></button><button data-home="events" class="e-tile"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3v5M16 24v5M3 16h5M24 16h5M7 7l4 4M21 21l4 4M7 25l4-4M21 11l4-4"/><circle cx="16" cy="16" r="5"/></svg></span><strong>AI Events</strong><small>Detection history</small></button><button data-home="camera" data-tab="registration" class="e-tile"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 8h18v15H3zM21 13l8-5v15l-8-5M7 12h6"/></svg></span><strong>Device Manager</strong><small>Registered channels</small></button><button data-home="health" class="e-tile"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l4-11 6 20 4-9h6M4 5h4M24 27h4"/></svg></span><strong>Diagnostics</strong><small>Stream health</small></button></div></div>

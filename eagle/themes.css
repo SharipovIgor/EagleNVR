@@ -36,7 +36,7 @@ html[data-theme=liquid]{
 :root[data-theme=liquid] :is(.e-tile>span,.avatar){background:linear-gradient(140deg,#ffffffeb,#d5e7ffd4);border:1px solid #ffffffd9;color:#235c9c;box-shadow:0 1px 3px #8bafdb30}
 :root[data-theme=liquid] .topbar{background:var(--theme-header);border-bottom:1px solid #ffffffbb;box-shadow:0 5px 22px #466a9620;color:var(--text)}
 :root[data-theme=liquid] :is(.topbar .brand h1,.topbar .brand small,.topbar .clock,.topbar #signedName,.topbar #signedRole,.topbar #headerDate,.topbar #headerTime){color:var(--text)}
-:root[data-theme=liquid] .brand .e-logo{background:transparent;padding:0;border-radius:13px;box-shadow:none}
+:root[data-theme=liquid] .brand .e-logo{background:linear-gradient(145deg,#ffffffcc,#dceaff80);border-radius:13px;padding:3px;box-shadow:inset 0 1px 0 #fff,0 2px 5px #486b9a21}
 :root[data-theme=liquid] .topbar .nav button:not(.active){background:transparent;color:#405b7a;border-color:transparent}
 :root[data-theme=liquid] .topbar .nav button:not(.active):hover{background:#ffffffb3;color:#1b4b83}
 :root[data-theme=liquid] .topbar .nav button.active{background:linear-gradient(145deg,#f9fdff,#d8e8ff)!important;color:#1760b5!important;border:1px solid #ffffffd9;box-shadow:0 3px 12px #648bbd2b!important;border-radius:17px}
@@ -88,46 +88,18 @@ html[data-theme=liquid]{
 .brand .e-logo .brand-eagle-eye{fill:var(--logo-eye)}
 .brand .e-logo .brand-eagle-accent{fill:var(--logo-accent)}
 :root[data-theme=dark] .brand .e-logo{--logo-plume-start:#9cebe7;--logo-plume-end:#31a7b7;--logo-head:#eaf3ff;--logo-eye:#122a3f;--logo-accent:#69e3db}
-:root[data-theme=liquid] .brand .e-logo{--logo-plume-start:#59bebc;--logo-plume-end:#087d98;--logo-head:#ffffff;--logo-eye:#142d49;--logo-accent:#e9faff}
-@media(max-width:455px){:root[data-theme=liquid] .brand .e-logo{padding:0;border-radius:8px}}
+:root[data-theme=liquid] .brand .e-logo{--logo-plume-start:#59bebc;--logo-plume-end:#087d98;--logo-head:#1d4268;--logo-eye:#f5fbff;--logo-accent:#187c9a}
+@media(max-width:455px){:root[data-theme=liquid] .brand .e-logo{padding:2px;border-radius:8px}}
 
 :root[data-theme=dark] #nvrSettings .e-menu-icon{color:#9ac8ff}
 :root[data-theme=liquid] #nvrSettings .e-menu-icon{color:#235c9c}
 
-/* Shared logo geometry and adaptive optical materials. */
-.brand .e-logo{--logo-surface-start:#284962;--logo-surface-end:#0c1d32;--logo-outline:#81dce8}
-.brand .brand-surface-start{stop-color:var(--logo-surface-start)}
-.brand .brand-surface-end{stop-color:var(--logo-surface-end)}
-.brand .brand-eye-outline{stroke:var(--logo-outline)}
-:root[data-theme=dark] .brand .e-logo{--logo-surface-start:#36536c;--logo-surface-end:#132943;--logo-outline:#7dd5e4}
-:root[data-theme=liquid] .brand .e-logo{--logo-surface-start:#557a9d;--logo-surface-end:#203d5c;--logo-outline:#267994}
-.e-city{--optic-halo:#429db7;--optic-rim-top:#d1edf0;--optic-rim-mid:#50778b;--optic-rim-bottom:#162840;--optic-lens-top:#416b91;--optic-lens-mid:#163449;--optic-lens-bottom:#091b2b;--optic-mark-top:#f2fbff;--optic-mark-end:#7acddf;--optic-outline:#81dce8;--optic-pupil:#102840}
-.e-city .optic-halo{stop-color:var(--optic-halo)}
-.e-city .optic-rim-top{stop-color:var(--optic-rim-top)}
-.e-city .optic-rim-mid{stop-color:var(--optic-rim-mid)}
-.e-city .optic-rim-bottom{stop-color:var(--optic-rim-bottom)}
-.e-city .optic-lens-top{stop-color:var(--optic-lens-top)}
-.e-city .optic-lens-mid{stop-color:var(--optic-lens-mid)}
-.e-city .optic-lens-bottom{stop-color:var(--optic-lens-bottom)}
-.e-city .optic-mark-top{stop-color:var(--optic-mark-top)}
-.e-city .optic-mark-end{stop-color:var(--optic-mark-end)}
-.e-city .optic-highlight{stroke:var(--optic-outline)}
-.e-city .optic-iris{fill:var(--optic-outline)}
-.e-city .optic-pupil{fill:var(--optic-pupil)}
-:root[data-theme=dark] .e-city{--optic-rim-top:#acc7df;--optic-rim-mid:#4b617b;--optic-rim-bottom:#132235;--optic-lens-top:#324c6b;--optic-lens-mid:#142d45;--optic-outline:#79cbd8}
-:root[data-theme=liquid] .e-city{--optic-halo:#97bce5;--optic-rim-top:#ffffff;--optic-rim-mid:#9eb6d2;--optic-rim-bottom:#567497;--optic-lens-top:#e9f3ff;--optic-lens-mid:#b3cbe6;--optic-lens-bottom:#8baacb;--optic-mark-top:#24496c;--optic-mark-end:#34688d;--optic-outline:#287d9b;--optic-pupil:#15334d}
-
-/* American bald eagle mark and restrained camera/object illustrations. */
-.e-city{--cam-body-top:#f5f8fd;--cam-body-mid:#ccd9e5;--cam-body-bottom:#7f98b1;--det-outline:#8bdce9;--det-object:#9cb6cd;--det-label-bg:#24546b;--det-label:#def8ff}
-.e-city .cam-body-top{stop-color:var(--cam-body-top)}
-.e-city .cam-body-mid{stop-color:var(--cam-body-mid)}
-.e-city .cam-body-bottom{stop-color:var(--cam-body-bottom)}
-.e-city .hero-detection{stroke:var(--det-outline)}
-.e-city .hero-object{fill:var(--det-object)}
-.e-city .hero-label-bg{fill:var(--det-label-bg)}
-.e-city .hero-label{fill:var(--det-label)}
-:root[data-theme=dark] .e-city{--cam-body-top:#e7edf5;--cam-body-mid:#acbfd2;--cam-body-bottom:#7288a1;--det-outline:#80c4d7;--det-object:#9fb4c9}
-:root[data-theme=liquid] .e-city{--cam-body-top:#fff;--cam-body-mid:#e2edf8;--cam-body-bottom:#96acc6;--det-outline:#3482a7;--det-object:#6687aa;--det-label-bg:#d2e5f6;--det-label:#204e73;--optic-lens-top:#51789d;--optic-lens-mid:#274663;--optic-lens-bottom:#162d45}
-
-:root[data-theme=liquid] .hero-plate-box{stroke:#ad700a}
-:root[data-theme=dark] .hero-plate-box{stroke:#ffe18a}
+/* Object recognition accents remain clear against every dashboard theme. */
+.e-city .hero-recognized{color:#c3d9eb}
+.e-city .hero-object{stroke:currentColor}
+.e-city .hero-detection{stroke:#74d4e0;stroke-width:1.45;opacity:.88}
+.e-city .hero-plate-box{stroke:#ffdc85;stroke-width:1.4}
+:root[data-theme=liquid] .e-city .hero-recognized{color:#385f80}
+:root[data-theme=liquid] .e-city .hero-detection{stroke:#257f98}
+:root[data-theme=liquid] .e-city .hero-plate-box{stroke:#a5680d}
+@media(max-width:760px){.e-city .hero-recognized{display:none}}

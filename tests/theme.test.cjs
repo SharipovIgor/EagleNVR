@@ -48,21 +48,13 @@ test('Eagle mark uses one silhouette with theme-sensitive SVG colors',()=>{
  assert.match(html,/id="brand-plume"/);
  assert.match(css,/\.brand-eagle-head\{fill:var\(--logo-head\)\}/);
  assert.match(css,/\[data-theme=dark\] \.brand \.e-logo\{[^}]*--logo-head:#eaf3ff/);
- assert.match(css,/\[data-theme=liquid\] \.brand \.e-logo\{[^}]*--logo-head:#ffffff/);
+ assert.match(css,/\[data-theme=liquid\] \.brand \.e-logo\{[^}]*--logo-head:#1d4268/);
 });
 
-test('The American bald eagle mark is shared by header and app icon, and overview includes camera detection brackets',()=>{
- const html=fs.readFileSync('web.html','utf8'),svg=fs.readFileSync('eagle/eagle.svg','utf8'),css=fs.readFileSync('eagle/themes.css','utf8');
- const shape='M17 64c3-16 11-28 23-37 9-7 19-10 29-6 8 3 12 9 12 17l-5 10-9 6c-4 12-11 20-23 25l-4-10-7 5-3-10-9 4z';
- assert.ok(svg.includes(shape));assert.ok(html.includes(shape));
- assert.match(svg,/id="eagle-beak"/);
- assert.match(html,/class="hero-detection"/);assert.match(html,/class="hero-camera-body"/);
- for(const label of ['PERSON','CAR','PET'])assert.ok(html.includes('>'+label+'</text>'));
- assert.match(css,/\[data-theme=liquid\] \.e-city\{[^}]*--det-outline:/);
-});
-
-test('Overview depicts a fictional number plate with its own detection corners',()=>{
- const html=fs.readFileSync('web.html','utf8');
- assert.match(html,/EGL 01<\/text>/);
- assert.match(html,/class="hero-plate-box"[^>]*stroke="#ffdc65"/);
+test('Original Eagle and camera artwork remain, with separate recognition accents',()=>{
+ const html=fs.readFileSync('web.html','utf8'), svg=fs.readFileSync('eagle/eagle.svg','utf8');
+ assert.ok(svg.includes('M5 12 52 5l38 10'));assert.ok(html.includes('M5 12 52 5l38 10'));
+ assert.match(html,/translate\(451 127\) rotate\(-13\)/);
+ assert.equal((html.match(/class="hero-detection"/g)||[]).length,3);
+ assert.match(html,/class="hero-plate-box"/);
 });
