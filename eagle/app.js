@@ -490,6 +490,7 @@ const Eagle=(()=>{
     }
     info.append(node('strong',eventResult(r)||'No name assigned'));
     if(r.detail)info.append(node('p',r.detail));
+    if(r.review_only)info.append(node('p','Profile or insufficient frontal detail. Review only; pause at a clearer face to enroll.'));
     if(r.label==='face'&&Number.isFinite(r.sample_at))info.append(node('p','Portrait frame '+clock(r.sample_at)+(Number.isFinite(r.portrait_quality)?' · quality '+Math.round(r.portrait_quality)+'%':'')));
     if(r!==e)info.append(node('p',r.label==='face'?'Face from recorded event · verify in the video':'Nearby plate read · verify in the video'));
     parent.append(info);parent.hidden=false;return true;

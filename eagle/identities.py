@@ -172,7 +172,7 @@ def library():
                 try:d=json.loads(raw)
                 except (ValueError,TypeError):continue
                 eid=d.get('recognition_id')
-                if d.get('label')=='face' and eid in crops and crops[eid][0] and not crops[eid][1] and eid not in links:
+                if d.get('label')=='face' and eid in crops and not crops[eid][1] and eid not in links:
                     recent.append(dict(id=eid,event_id=ident,camera=cam,volume=volume,at=at,sample_at=d.get('sample_at',at),quality=d.get('portrait_quality')))
                     if len(recent)>=80:break
     return dict(unknown_faces=recent,plates=[dict(code=k,name=v,note=note) for k,(v,note) in sorted(plates.items())],

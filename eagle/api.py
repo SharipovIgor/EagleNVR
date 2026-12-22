@@ -81,6 +81,7 @@ def event_value(row,volume,index):
     eid=row.get('recognition_id')
     if not identities.valid_id(eid):eid=''
     if label=='face':
+        if row.get('review_only') is True:obj['review_only']=True
         name=links.get(eid) or (crops[eid][1] if eid in crops else '') or str(row.get('face_name') or '')[:64]
         obj.update(display_name=name,detail=profiles.get(name,('',False))[0],can_name=bool(not name and eid in crops and crops[eid][0]))
         if profiles.get(name,('',False))[1]:obj['portrait_profile']=name
@@ -98,7 +99,7 @@ def event_value(row,volume,index):
 def correlate_events(rows):
     import bisect
     linked={e['parent_event_id']:e for e in rows if 'parent_event_id' in e}
-    keys=('label','display_name','description','detail','plate','recognition_id','image_available','portrait_profile','can_name','sample_at','portrait_quality','parent_event_id')
+    keys=('label','display_name','description','detail','plate','recognition_id','image_available','portrait_profile','can_name','sample_at','portrait_quality','parent_event_id','review_only')
     direct={kind:sorted([e for e in rows if e['label']==kind and 'box' in e and 'parent_event_id' not in e],
                         key=lambda e:e['at']) for kind in ('face','license_plate')}
     stamps={kind:[e['at'] for e in items] for kind,items in direct.items()}
@@ -344,7 +345,7 @@ def dispatch(h,web):
                 if h.role!='admin':
                     for row in result['events']:
                         if row['label']=='face':row['description']='Face detected'
-                        for key in ('display_name','detail','nearby','recognition_id','image_available','portrait_profile','can_name','event_id','parent_event_id','sample_at','portrait_quality'):
+                        for key in ('display_name','detail','nearby','recognition_id','image_available','portrait_profile','can_name','event_id','parent_event_id','sample_at','portrait_quality','review_only'):
                             row.pop(key,None)
                 return h.reply(result)
             if path=='/api/eagle/clip':return send_clip(h,q)

@@ -237,8 +237,9 @@ def sources(cam,volumes,target,now):
     return max(candidates,key=lambda row:row[0],default=None)
 
 
-def extract(candidate,target):
+def extract(candidate,target,max_width=1600):
     global gpu_retry
+    if max_width not in (1600,1920):raise ValueError("Invalid archive decode width")
     import cv2
     import numpy as np
     start,path,dev,ino=candidate
@@ -250,7 +251,7 @@ def extract(candidate,target):
         hw=vaapi_args() if time.monotonic()>=gpu_retry else []
         args=['ffmpeg','-nostdin','-loglevel','error','-protocol_whitelist','file',
               '-ss',f'{target-start:.3f}','-threads','1','-f','mov','-i',f'/proc/self/fd/{fd}',
-              '-an','-frames:v','1','-filter_threads','1','-vf',"scale='min(iw,1600)':-2",
+              '-an','-frames:v','1','-filter_threads','1','-vf',f"scale='min(iw,{max_width})':-2",
               '-c:v','mjpeg','-threads','1','-f','image2pipe','pipe:1']
         if hw:
             try:
@@ -289,7 +290,7 @@ def face_offsets(job):
     offsets=[-.5,0,.15,.4,.65,.9,1.1,1.25,1.3,1.5,1.8,2.5,3.85,5.15,-2.,3.,8.,10.]
     if job.focus is not None:
         t=job.focus-job.captured
-        offsets=[t,t-.2,t+.2,t-.5,t+.5,t-1.,t+1.]+offsets
+        offsets=[t,t-.2,t+.2,t-.5,t+.5,t-.8,t+.8,t-1.,t+1.,t-1.4,t+1.4]
     return tuple(dict.fromkeys(round(x,3) for x in offsets if -30<=x<=30))[:24]
 
 def same_face(a,b):
@@ -307,14 +308,19 @@ def analyze_face(job,cfg,load,now):
     engine=load(job.kind)
     if engine is None:retry(job,now);return
     groups=[];decoded=0
+    focused=job.manual and job.focus is not None
+    native=job.manual or job.box[2]-job.box[0]<.35 or job.box[3]-job.box[1]<.15
     for target,candidate in choices:
         if candidate is None:continue
-        try:frame=extract(candidate,target)
+        try:frame=extract(candidate,target,1920) if native else extract(candidate,target)
         except (OSError,ValueError,subprocess.TimeoutExpired):continue
         if frame is None:continue
         decoded+=1
-        found=[r for r in engine.infer(frame) if r['label']=='face' and inside(job.box,r['box'])]
-        if not found and hasattr(engine,'infer_roi'):
+        # Focus is an explicit operator-selected moment; the subject may have moved.
+        # Never turn the focused candidate into a confirmed identity automatically.
+        infer=engine.infer_review if focused and hasattr(engine,'infer_review') else engine.infer
+        found=[r for r in infer(frame) if r['label']=='face' and (focused or inside(job.box,r['box']))]
+        if not found and not focused and hasattr(engine,'infer_roi'):
             found=[r for r in engine.infer_roi(frame,job.box) if r['label']=='face' and inside(job.box,r['box'])]
         seen=set()
         for hit in sorted(found,key=lambda r:r.get('_quality',r.get('score',0)),reverse=True):
@@ -329,12 +335,12 @@ def analyze_face(job,cfg,load,now):
             if quality>group['quality']:
                 crop=identities.crop_image(frame,hit['box'],engine.cv,face=True)
                 group.update(best=hit,quality=quality,crop=crop,at=target)
-    verified=[g for g in groups if len(g['times'])>=2 and max(g['times'])-min(g['times'])>=.25]
+    verified=[] if focused else [g for g in groups if len(g['times'])>=2 and max(g['times'])-min(g['times'])>=.25]
     if verified or (job.manual and groups):
-        g=max(verified or groups,key=lambda g:g['quality'])
+        g=max(verified or groups,key=lambda g:(g['quality'],-abs(g['at']-(job.focus or job.captured))))
         hit=dict(g['best']);hit.pop('_quality',None);vector=hit.pop('_vector',None)
         confirmed=bool(verified)
-        if not confirmed:hit.update(face_name='',similarity=None,description='Unknown face · review')
+        if not confirmed:hit.update(face_name='',similarity=None,description='Face candidate · profile only' if hit.get('review_only') else 'Unknown face · review')
         if hit.get('face_name'):vector=None
         hit.update(portrait_quality=g['quality'],sample_at=g['at'])
         finish(job,'matched' if confirmed else 'candidate',hit,g['crop'],vector);return

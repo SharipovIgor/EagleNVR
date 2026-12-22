@@ -70,14 +70,14 @@ def read_gallery():
     return rows
 
 
-def portrait_quality(frame,row,cv):
+def portrait_quality(frame,row,cv,minimum=70,strict=True):
     """Return quality (0..100), or None when a head/profile is not a usable portrait."""
     import numpy as np
     h,w=frame.shape[:2]
     a=np.asarray(row,dtype=float)
     if a.size<15 or not np.isfinite(a[:15]).all():return None
     x,y,bw,bh=a[:4];conf=float(a[14])
-    if min(bw,bh)<70 or conf<.70 or x<0 or y<0 or x+bw>w or y+bh>h:return None
+    if min(bw,bh)<minimum or conf<.70 or x<0 or y<0 or x+bw>w or y+bh>h:return None
     pts=a[4:14].reshape(5,2)
     if not ((pts[:,0]>=x)&(pts[:,0]<=x+bw)&(pts[:,1]>=y)&(pts[:,1]<=y+bh)).all():return None
     eye0,eye1=sorted(pts[:2],key=lambda z:z[0]);nose=pts[2];mouth0,mouth1=sorted(pts[3:5],key=lambda z:z[0])
@@ -90,7 +90,9 @@ def portrait_quality(frame,row,cv):
     span=float(np.linalg.norm(eye1-eye0))/bw
     tilt=math.degrees(math.atan2(abs(eye1[1]-eye0[1]),max(.0001,abs(eye1[0]-eye0[0]))))
     eye_y=(eye0[1]+eye1[1])/2;mouth_y=(mouth0[1]+mouth1[1])/2
-    if es<.55 or ms<.25 or span<.22 or tilt>20 or not eye_y<nose[1]<mouth_y or mouth_y-eye_y<.20*bh:return None
+    if not eye_y<nose[1]<mouth_y or mouth_y-eye_y<.20*bh:return None
+    if strict and (es<.55 or ms<.25 or span<.22 or tilt>20):return None
+    if not strict and (span<.18 or tilt>25):return None
     left,top,right,bottom=x-.20*bw,y-.30*bh,x+1.20*bw,y+1.15*bh
     coverage=max(0,min(w,right)-max(0,left))*max(0,min(h,bottom)-max(0,top))/((right-left)*(bottom-top))
     if coverage<.95:return None
@@ -154,13 +156,21 @@ class Faces:
             return '',None
         return ranking[0]
 
-    def infer(self,frame):
+    def infer(self,frame,minimum=70,review=False):
         self.reload()
         h,w=frame.shape[:2]
         for row in self.detections(frame):
             x,y,dw,dh=map(float,row[:4])
-            quality=portrait_quality(frame,row,self.cv)
-            if quality is None:continue
+            quality=portrait_quality(frame,row,self.cv,minimum)
+            if quality is None:
+                if not review:continue
+                visual=portrait_quality(frame,row,self.cv,minimum,strict=False)
+                if visual is None:continue
+                loc=tuple(round(max(0,min(1,k)),3) for k in (y/h,x/w,(y+dh)/h,(x+dw)/w))
+                # Operator asked to examine this frame: display review-only profile,
+                # but never produce a biometric vector or confirm an identity from it.
+                yield dict(label='face',score=round(100*float(row[-1])),box=loc,description='Face candidate · profile only',face_name='',similarity=None,review_only=True,_quality=visual,_vector=None)
+                continue
             embedding=self.embedding(frame,row)
             name,similarity=self.match(embedding) if self.names else ('',None)
             loc=tuple(round(max(0,min(1,k)),3) for k in (y/h,x/w,(y+dh)/h,(x+dw)/w))
@@ -168,6 +178,12 @@ class Faces:
                        description=name or 'Unknown face',face_name=name,similarity=similarity,
                        _quality=quality,_vector=embedding.tolist())
 
+
+    def infer_review(self,frame):
+        """A human-selected small-but-frontal candidate, never a confirmed identity."""
+        self.det.setScoreThreshold(.70)
+        try:return list(self.infer(frame,minimum=45,review=True))
+        finally:self.det.setScoreThreshold(.85)
 
     def infer_roi(self,frame,parent):
         """Bounded fallback on an existing Person box, only for archived face jobs."""
