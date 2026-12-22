@@ -117,3 +117,22 @@ test('controlled calendar builds correct days, marks future dates and closes on 
  assert.ok(source.includes("field.value=value;closeDatePopover(true);field.dispatchEvent"));
  assert.ok(source.includes("!pop.contains(ev.target)&&!(nav&&nav.contains(ev.target))"));
 });
+
+test('Show boxes reflects hidden attribute on actual SVG elements, not a JS expando',()=>{
+ const start=source.indexOf('  function validEventBox('),end=source.indexOf('  function renderEvents(',start);
+ const attributes=new Map([['hidden','']]),children=[];
+ const overlay={style:{},replaceChildren(){children.length=0},setAttribute(k,v){attributes.set(k,v)},removeAttribute(k){attributes.delete(k)},append(x){children.push(x)}};
+ const person={camera:'cam1',volume:'SSD',event_id:'p',label:'person',at:110,box:[.1,.2,.8,.6],score:80,recording:{at:100,end:200}};
+ const video={readyState:2,currentTime:10,videoWidth:1920,videoHeight:1080,getBoundingClientRect:()=>({width:640,height:360,left:0,top:0})};
+ let enabled=true;
+ const els={evBoxOverlay:overlay,evVideo:video,evVideoWrap:{getBoundingClientRect:()=>({left:0,top:0})},evBoxes:{getAttribute:()=>String(enabled)}};
+ const scope={el:id=>els[id],page:'events',activePreview:person,activeEventKey:JSON.stringify(['cam1','SSD','event:p']),activeTrajectory:[{at:110,label:'person',score:80,box:person.box},{at:111,label:'person',score:80,box:person.box}],eventCache:[person],
+ document:{createElementNS(ns,tag){return {tag,setAttribute(){}}}}};
+ const render=vm.runInNewContext(source.slice(start,end)+';renderEventBoxes;',scope);
+ render();assert.equal(attributes.has('hidden'),false);assert.ok(children.some(x=>x.tag==='rect'));
+ video.currentTime=10.5;render();assert.equal(attributes.has('hidden'),false);
+ video.currentTime=20;render();assert.equal(attributes.has('hidden'),true);assert.equal(children.length,0);
+ video.currentTime=10;enabled=false;render();assert.equal(attributes.has('hidden'),true);
+ enabled=true;render();assert.equal(attributes.has('hidden'),false);
+ assert.ok(!source.includes("el('evBoxOverlay').hidden"));
+});
