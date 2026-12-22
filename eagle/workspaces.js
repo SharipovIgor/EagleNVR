@@ -47,7 +47,32 @@ const EagleWorkspaces=(()=>{
       const aiTabs=make('div','','pro-tabs');aiTabs.id='proAiTabs';aiTabs.hidden=true;
       aiTabs.append(button('Smart Search',()=>showPage('events')),button('Recognition Library',()=>{showPage('events');$('evLibrary').click()}),button('Detection Rules',()=>{},'active'));
       storage.prepend(aiTabs);
-const h=card('HDD Detect','Check registered volumes and SMART without waking sleeping disks. NAS and virtual disks need host-side monitoring.');h.classList.add('recordOnly');const out=make('div','','pro-list');out.id='proDiskHealth';h.append(button('Read storage health',diskHealth),out);storage.append(h);const ftp=card('SFTP Archive','Automatically archive finalized recordings over SSH. The original stays on the recording disk.');ftp.classList.add('recordOnly');const ftpBody=make('div');ftpBody.id='proSftpBody';ftp.append(ftpBody);storage.append(ftp)}
+      const tabs=make('div','','pro-tabs storage-tabs');tabs.id='proStorageTabs';tabs.hidden=true;tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Storage and recording sections');
+      for(const [id,title] of [['disks','HDD Manager'],['recording','Recording'],['health','HDD Detect'],['archive','SFTP Archive']]){
+        const b=button(title,()=>selectStorageTab(id));b.dataset.storageTab=id;b.setAttribute('aria-pressed','false');tabs.append(b)
+      }
+      storage.querySelector('.page-head').after(tabs);
+      const manager=make('section','','recordOnly storage-section');manager.id='proStorageManager';
+      const title=card('Recording disks','Choose the recording pool. Disks are kept separate and existing recordings stay where they are.');
+      const volumes=$('eDisks'),poolBar=make('div','','bar'),poolStatus=make('span','','pro-status');poolStatus.id='storagePoolStatus';poolStatus.setAttribute('role','status');
+      const poolSave=button('Save recording pool',null,'primary');poolSave.id='storagePoolSave';poolSave.disabled=true;poolBar.append(poolSave,poolStatus);
+      title.append(volumes,poolBar);manager.append(title);
+      const host=storage.querySelector(':scope > .recordOnly.e-box');
+      if(host){const setup=make('details','','pro-card storage-add-disks');setup.append(make('summary','Add a disk or NAS'),host);manager.append(setup)}
+      tabs.after(manager);
+      const policy=$('recSave')?.closest('.panel');if(policy){policy.id='proRecordingPolicy';
+        const body=policy.querySelector('.panel-body'),fields=body?.querySelector('.fields');
+        if(fields){
+          const intro=make('h3','General recording settings','recordOnly recording-section-title');fields.before(intro);
+          const poolNote=fields.querySelector('p.recordOnly');if(poolNote)poolNote.remove();
+          const detail=make('details','','recordOnly recording-help');detail.append(make('summary','Recording and retention details'));
+          for(const note of body.querySelectorAll(':scope > p.recordOnly'))detail.append(note);fields.after(detail);
+          $('recChannels').before(make('h3','Camera recording policy','recordOnly recording-section-title'));
+        }
+      }
+      const h=card('HDD Detect','Check registered volumes and SMART without waking sleeping disks. NAS and virtual disks need host-side monitoring.');h.id='proStorageHealth';h.classList.add('recordOnly','storage-section');const out=make('div','','pro-list');out.id='proDiskHealth';h.append(button('Read storage health',diskHealth),out);storage.append(h);
+      const ftp=card('SFTP Archive','Automatically archive finalized recordings over SSH. The original stays on the recording disk.');ftp.id='proStorageArchive';ftp.classList.add('recordOnly','storage-section');const ftpBody=make('div');ftpBody.id='proSftpBody';ftp.append(ftpBody);storage.append(ftp);
+   }
    const parent=events.parentElement;
    parent.append(newPage('alarm','Choose what should trigger an alarm, then review and acknowledge it.'),newPage('display','Your monitor, arranged the way you work.'),newPage('audio','Control local playback and optional alarm sounds.'));
    $('evLibrary').style.display='none'; // library tab delegates to the existing dialog and loading logic
@@ -55,7 +80,24 @@ const h=card('HDD Detect','Check registered volumes and SMART without waking sle
  function role(r){if(r!=='admin')stopSoundPoll();document.querySelectorAll('[data-pro-admin]').forEach(x=>x.hidden=r!=='admin')}
  function stopPoll(){clearInterval(poll);poll=null;pageEpoch++}
  function leave(name,next){stopPoll();if(name==='live'&&next!=='live'&&tour?.active){const snap=tour.original;tour.stop({restore:false});if(snap){checked=new Set(snap.cameras.filter(n=>visibleCameras().includes(n)));layout=snap.layout;wallPage=snap.wallPage;zoomed='';markLayout()}}}
- function enter(name,aiWorkspace=false){const tab=$('proAiTabs');if(tab)tab.hidden=!aiWorkspace;if(name==='alarm'){stopPoll();alarms();}if(name==='display')display();if(name==='audio')audioPage();if(name==='storage')sftpPage()}
+ let storageTab='disks',storageArchiveLoaded=false,storageHealthLoaded=false;
+ function selectStorageTab(name){
+   const sections={disks:'proStorageManager',recording:'proRecordingPolicy',health:'proStorageHealth',archive:'proStorageArchive'};
+   if(!Object.prototype.hasOwnProperty.call(sections,name))name='disks';
+   storageTab=name;
+   for(const [key,id] of Object.entries(sections)){const el=$(id);if(el)el.hidden=key!==name}
+   for(const b of document.querySelectorAll('[data-storage-tab]')){const on=b.dataset.storageTab===name;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))}
+   if($('diskReload'))$('diskReload').hidden=name!=='disks';
+   if(name==='health'&&!storageHealthLoaded){storageHealthLoaded=true;diskHealth()}
+   if(name==='archive'&&!storageArchiveLoaded){storageArchiveLoaded=true;sftpPage()}
+ }
+ function enter(name,aiWorkspace=false){
+   const tab=$('proAiTabs');if(tab)tab.hidden=!aiWorkspace;
+   const storageTabs=$('proStorageTabs');if(storageTabs)storageTabs.hidden=name!=='storage';
+   if(name==='ai'){const p=$('proRecordingPolicy');if(p)p.hidden=false;for(const id of ['proStorageManager','proStorageHealth','proStorageArchive']){const e=$(id);if(e)e.hidden=true}if($('diskReload'))$('diskReload').hidden=true}
+   if(name==='storage'){$('storageTitle').textContent='Storage & Recording';$('storageDesc').textContent='Recording volumes, camera schedules and archives';storageArchiveLoaded=storageHealthLoaded=false;selectStorageTab(storageTab)}
+   if(name==='alarm'){stopPoll();alarms();}if(name==='display')display();if(name==='audio')audioPage()
+ }
  function initAudio(){if(!audio)audio=new EagleDisplay.Audio({storageKey:'eagle.audio.'+(document.getElementById('signedName')?.textContent||'local')});return audio}
  function volume(){return initAudio().settings.volume}
  function stopSoundPoll(){clearInterval(soundPoll);soundPoll=null}
@@ -133,11 +175,20 @@ const h=card('HDD Detect','Check registered volumes and SMART without waking sle
      const enabled=check(c.enabled), host=input('text',c.host), port=input('number',c.port,1,65535), user=input('text',c.user),
        directory=input('text',c.remote_directory), key=input('text',c.identity_file), known=input('text',c.known_hosts_file), rate=input('number',c.bandwidth_kbps,128,65536);
      host.placeholder='archive.example.local';directory.placeholder='/archive/eagle';key.placeholder='/path/to/private-key';known.placeholder='/path/to/pinned-known-hosts';
-     const camerasPick=make('div','','checks');for(const n of Object.keys(cameras)){const cb=check(c.cameras.includes(n));cb.value=n;camerasPick.append(field(channelName(n),cb))}
+     const cameraMenu=make('details','','archive-camera-menu'), cameraSummary=make('summary'), camerasPick=make('div','','archive-camera-options');
+     const sync=()=>{const n=camerasPick.querySelectorAll('input:checked').length;cameraSummary.textContent=n+' of '+Object.keys(cameras).length+' cameras selected'};
+     for(const n of Object.keys(cameras)){const cb=check(c.cameras.includes(n));cb.value=n;cb.onchange=sync;camerasPick.append(field(channelName(n),cb))}
+     cameraMenu.append(cameraSummary,camerasPick);sync();const cameraMenuWrap=make('div','','archive-camera-field');cameraMenuWrap.append(make('span','Cameras to archive'),cameraMenu);
+     const group=(title,...fields)=>{const section=make('section','','archive-field-group');section.append(make('h3',title));const grid=make('div','','archive-fields-grid');grid.append(...fields);section.append(grid);return section};
      const status=make('p','','pro-status');status.textContent=!st.enabled?'Disabled':st.valid===false?'Configuration or storage unavailable':(st.worker_active?'Worker active':'Worker waiting')+' · '+(st.queued||0)+' queued · '+(st.sent||0)+' sent · '+(st.failed||0)+' failed';
      if(st.last_error)status.textContent+=' · '+st.last_error;
      const msg=make('p','','pro-status'),save=make('button','Save archive settings','primary');save.type='submit';
-     form.append(row('Enable SFTP archive',enabled),make('p','Requires a dedicated SSH key and a verified known_hosts file on the recorder. No passwords are stored. Enabling sends future finalized clips to this destination.'),field('SFTP hostname or IP',host),field('Port',port),field('SSH user',user),field('Remote directory',directory),field('Private key file on recorder',key),field('Pinned known_hosts file on recorder',known),field('Bandwidth limit (kbps)',rate),make('strong','Cameras to archive'),camerasPick,status,save,msg);
+     form.append(row('Enable SFTP archive',enabled),
+       group('Destination',field('SFTP hostname or IP',host),field('Port',port),field('SSH user',user),field('Remote directory',directory)),
+       group('SSH security',field('Private key file on recorder',key),field('Pinned known_hosts file on recorder',known)),
+       make('p','Requires a dedicated SSH key and verified known_hosts. No passwords are stored. Enabling archives future finalized recordings.'),
+       group('Archive policy',field('Bandwidth limit (kbps)',rate),cameraMenuWrap),
+       status,save,msg);
      form.onsubmit=async e=>{e.preventDefault();const config={enabled:enabled.checked,host:host.value.trim(),port:Number(port.value),user:user.value.trim(),remote_directory:directory.value.trim(),identity_file:key.value.trim(),known_hosts_file:known.value.trim(),bandwidth_kbps:Number(rate.value),cameras:[...camerasPick.querySelectorAll('input:checked')].map(x=>x.value)};
        if(config.enabled&&(!config.host||!config.user||!config.remote_directory||!config.identity_file||!config.known_hosts_file||!config.cameras.length))return stateStatus(msg,'Complete the host, key, directory and camera selection.',true);
        if(config.enabled&&(!c.enabled||JSON.stringify(config)!==JSON.stringify(c))&&!confirm('Enable archiving of future recordings from '+config.cameras.length+' cameras to '+config.host+':'+config.port+'?'))return;

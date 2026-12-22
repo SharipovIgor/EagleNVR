@@ -72,3 +72,54 @@ body[data-screen=home] #page-home .e-tile strong,body[data-screen=home] #page-ho
 #diagAdmin .log-filter-bar input,#diagAdmin .log-filter-bar select,#diagAdmin .log-filter-bar button{min-height:40px}
 #diagAdmin .log-filter-bar #diagFilter{align-self:flex-end;margin:0}
 @media(max-width:760px){#diagAdmin .log-filter-bar label{max-width:100%;flex:1 1 150px}#diagAdmin .log-filter-bar select,#diagAdmin .log-filter-bar input{width:100%}}
+/* Storage workspace: individual compact groups, never stretch one disk across the page. */
+body[data-screen=storage] #page-storage{max-width:1240px;margin-inline:auto}
+#proStorageTabs{margin:5px 0 18px;max-width:100%}
+.storage-section{display:grid;gap:14px;min-width:0;margin-bottom:15px}
+#proStorageManager>.pro-card{padding:16px 18px}
+#proStorageManager #eDisks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),320px));justify-content:start;align-items:start;margin:16px 0 10px;gap:12px}
+#proStorageManager #eDisks .storage-empty{grid-column:1/-1}
+#proStorageManager .storage-disk-card{padding:15px;display:grid;gap:8px;margin:0}
+.storage-disk-card h3,.storage-disk-card p{margin:0}
+.storage-disk-card>p{overflow-wrap:anywhere}
+.storage-data-badge{justify-self:start}
+.storage-disk-card progress{width:100%;height:10px}
+.storage-disk-card button{justify-self:start;min-height:34px}
+.storage-add-disks>summary,.recording-help>summary,.archive-camera-menu>summary{cursor:pointer;list-style:auto;font-weight:650;color:var(--text)}
+.storage-add-disks>summary{padding:2px}
+.storage-add-disks .recordOnly.e-box{border:0;box-shadow:none;padding:12px 0 0;background:transparent;max-width:760px}
+body[data-screen=storage] #proRecordingPolicy .panel-body{display:grid;gap:12px}
+body[data-screen=storage] #proRecordingPolicy .fields{max-width:880px;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:12px}
+body[data-screen=storage] #proRecordingPolicy .fields label{max-width:270px}
+.recording-section-title{font-size:16px!important;margin-top:4px}
+.recording-help{max-width:860px;background:var(--surface);padding:12px;border:1px solid var(--line);border-radius:12px}
+.recording-help p{margin-top:8px}
+.record-camera-picker{display:flex;align-items:flex-end;gap:10px;margin:0 0 12px;max-width:330px}
+.record-camera-picker label{width:100%;max-width:300px}
+body[data-screen=storage] #recChannels .e-channel{max-width:100%;margin:0;border:1px solid var(--line);border-radius:13px;padding:15px;display:grid;grid-template-columns:minmax(120px,1fr) auto;align-items:center;gap:12px;background:var(--surface)}
+body[data-screen=storage] #recChannels .e-channel[hidden]{display:none!important}
+body[data-screen=storage] #recChannels .e-channel>.bar{width:auto;margin:0}
+body[data-screen=storage] #recChannels .record-channel-fields{grid-column:1/-1;width:auto;max-width:290px}
+body[data-screen=storage] #recChannels .record-channel-fields label{width:100%;max-width:290px}
+body[data-screen=storage] #recChannels .record-schedule{grid-column:1/-1;max-width:100%;min-width:0}
+#proStorageHealth,#proStorageArchive{max-width:100%;min-width:0}
+.archive-field-group{border:1px solid var(--line);border-radius:12px;padding:13px;margin:0;min-width:0}
+.archive-field-group h3{font-size:14px;margin:0 0 9px}
+.archive-fields-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px;max-width:960px}
+.archive-camera-menu{padding:9px 12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;min-height:38px}
+.archive-camera-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:7px;max-height:190px;overflow:auto;margin-top:10px}
+.archive-camera-options label{display:flex!important;flex-direction:row;align-items:center;justify-content:space-between;gap:7px;border:1px solid var(--line);border-radius:8px;padding:6px}
+#proSftpBody .pro-form{max-width:1000px}
+@media(max-width:760px){#proStorageManager #eDisks{grid-template-columns:minmax(0,1fr)}#proStorageTabs{width:100%}#proStorageTabs button{flex:1 1 42%;padding-inline:8px}body[data-screen=storage] #proRecordingPolicy .fields{grid-template-columns:repeat(2,minmax(0,1fr))}.archive-fields-grid{grid-template-columns:1fr}}
+/* Keep the content column anchored and the same width when switching sections. */
+body[data-screen=storage] #page-storage{width:100%;max-width:1120px;min-width:0;margin:0;justify-self:start;align-self:start}
+#proStorageManager>.pro-card,#proStorageHealth,#proStorageArchive,#proRecordingPolicy{width:100%;max-width:1000px;min-width:0}
+body[data-screen=storage] #proRecordingPolicy .fields{max-width:820px;grid-template-columns:repeat(3,minmax(0,1fr))}
+body[data-screen=storage] #recChannels .e-channel{max-width:620px}
+#proSftpBody .pro-form>button.primary{justify-self:start;min-width:180px;width:auto}
+.archive-camera-field{display:grid;gap:5px;font-size:13px;min-width:0}
+.storage-add-disks>summary,.recording-help>summary,.archive-camera-menu>summary{list-style:none;display:flex;gap:8px;align-items:center}
+.storage-add-disks>summary::-webkit-details-marker,.recording-help>summary::-webkit-details-marker,.archive-camera-menu>summary::-webkit-details-marker{display:none}
+.storage-add-disks>summary::before,.recording-help>summary::before,.archive-camera-menu>summary::before{content:'›';font-size:20px;line-height:1;transform-origin:center}
+.storage-add-disks[open]>summary::before,.recording-help[open]>summary::before,.archive-camera-menu[open]>summary::before{transform:rotate(90deg)}
+@media(max-width:760px){body[data-screen=storage] #proRecordingPolicy .fields{grid-template-columns:repeat(2,minmax(0,1fr))}}

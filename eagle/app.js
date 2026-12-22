@@ -275,13 +275,14 @@ const Eagle=(()=>{
     };
     const cfg=d.policy,live=d.status,volumeCards=el('eDisks');
     volumeCards.replaceChildren();
-    if(!ai&&d.data_store){const st=d.data_store;const desc=st.available?(st.volume?'SQLite data and diagnostics: '+st.volume:'SQLite data and diagnostics: system disk'):'SQLite data storage unavailable: '+(st.error||'Check the mount');volumeCards.append(node('p',desc,'e-note'))}
-    const selectedPool=cfg.storage_pool?.length?cfg.storage_pool:(cfg.volume?[cfg.volume]:[]);
+    if(!ai&&d.data_store&&(!d.data_store.available||!d.data_store.volume||!d.volumes.some(v=>v.name===d.data_store.volume))){const st=d.data_store;const desc=st.available?'Metadata and diagnostic logs remain on the system disk.':'Metadata storage unavailable: '+(st.error||'Check the mount');volumeCards.append(node('p',desc,'e-note storage-empty'))}
+    let selectedPool=cfg.storage_pool?.length?cfg.storage_pool:(cfg.volume?[cfg.volume]:[]);
     let healthReads=Promise.resolve();
     if(!d.volumes.length)volumeCards.append(node('div','Mount the disk or NAS, then register its directory with eaglectl.py volume. Recording remains off until you choose a volume and channels.','e-box'));
     for(const v of d.volumes){
-      const card=node('div','','e-box');
+      const card=node('div','','e-box storage-disk-card');
       card.append(node('h3',v.name),node('p',v.path),node('strong',v.available?fmt(v.free)+' free of '+fmt(v.total)+(v.writable?'':' · read only'):'Offline'));
+      if(!ai&&d.data_store?.available&&d.data_store.volume===v.name)card.append(node('span','Metadata & diagnostics','pro-chip storage-data-badge'));
       if(v.available){const bar=node('progress');bar.max=v.total;bar.value=v.total-v.free;card.append(bar)}
       if(!ai&&v.available){
         const health=node('p','SMART: checking…','disk-smart-note');
@@ -301,6 +302,14 @@ const Eagle=(()=>{
         remove.disabled=true;try{await setting({action:'remove-volume',name:v.name});await enter('storage')}catch(e){el('recStatus').textContent=e.message}finally{remove.disabled=false}
       };card.append(remove);
       volumeCards.append(card);
+    }
+    if(!ai&&el('storagePoolSave')){
+      const btn=el('storagePoolSave'),msg=el('storagePoolStatus');btn.disabled=false;msg.textContent='';btn.onclick=async()=>{
+        const pool=Array.from(volumeCards.querySelectorAll('input[name=pool]:checked'),n=>n.value);
+        if(JSON.stringify(pool)===JSON.stringify(selectedPool)){msg.textContent='No changes.';return}
+        if(!confirm('Use this shared recording pool? '+(pool.join(', ')||'None')))return;
+        btn.disabled=true;try{const next=await setting({action:'recording',storage_pool:pool});Object.assign(cfg,next);selectedPool=cfg.storage_pool?.length?cfg.storage_pool:(cfg.volume?[cfg.volume]:[]);msg.textContent='Recording pool saved.'}catch(e){msg.textContent=e.message}finally{btn.disabled=false}
+      };
     }
     el('recDays').value=cfg.days;el('recSegment').value=cfg.segment||60;el('recHold').value=cfg.event_hold||30;el('recMotion').value=cfg.motion_sensitivity||50;el('recOverwrite').value=cfg.overwrite?'overwrite':'stop';el('recEngine').value=cfg.engine;el('recConfidence').value=cfg.threshold;
     el('eWorker').textContent=live.storage_error||(!live.online?'Media service offline':'AI · '+live.ai);
@@ -334,10 +343,19 @@ const Eagle=(()=>{
       };renderModels().catch(e=>el('aiModelStatus').textContent=e.message);
     }
     el('recChannels').replaceChildren();
-    const channelConfig={},maskConfig={};
-    for(const name of names()){
+    const channelConfig={},maskConfig={},recordRows=new Map();
+    const cameraPicker=!ai?node('select'):null,registered=names();
+    if(cameraPicker&&registered.length){
+      for(const n of registered)cameraPicker.add(new Option(channelName(n),n));
+      let saved='';try{saved=localStorage.getItem('eagle.recording.camera')||''}catch{}
+      cameraPicker.value=registered.includes(saved)?saved:registered[0];cameraPicker.setAttribute('aria-label','Recording camera');
+      const group=node('div','','record-camera-picker'),label=node('label','Camera');label.append(cameraPicker);group.append(label);el('recChannels').append(group);
+      cameraPicker.onchange=()=>{for(const [n,row] of recordRows)row.hidden=n!==cameraPicker.value;try{localStorage.setItem('eagle.recording.camera',cameraPicker.value)}catch{}};
+    }
+    for(const name of registered){
       const row=node('div','','e-row e-channel');
-      row.append(node('strong',channelName(name)+'  ·  '+cameras[name]));
+      row.append(node('strong',channelName(name)+(ai?'  ·  '+cameras[name]:'')));
+      if(cameraPicker){recordRows.set(name,row);row.hidden=name!==cameraPicker.value}
       const switches=node('div','','bar');
       for(const [key,label] of (ai?[['detect','AI detection']]:[['record','Record']])){
         const box=toggle(switches,label,cfg[key].includes(name));box.value=name;box.name=key;
@@ -351,19 +369,25 @@ const Eagle=(()=>{
         mode.value=cfg.recording_modes?.[name]||'continuous';
         const makeLabel=(title,control)=>{const label=node('label',title);label.append(control);return label};
         const schedule=node('details','','record-schedule'),summary=node('summary','Edit weekly schedule');schedule.append(summary);
-        const grid=node('div','','schedule-grid schedule-quarter-grid');grid.append(node('span','Day'));
-        for(let i=0;i<96;i++)grid.append(node('span',i%4===0?String(i/4).padStart(2,'0'):'','schedule-hour'));
-        const pattern=(cfg.schedules?.[name]||Array(7).fill('1'.repeat(24))).map(r=>r.length===24?[...r].map(x=>x.repeat(4)).join(''):r),cells=[];
-        for(const [day,label] of ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].entries()){
-          grid.append(node('strong',label));const line=[];
-          for(let hour=0;hour<96;hour++){
-            const box=node('input');box.type='checkbox';box.checked=pattern[day][hour]==='1';const hm=x=>String(Math.floor(x/4)).padStart(2,'0')+':'+String(x%4*15).padStart(2,'0');box.title=label+' '+hm(hour)+'–'+hm(hour+1);box.setAttribute('aria-label',box.title);grid.append(box);line.push(box)
-          }cells.push(line)
-        }
-        const all=node('button','All hours'),clear=node('button','Clear');all.type=clear.type='button';all.onclick=()=>cells.flat().forEach(b=>b.checked=true);clear.onclick=()=>cells.flat().forEach(b=>b.checked=false);
-        const bar=node('div','','bar');bar.append(all,clear);schedule.append(bar,grid);schedule.hidden=mode.value!=='schedule';mode.onchange=()=>{schedule.hidden=mode.value!=='schedule'};
+        const original=cfg.schedules?.[name]||Array(7).fill('1'.repeat(24));
+        const pattern=original.map(r=>r.length===24?[...r].map(x=>x.repeat(4)).join(''):r);let cells=null;
+        // Build only the schedule the operator opens; unopened schedules remain unchanged.
+        const buildSchedule=()=>{
+          if(cells)return;cells=[];
+          const grid=node('div','','schedule-grid schedule-quarter-grid');grid.append(node('span','Day'));
+          for(let i=0;i<96;i++)grid.append(node('span',i%4===0?String(i/4).padStart(2,'0'):'','schedule-hour'));
+          for(const [day,label] of ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].entries()){
+            grid.append(node('strong',label));const line=[];
+            for(let hour=0;hour<96;hour++){
+              const box=node('input');box.type='checkbox';box.checked=pattern[day][hour]==='1';const hm=x=>String(Math.floor(x/4)).padStart(2,'0')+':'+String(x%4*15).padStart(2,'0');box.title=label+' '+hm(hour)+'–'+hm(hour+1);box.setAttribute('aria-label',box.title);grid.append(box);line.push(box)
+            }cells.push(line)
+          }
+          const all=node('button','All hours'),clear=node('button','Clear');all.type=clear.type='button';all.onclick=()=>cells.flat().forEach(b=>b.checked=true);clear.onclick=()=>cells.flat().forEach(b=>b.checked=false);
+          const bar=node('div','','bar');bar.append(all,clear);schedule.append(bar,grid);
+        };
+        schedule.ontoggle=()=>{if(schedule.open)buildSchedule()};schedule.hidden=mode.value!=='schedule';mode.onchange=()=>{schedule.hidden=mode.value!=='schedule';if(!schedule.hidden&&schedule.open)buildSchedule()};
         fields.append(makeLabel('Recording mode',mode));row.append(fields,schedule);
-        channelConfig[name]={mode,cells};
+        channelConfig[name]={mode,scheduleValue:()=>cells?cells.map(row=>row.map(box=>box.checked?'1':'0').join('')):original.slice()};
       }
       el('recChannels').append(row);
     }
@@ -371,7 +395,7 @@ const Eagle=(()=>{
     el('recSave').onclick=async()=>{
       const values=s=>Array.from(document.querySelectorAll(s+':checked'),n=>n.value);
       const days=Number(el('recDays').value);
-      const pool=values('#eDisks input[name=pool]');
+      const pool=selectedPool.slice();
       const poolChanged=JSON.stringify(pool)!==JSON.stringify(selectedPool);
       if(!ai&&poolChanged&&!confirm('Use this shared recording pool? '+(pool.join(', ')||'None')))return;
       if(!ai&&el('recOverwrite').value==='overwrite'&&!cfg.overwrite&&!confirm('Enable cyclic overwrite? Eagle will permanently delete the oldest completed video to recover space on recording volumes.'))return;
@@ -381,7 +405,7 @@ const Eagle=(()=>{
         const next=await setting(ai?{action:'recording',detect:values('#recChannels input[name=detect]'),labels:values('#recClasses input'),threshold:Number(el('recConfidence').value),engine:el('recEngine').value,motion_masks:Object.fromEntries(Object.entries(maskConfig).map(([n,m])=>[n,m.value()]))}:{action:'recording',record:values('#recChannels input[name=record]'),storage_pool:pool,days,segment:Number(el('recSegment').value),
           event_hold:Number(el('recHold').value),motion_sensitivity:Number(el('recMotion').value),overwrite:el('recOverwrite').value==='overwrite',
           recording_modes:Object.fromEntries(Object.entries(channelConfig).map(([n,c])=>[n,c.mode.value])),
-          schedules:Object.fromEntries(Object.entries(channelConfig).map(([n,c])=>[n,c.cells.map(row=>row.map(box=>box.checked?'1':'0').join(''))]))});
+          schedules:Object.fromEntries(Object.entries(channelConfig).map(([n,c])=>[n,c.scheduleValue()]))});
         Object.assign(cfg,next);el('recStatus').textContent='Saved. Refresh to check the media service.';
       }catch(e){el('recStatus').textContent=e.message}finally{el('recSave').disabled=false}
     };
