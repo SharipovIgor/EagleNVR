@@ -1,6 +1,8 @@
 'use strict';
 const GatewayUpdates = (() => {
   const el = id => document.getElementById(id);
+  const tr = key => globalThis.EagleI18n?.t(key)??key;
+  const dateTime = stamp => globalThis.EagleRegional?.formatDateTime(new Date(stamp*1000))??new Date(stamp*1000).toLocaleString();
   const busy = ['checking','validating','installing','verifying'];
   let releaseTimer;
   let generation = 0, timer, plan = '', active = false, lastRows = '';
@@ -20,7 +22,7 @@ const GatewayUpdates = (() => {
       const fragment = document.createDocumentFragment();
       for(const row of rows) {
         const tr=document.createElement('tr');
-        for(const value of [row.name,row.old||'—',row.new,row.old?'Update':'Install',row.repository]) {
+        for(const value of [row.name,row.old||'—',row.new,tr(row.old?'Update':'Install'),row.repository]) {
           const td=document.createElement('td'); td.textContent=value; tr.append(td);
         }
         fragment.append(tr);
@@ -28,7 +30,7 @@ const GatewayUpdates = (() => {
       el('updateRows').replaceChildren(fragment);
       lastRows=changed;
     }
-    const meta = [s.host, s.checked ? 'Last checked · '+new Date(s.checked*1000).toLocaleString('en-US') : ''].filter(Boolean);
+    const meta = [s.host, s.checked ? tr('Last checked')+' · '+dateTime(s.checked) : ''].filter(Boolean);
     el('updateMeta').textContent=meta.join('  /  ');
     plan=s.phase==='ready'?s.plan:'';
     el('updateScan').disabled=pending;
@@ -37,15 +39,15 @@ const GatewayUpdates = (() => {
     el('updateApply').disabled=!plan || !rows.length;
     el('updateCancel').disabled=pending;
     const count=rows.filter(r=>r.old).length;
-    el('updateCount').textContent='Updates: '+count+' · New dependencies: '+(rows.length-count)+' · Removals: 0';
+    el('updateCount').textContent=tr('Updates')+': '+count+' · '+tr('New dependencies')+': '+(rows.length-count)+' · '+tr('Removals')+': 0';
     const message=el('updateMessage');
     message.dataset.kind=s.phase;
-    const done=s.installed?'Packages processed: '+s.installed+'. ':'';
-    message.textContent=s.message||done+(rows.length?'System updates are available.':'No updates available.');
+    const done=s.installed?tr('Packages processed')+': '+s.installed+'. ':'';
+    message.textContent=s.message||done+tr(rows.length?'System updates are available.':'No updates available.');
     el('updateNotice').textContent=[
-      s.held?'Held packages: '+s.held+'.':'',
-      plan?'Install updates applies the displayed plan. Services may restart briefly.':'',
-      pending?'You may close this tab. The operation will continue on the server.':''
+      s.held?tr('Held packages')+': '+s.held+'.':'',
+      plan?tr('Install updates applies the displayed plan. Services may restart briefly.'):'',
+      pending?tr('You may close this tab. The operation will continue on the server.'):''
     ].filter(Boolean).join(' ');
     el('updateRestart').hidden=!s.reboot;
     const bar=el('updateProgress');bar.hidden=!pending;
@@ -57,7 +59,7 @@ const GatewayUpdates = (() => {
     el('updateScan').disabled=true;
     el('updateApply').disabled=true;
     try {
-      if(location.protocol!=='https:')throw Error('Use HTTPS to manage updates.');
+      if(location.protocol!=='https:')throw Error(tr('Use HTTPS to manage updates.'));
       const result=await api('/api/updates',body);
       if(!active || generation!==id)return;
       if(auto && ['idle','expired'].includes(result.phase))return request({action:'scan'});
@@ -77,18 +79,18 @@ const GatewayUpdates = (() => {
       const r=await api('/api/updates/eagle',scan?{action:'scan'}:undefined);
       if(!active)return;
       const status=el('eagleReleaseStatus');
-      status.textContent='Installed: '+r.current+' · '+(r.error?'GitHub check failed':r.checked?'Checked '+new Date(r.checked*1000).toLocaleString('en-US'):'Checking GitHub…');
+      status.textContent=tr('Installed')+': '+r.current+' · '+(r.error?tr('GitHub check failed'):r.checked?tr('Checked')+' '+dateTime(r.checked):tr('Checking GitHub…'));
       const box=el('eagleReleaseOffers'); box.replaceChildren();
       for(const [channel,label] of [['stable','Stable release'],['test','Test release']]){
         const offer=r.offers?.[channel];
         if(!offer)continue;
         const a=document.createElement('a');
         a.href=offer.url;a.rel='noopener noreferrer';a.target='_blank';
-        a.textContent=label+': '+offer.tag+' · Open release';
+        a.textContent=tr(label)+': '+offer.tag+' · '+tr('Open release');
         box.append(a,document.createElement('br'));
       }
       box.hidden=!box.childElementCount;
-      if(!scan&&!r.error&&r.checked&&box.hidden)status.textContent+=' · No newer releases';
+      if(!scan&&!r.error&&r.checked&&box.hidden)status.textContent+=' · '+tr('No newer releases');
       if(scan||!r.checked)releaseTimer=setTimeout(()=>eagleRelease(),1800);
     }catch(e){if(active)el('eagleReleaseStatus').textContent=e.message}
   }
@@ -97,14 +99,14 @@ const GatewayUpdates = (() => {
   el('updateCancel').onclick=()=>maintenance('checks');
   el('updateApply').onclick=()=>{
     if(!plan||!active||el('updateApply').disabled)return;
-    if(!confirm('Install the displayed Debian packages? Some services may restart.'))return;
+    if(!confirm(tr('Install the displayed Debian packages? Some services may restart.')))return;
     const selected=plan; plan='';
     request({action:'apply',plan:selected});
   };
   return {
     enter(force) {
       stop();active=true;
-      draw({phase:'checking',message:'Checking update service…'});
+      draw({phase:'checking',message:tr('Checking update service…')});
       eagleRelease();
       request(force?{action:'scan'}:undefined,true);
     },

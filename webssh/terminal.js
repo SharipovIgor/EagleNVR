@@ -1,11 +1,12 @@
 'use strict';
 const GatewaySSH = (() => {
   const el=id=>document.getElementById(id);
+  const tr=key=>globalThis.EagleI18n?.t(key)??key;
   const get=async()=>{
-    if(location.protocol!=='https:')throw Error('Open the VMS over HTTPS to use WebSSH.');
+    if(location.protocol!=='https:')throw Error(tr('Open the VMS over HTTPS to use WebSSH.'));
     return api('/api/webssh/info');
   };
-  const endpoint=t=>t?t.user+'@'+(t.host.includes(':')?'['+t.host+']':t.host)+':'+t.port:'No destination selected';
+  const endpoint=t=>t?t.user+'@'+(t.host.includes(':')?'['+t.host+']':t.host)+':'+t.port:tr('No destination selected');
   const selected=d=>d.targets.find(t=>t.name===d.selected);
   let urlState=null, socket=null, term=null, observer=null, generation=0, assets, loading=false;
   const state=(message,kind='')=>{
@@ -37,13 +38,13 @@ const GatewaySSH = (() => {
   }
   const loadScript=src=>new Promise((resolve,reject)=>{
     const s=document.createElement('script');s.src='/webssh/'+src;
-    s.onload=resolve;s.onerror=()=>reject(Error('Missing local terminal assets.'));document.head.append(s);
+    s.onload=resolve;s.onerror=()=>reject(Error(tr('Missing local terminal assets.')));document.head.append(s);
   });
   async function enter(){
     if(socket||loading)return;
     const id=++generation;urlState=null;buttons(false);
     el('sshEndpoint').textContent=location.hostname;el('sshPin').textContent='';el('sshEnroll').hidden=true;
-    state('Reading SSH settings…');
+    state(tr('Reading SSH settings…'));
     try{
       let d=await get();if(id!==generation)return;
       if(!d.issue&&!d.key_matches)d=await api('/api/webssh/key',{action:'generate',target_id:d.target_id});
@@ -57,10 +58,10 @@ const GatewaySSH = (() => {
       drawKey(d);
       el('sshEnroll').hidden=!d.key;
       el('sshEnrollCopy').onclick=async()=>{
-        try{await navigator.clipboard.writeText(d.key);state('Public key copied. Authorize it in your own Linux account.')}
-        catch{state('Copy the public key from System Config → WebSSH.','error')}
+        try{await navigator.clipboard.writeText(d.key);state(tr('Public key copied. Authorize it in your own Linux account.'))}
+        catch{state(tr('Copy the public key from System Config → WebSSH.'),'error')}
       };
-      state(d.issue||'Connect after authorizing your personal public key in Linux.',d.issue?'error':'');
+      state(d.issue||tr('Connect after authorizing your personal public key in Linux.'),d.issue?'error':'');
       buttons(false);
     }catch(e){if(id===generation)state(e.message,'error')}
   }
@@ -72,14 +73,14 @@ const GatewaySSH = (() => {
     ++generation;loading=false;
     const old=socket;socket=null;
     if(old)old.close(1000,'User disconnected');
-    dispose();buttons(false);state('Disconnected');
+    dispose();buttons(false);state(tr('Disconnected'));
   }
   function leave(){disconnect();urlState=null}
   function connectConsole(ws,id){
     const t=term;
     const send=bytes=>{
       if(id!==generation||ws.readyState!==WebSocket.OPEN)return;
-      if(bytes.length>65536||ws.bufferedAmount>131072){state('Input too large. Paste smaller blocks.','error');return}
+      if(bytes.length>65536||ws.bufferedAmount>131072){state(tr('Input too large. Paste smaller blocks.'),'error');return}
       for(let i=0;i<bytes.length;i+=16384)ws.send(bytes.slice(i,i+16384));
     };
     t.onData(s=>send(new TextEncoder().encode(s)));
@@ -93,22 +94,22 @@ const GatewaySSH = (() => {
       if(id!==generation)return;
       if(typeof e.data==='string'){
         const d=JSON.parse(e.data);
-        if(d.state==='connected')state('SSH connected','connected');
-        if(d.state==='authenticating')state('OpenSSH · Waiting for authentication');
+        if(d.state==='connected')state(tr('SSH connected'),'connected');
+        if(d.state==='authenticating')state(tr('OpenSSH · Waiting for authentication'));
       }else t.write(new Uint8Array(e.data));
     };
     ws.onclose=e=>{
       if(id!==generation)return;
       socket=null;loading=false;t.options.disableStdin=true;
-      state(e.reason || 'Connection closed. Verify the HTTPS certificate and SSH settings.',e.code===1000?'':'error');
+      state(e.reason || tr('Connection closed. Verify the HTTPS certificate and SSH settings.'),e.code===1000?'':'error');
       buttons(false);
     };
-    ws.onerror=()=>{if(id===generation)state('WebSocket connection failed.','error')};
+    ws.onerror=()=>{if(id===generation)state(tr('WebSocket connection failed.'),'error')};
   }
   async function connect(){
     if(!urlState||loading||socket||urlState.issue)return;
     const id=++generation;
-    loading=true;buttons(true);dispose();state('Opening encrypted session…');
+    loading=true;buttons(true);dispose();state(tr('Opening encrypted session…'));
     try{
       assets ||= Promise.all([loadScript('xterm.js'),loadScript('addon-fit.js')]).catch(e=>{assets=null;throw e});
       await assets;if(id!==generation)return;
@@ -139,12 +140,12 @@ const GatewaySSH = (() => {
       const t=d.targets.find(t=>t.name===box.value);
       el('sshHost').textContent=t.host;el('sshPort').textContent=t.port;el('sshUser').textContent=t.user;
       el('sshFingerprint').textContent=t.fingerprint;
-      el('sshTargetInfo').textContent=d.issue||(t.automatic?'Uses the VMS DNS name or IP address. The SSH port is independent of HTTPS.':'Approved server profile. Only the host administrator can change its address and trusted host key.');
+      el('sshTargetInfo').textContent=d.issue||tr(t.automatic?'Uses the VMS DNS name or IP address. The SSH port is independent of HTTPS.':'Approved server profile. Only the host administrator can change its address and trusted host key.');
       el('sshSave').disabled=box.value===d.selected;
     };
     box.onchange();
     el('sshSave').onclick=async()=>{
-      try{drawTarget(await api('/api/webssh/target',{name:box.value}));el('sshTargetInfo').textContent='Destination saved.'}
+      try{drawTarget(await api('/api/webssh/target',{name:box.value}));el('sshTargetInfo').textContent=tr('Destination saved.')}
       catch(e){el('sshTargetInfo').textContent=e.message}
     };
   }
@@ -156,7 +157,7 @@ const GatewaySSH = (() => {
     el('sshPublic').value=d.key;el('sshPublic').hidden=!d.key;
     el('sshCopy').hidden=el('sshRevoke').hidden=!d.key;
     el('sshGenerate').disabled=!!d.issue;el('sshGenerate').hidden=!!d.key;
-    el('sshKeyInfo').textContent=d.issue||(d.key?
+    el('sshKeyInfo').textContent=d.issue||tr(d.key?
       'Add this public key to your Linux account’s authorized_keys once. The private key stays in Eagle.':
       'Generate a personal key pair. WebSSH does not use a shared account or a password.');
     el('sshGenerate').onclick=async()=>{
@@ -165,7 +166,7 @@ const GatewaySSH = (() => {
       catch(e){el('sshKeyInfo').textContent=e.message;el('sshGenerate').disabled=false}
     };
     el('sshRevoke').onclick=async()=>{
-      if(!confirm('Delete this key from the VMS and end active WebSSH sessions? Also remove the public key from authorized_keys on the SSH server.'))return;
+      if(!confirm(tr('Delete this key from the VMS and end active WebSSH sessions? Also remove the public key from authorized_keys on the SSH server.')))return;
       try{await api('/api/webssh/key',{action:'revoke'});await keys()}
       catch(e){el('sshKeyInfo').textContent=e.message}
     };
@@ -175,14 +176,14 @@ const GatewaySSH = (() => {
     try{drawKey(await get())}catch(e){el('sshKeyInfo').textContent=e.message}
   }
   el('sshCopy').onclick=async()=>{
-    try{await navigator.clipboard.writeText(el('sshPublic').value);el('sshKeyInfo').textContent='Public key copied.'}
+    try{await navigator.clipboard.writeText(el('sshPublic').value);el('sshKeyInfo').textContent=tr('Public key copied.')}
     catch{el('sshPublic').focus();el('sshPublic').select()}
   };
   el('sshConnect').onclick=connect;el('sshDisconnect').onclick=disconnect;
   el('sshClear').onclick=()=>{term?.clear();term?.focus()};
   el('sshConsole').addEventListener('paste',e=>{
     const value=e.clipboardData?.getData('text')||'';
-    if(value.length>65536||(/[\r\n\x1b]/.test(value)&&!confirm('This paste contains line breaks or control characters and may run commands. Continue?'))){
+    if(value.length>65536||(/[\r\n\x1b]/.test(value)&&!confirm(tr('This paste contains line breaks or control characters and may run commands. Continue?')))){
       e.preventDefault();e.stopImmediatePropagation();
     }
   },true);
