@@ -1571,8 +1571,15 @@ const Eagle=(()=>{
       const alerts=Array.isArray(d.alerts)?d.alerts.slice(0,limit):[];
       rows.replaceChildren();
       for(const a of alerts){
-        const tr=node('tr');tr.append(journalDate(a.at));for(const v of [a.level,a.source,a.event,a.detail,a.read?'Read':'Unread'])tr.append(node('td',v??'—'));
-        const action=node('td'),dismiss=node('button','Dismiss');dismiss.type='button';dismiss.title='Dismiss from your alerts; keep the system log';dismiss.setAttribute('aria-label','Dismiss alert '+String(a.event||'Alert')+' from '+String(a.source||'System'));
+        const tr=node('tr');tr.append(journalDate(a.at));for(const v of [a.level,a.source,a.event,a.detail])tr.append(node('td',v??'—'));
+        const stateCell=node('td');stateCell.dataset.filterValue=a.read?'Read':'Unread';
+        if(a.read)stateCell.textContent='Read';else{
+          const read=node('button','Unread');read.type='button';read.title='Mark alert as read';read.setAttribute('aria-label','Mark alert as read');
+          read.onclick=async()=>{if(opsDismissBusy)return;opsDismissBusy=true;read.disabled=true;try{const result=await api('/api/eagle/alert-read',{id:a.id,at:a.at});EagleWorkspaces.alertDismissed?.(a,result);if(page==='health'&&el('opsJournalType').value==='alerts')await opsAlerts()}catch(e){status.textContent=e.message;read.disabled=false}finally{opsDismissBusy=false}};
+          stateCell.append(read);
+        }
+        tr.append(stateCell);
+        const action=node('td'),dismiss=node('button','Delete');dismiss.type='button';dismiss.title='Dismiss from your alerts; keep the system log';dismiss.setAttribute('aria-label','Dismiss alert '+String(a.event||'Alert')+' from '+String(a.source||'System'));
         dismiss.onclick=async()=>{
           if(opsDismissBusy)return;opsDismissBusy=true;dismiss.disabled=true;
           try{
