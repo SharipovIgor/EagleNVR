@@ -118,7 +118,7 @@ const EagleWorkspaces=(()=>{
        }catch(e){stateStatus($('topAlertStatus'),e.message,true);b.disabled=false}
        finally{alertWriteBusy=false;refreshAlerts()}
      },'alert-row');
-     const title=make('strong',String(alert.event||'Alert').replaceAll('_',' ')), meta=make('span',(alert.source||'System')+' · '+new Date(alert.at*1000).toLocaleString(),'alert-meta'),detail=make('span',alert.detail||'','alert-detail');
+     const title=make('strong',String(alert.event||'Alert').replaceAll('_',' ')), meta=make('span',(alert.source||'System')+' · '+EagleRegional.formatDateTime(alert.at*1000),'alert-meta'),detail=make('span',alert.detail||'','alert-detail');
      b.append(title,meta,detail);list.append(b)
    }
  }
@@ -307,7 +307,7 @@ const EagleWorkspaces=(()=>{
    armed.onchange=()=>setCfg({armed:armed.checked});
    const conditionName={line:'Line crossing',enter:'Enter area',exit:'Exit area',dwell:'Dwell'};
    const directionName={negative_to_positive:'− → +',positive_to_negative:'+ → −',enter:'Entered',exit:'Exited',dwell:'Dwell'};
-   const date=at=>{const t=Number(at);return Number.isFinite(t)&&t>0?new Date(t*1000).toLocaleString():'—'};
+   const date=at=>{const t=Number(at);return Number.isFinite(t)&&t>0?EagleRegional.formatDateTime(t*1000):'—'};
    const timeCell=at=>{const td=make('td',date(at),'alarm-time'),t=new Date(Number(at)*1000);if(Number.isFinite(t.getTime())&&Number(at)>0)td.dataset.sortValue=t.toISOString();return td};
    function selectTab(name){
       if(!panels[name])return;active=name;request++;busy=false;

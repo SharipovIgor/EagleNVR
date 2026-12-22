@@ -19,12 +19,12 @@ import urllib.parse
 import credentials as db
 import webssh
 import math
-from . import backup, state, nas, diagnostics, model_catalog, semantic, identities, deferred, trajectory, playback_cache, alarm_rules, storage_health, sftp_service, storage_monitor, alerts
+from . import backup, state, nas, diagnostics, model_catalog, semantic, identities, deferred, trajectory, playback_cache, alarm_rules, storage_health, sftp_service, storage_monitor, alerts, regional
 
 ROOT=Path(__file__).parent
 PUBLIC={'/eagle.svg':'image/svg+xml','/manifest.webmanifest':'application/manifest+json',
         '/sw.js':'text/javascript; charset=utf-8'}
-ASSETS={'/eagle/table-menus.js':'text/javascript; charset=utf-8','/eagle/theme.js':'text/javascript; charset=utf-8','/eagle/themes.css':'text/css; charset=utf-8','/eagle/workspaces.js':'text/javascript; charset=utf-8','/eagle/display.js':'text/javascript; charset=utf-8','/eagle/workspaces.css':'text/css; charset=utf-8','/eagle/app.js':'text/javascript; charset=utf-8','/eagle/app.css':'text/css; charset=utf-8'}
+ASSETS={'/eagle/regional.js':'text/javascript; charset=utf-8','/eagle/table-menus.js':'text/javascript; charset=utf-8','/eagle/theme.js':'text/javascript; charset=utf-8','/eagle/themes.css':'text/css; charset=utf-8','/eagle/workspaces.js':'text/javascript; charset=utf-8','/eagle/display.js':'text/javascript; charset=utf-8','/eagle/workspaces.css':'text/css; charset=utf-8','/eagle/app.js':'text/javascript; charset=utf-8','/eagle/app.css':'text/css; charset=utf-8'}
 CLIP=re.compile(r'([0-9]{10})-([0-9]{6})\.mp4')
 ADMIN={'storage','rtsp','backup'}
 FAIL={}
@@ -406,8 +406,8 @@ def archive(h,data,web):
 def dispatch(h,web):
     u=urllib.parse.urlsplit(h.path)
     path=u.path
-    if h.role!='admin' and not (h.role=='operator' and h.command=='GET' and
-                                  path in ('/api/eagle/status','/api/eagle/day','/api/eagle/clip','/api/eagle/event-clip')):
+    if h.role!='admin' and not (h.command=='GET' and ((h.role in ('operator','viewer') and path=='/api/eagle/regional') or
+                                  (h.role=='operator' and path in ('/api/eagle/status','/api/eagle/day','/api/eagle/clip','/api/eagle/event-clip')))):
         return h.reply({'error':'Administrator required.'},403)
     try:
         webssh.origin(h,required=h.command=='POST')
@@ -415,6 +415,7 @@ def dispatch(h,web):
     try:
         if h.command=='GET':
             q=dict(urllib.parse.parse_qsl(u.query,max_num_fields=6))
+            if path=='/api/eagle/regional':return h.reply(regional.public(admin=h.role=='admin'))
             if path=='/api/eagle/sftp-archive':return h.reply(dict(settings=sftp_service.settings(),status=sftp_service.status()))
             if path=='/api/eagle/alarm-settings':return h.reply(alarm_rules.settings())
             if path=='/api/eagle/alarms':
@@ -497,6 +498,10 @@ def dispatch(h,web):
             with web.LOCK:
                 if not h.web_identity or h.web_identity!=webssh.identity(h.user,web.users().get(h.user)):
                     return h.reply({'error':'Sign in again.'},403)
+                if path=='/api/eagle/regional':
+                    try:regional.configure(data)
+                    except ValueError as e:return h.reply({'error':str(e)},400)
+                    diagnostics.log('system','regional_settings_changed',h.user);return h.reply(regional.public(admin=True))
                 if path=='/api/eagle/alert-read':return h.reply(alerts.mark_read(h.user,data.get('id'),data.get('at')))
                 if path=='/api/eagle/alert-dismiss':return h.reply(alerts.dismiss(h.user,data.get('id'),data.get('at')))
                 if path=='/api/eagle/disk-health':return h.reply(storage_monitor.request(data.get('volume','')))

@@ -34,7 +34,8 @@ def probe(host,timeout=2.0):
     return {'ready':False}
 
 def recorder_zone():
-    now=dt.datetime.now().astimezone()
+    from . import regional
+    now=regional.local_now()
     offset=int(now.utcoffset().total_seconds()//60)
     hours,minutes=divmod(abs(offset),60)
     return ('GMT'+(('+' if offset>=0 else '-')+f'{hours:02}:{minutes:02}' if offset else ''),offset)

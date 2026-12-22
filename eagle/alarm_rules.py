@@ -178,8 +178,9 @@ def configure(data):
 
 
 def scheduled(rule, at):
-    local = time.localtime(at)
-    return rule['schedule'][local.tm_wday][local.tm_hour] == '1'
+    from . import regional
+    local = regional.local_now(at)
+    return rule['schedule'][local.weekday()][local.hour] == '1'
 
 
 def _side(points, p):

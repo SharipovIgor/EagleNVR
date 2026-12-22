@@ -5,7 +5,7 @@ const Eagle=(()=>{
   const status=()=>api('/api/eagle/status');
   const setting=data=>api('/api/eagle/settings',data);
   const names=()=>Object.keys(cameras).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
-  const clock=stamp=>new Date(stamp*1000).toLocaleTimeString([], {hour12:false});
+  const clock=stamp=>EagleRegional.formatTime(stamp*1000);
   const fmt=bytes=>bytes>=1099511627776?(bytes/1099511627776).toFixed(2)+' TB':(bytes/1073741824).toFixed(1)+' GB';
   const toggle=(parent,text,value,callback)=>{
     const wrap=node('label','','e-toggle'),box=node('input');
@@ -114,8 +114,7 @@ const Eagle=(()=>{
     if(!known){field.textContent='—';return}
     const cams=monitorNames(cameras,stats).sort();
     if(!cams.length){field.textContent='0';return}
-    const a=new Date();a.setHours(0,0,0,0);const b=new Date(a);b.setDate(b.getDate()+1);
-    const begin=a.getTime()/1000,end=b.getTime()/1000,key=JSON.stringify([currentRole,begin,cams]);
+    const [begin,end]=EagleRegional.dayBounds(EagleRegional.day()),key=JSON.stringify([currentRole,begin,cams]);
     field.textContent=homeEventCache.key===key?homeEventCache.text:'—';
     if(homeEventBusy||Date.now()-homeEventLast<60000)return;
     homeEventBusy=true;homeEventLast=Date.now();
@@ -321,7 +320,7 @@ const Eagle=(()=>{
           }
           const smart=d.smart||{};const stamp=net?d.checked_at:(d.smart_checked_at||smart.checked_at||d.checked_at);
           health.textContent=net?'Connection: '+(d.status||'unknown').replaceAll('_',' ')+(d.reason?' · '+d.reason:''):'SMART: '+(smart.status||'unknown').replaceAll('_',' ')+(smart.temperature_c!=null?' · '+smart.temperature_c+' °C':'')+(smart.reason?' · '+smart.reason:'');
-          checked.textContent=stamp?'Last checked: '+new Date(stamp*1000).toLocaleString():'Not checked yet';
+          checked.textContent=stamp?'Last checked: '+EagleRegional.formatDateTime(stamp*1000):'Not checked yet';
           health.classList.toggle('disk-smart-warning',smart.status==='warning'||d.ready===false);
         }catch(e){health.textContent=(net?'Connection':'SMART')+': unavailable · '+e.message}finally{check.disabled=false}};
         const checked=node('small','','disk-health-checked');check.onclick=()=>read(true);healthGroup.append(health,checked);actions.append(check);
@@ -460,7 +459,7 @@ const Eagle=(()=>{
     const b=d.backup;
     choices(el('backupVolume'),d.volumes,b.volume);
     el('backupHours').value=b.hours||24;
-    el('eSchedule').textContent=b.hours?'Every '+b.hours+' h · '+b.volume+(b.last.attempt?' · '+(b.last.ok?'Saved ':'Failed ')+new Date(b.last.attempt*1000).toLocaleString():''):'Automatic backups are off.';
+    el('eSchedule').textContent=b.hours?'Every '+b.hours+' h · '+b.volume+(b.last.attempt?' · '+(b.last.ok?'Saved ':'Failed ')+EagleRegional.formatDateTime(b.last.attempt*1000):''):'Automatic backups are off.';
     el('eAutoStop').hidden=!b.hours;el('eAuto').disabled=!d.volumes.length;
   }
   function resetBackup(){verified='';el('eRestore').disabled=true;el('eSummary').textContent=''}
@@ -493,7 +492,7 @@ const Eagle=(()=>{
       }else{
         const result=await r.json();
         if(action==='inspect'){
-          el('eSummary').textContent=new Date(result.created*1000).toLocaleString()+' · '+result.cameras+' cameras · '+result.users+' users · '+result.files+' files';
+          el('eSummary').textContent=EagleRegional.formatDateTime(result.created*1000)+' · '+result.cameras+' cameras · '+result.users+' users · '+result.files+' files';
           verified=result.digest;msg.textContent='Verified. Check the summary before restoring.';return;
         }
         if(action==='restore'){
@@ -506,10 +505,9 @@ const Eagle=(()=>{
     finally{btns.forEach(n=>n.disabled=false);el('eRestore').disabled=!verified;el('eAuto').disabled=!el('backupVolume').value}
   }
   let eventSearchId=0,eventFullBusy=0,eventPollBusy=false,lastEventSync=0,activeEventKey=null,activePreview=null,activeTrajectory=[];
-  function localDay(date=new Date()){return new Date(date-date.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+  function localDay(date=EagleRegional.now()){return EagleRegional.day(date)}
   function shiftDay(value,delta){
-    const d=new Date(value+'T12:00:00');if(!Number.isFinite(+d))return localDay();
-    d.setDate(d.getDate()+delta);return localDay(d);
+    return EagleRegional.shift(value,delta)||localDay();
   }
   function prepareDate(field,key){
     const today=localDay();field.max=today;
@@ -523,7 +521,7 @@ const Eagle=(()=>{
     const first=new Date(year,month,1,12),count=new Date(year,month+1,0,12).getDate(),out=[];
     for(let i=0;i<first.getDay();i++)out.push(null);
     for(let d=1;d<=count;d++){
-      const value=localDay(new Date(year,month,d,12));out.push({value,day:d,future:value>today});
+      const value=String(year).padStart(4,'0')+'-'+String(month+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');out.push({value,day:d,future:value>today});
     }
     return out;
   }
@@ -550,7 +548,7 @@ const Eagle=(()=>{
       if(cell.value===today)b.setAttribute('aria-current','date');
       b.onclick=()=>selectCalendarDate(cell.value);root.append(b)
     }
-    const t=new Date();el('calendarNextMonth').disabled=new Date(y,m+1,1,12)>new Date(t.getFullYear(),t.getMonth(),1,12);
+    const t=new Date(today+'T12:00:00');el('calendarNextMonth').disabled=new Date(y,m+1,1,12)>new Date(t.getFullYear(),t.getMonth(),1,12);
     el('calendarPrevMonth').onclick=()=>{calendarMonthDate=new Date(y,m-1,1,12);renderDatePopover();positionDatePopover()};
     el('calendarNextMonth').onclick=()=>{if(!el('calendarNextMonth').disabled){calendarMonthDate=new Date(y,m+1,1,12);renderDatePopover();positionDatePopover()}};
     el('calendarToday').onclick=()=>selectCalendarDate(today);
@@ -874,7 +872,7 @@ const Eagle=(()=>{
     const title=eventResult(r)||r.display_name||(r.label==='license_plate'?'License plate':'Face portrait');
     el('portraitTitle').textContent=title;large.alt=title;large.src=source;
     details.replaceChildren();
-    if(e?.camera)details.append(node('p',channelName(e.camera)+(Number.isFinite(e.at)?' · '+new Date(e.at*1000).toLocaleString():'')));
+    if(e?.camera)details.append(node('p',channelName(e.camera)+(Number.isFinite(e.at)?' · '+EagleRegional.formatDateTime(e.at*1000):'')));
     if(r.plate)details.append(node('p','License plate: '+r.plate));
     if(r.detail)details.append(node('p',r.detail));
     if(Number.isFinite(r.score))details.append(node('p','Detection confidence: '+r.score+'%'+(Number.isFinite(r.portrait_quality)?' · Portrait quality: '+Math.round(r.portrait_quality)+'%':'')));
@@ -935,15 +933,15 @@ const Eagle=(()=>{
     if(currentRole!=='admin'||!name)return;
     const dialog=el('faceTrailDialog'),date=el('faceTrailDate'),summary=el('faceTrailSummary'),rows=el('faceTrailRows');
     el('faceTrailTitle').textContent='Camera trail · '+name;
-    const today=Number.isFinite(anchorAt)?new Date(anchorAt*1000):new Date();date.value=(Number.isFinite(anchorAt)?'':el('evDate').value)||new Date(today-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    const today=Number.isFinite(anchorAt)?new Date(anchorAt*1000):EagleRegional.now();date.value=(Number.isFinite(anchorAt)?'':el('evDate').value)||localDay(today);
     const search=async()=>{
-      const id=++faceTrailRun,day=new Date(date.value+'T00:00:00'),end=new Date(day);end.setDate(end.getDate()+1);
-      if(!Number.isFinite(+day)){summary.textContent='Choose a date.';return}
+      const id=++faceTrailRun,[day,end]=EagleRegional.dayBounds(date.value);
+      if(!Number.isFinite(day)||end<=day){summary.textContent='Choose a date.';return}
       rows.replaceChildren();summary.textContent='Finding recorded matches…';
       const cams=names(),found=[];let failed=0;
       for(let i=0;i<cams.length;i+=4){
         await Promise.all(cams.slice(i,i+4).map(async camera=>{
-          try{const r=await api('/api/eagle/day?'+new URLSearchParams({volume:'*',camera,begin:+day/1000,end:+end/1000})),lookup=recordingLookup(r.clips);
+          try{const r=await api('/api/eagle/day?'+new URLSearchParams({volume:'*',camera,begin:day,end})),lookup=recordingLookup(r.clips);
             found.push(...r.events.map(e=>({...e,camera,recording:r.clips[lookup(e.at)]||null})));if(r.offline?.length)failed++
           }catch{failed++}
         }));
@@ -1151,14 +1149,14 @@ const Eagle=(()=>{
         };
         open.type='button';open.onclick=async()=>{
           try{
-            const date=new Date(entry.at*1000);el('evDate').value=new Date(date-date.getTimezoneOffset()*60000).toISOString().slice(0,10);
+            const date=new Date(entry.at*1000);el('evDate').value=localDay(date);
             eventCameraFilter=entry.camera;eventTypeFilter='';await eventSearch();
             const e=eventCache.find(x=>x.camera===entry.camera&&x.volume===entry.volume&&(x.parent_event_id===entry.event_id||x.event_id===entry.event_id));
             if(!e){msg.textContent='Event not found on the available recording disk.';return}
             el('evLibraryDialog').close();openEvent(e)
           }catch(err){msg.textContent=err.message}
         };
-        item.append(img,node('span',channelName(entry.camera)+' · '+new Date(entry.at*1000).toLocaleString()+(Number.isFinite(entry.quality)?' · quality '+Math.round(entry.quality)+'%':'')),open,remove);rows.append(item)
+        item.append(img,node('span',channelName(entry.camera)+' · '+EagleRegional.formatDateTime(entry.at*1000)+(Number.isFinite(entry.quality)?' · quality '+Math.round(entry.quality)+'%':'')),open,remove);rows.append(item)
       }
       msg.textContent='';
     }catch(e){msg.textContent=e.message}
@@ -1447,7 +1445,7 @@ const Eagle=(()=>{
     const visible=eventPageSlice(found,eventPageIndex,EVENT_PAGE_SIZE);eventPageIndex=visible.index;
     for(const e of visible.items){
       const tr=node('tr'),url=e.recording?recordingUrl(e.camera,e.recording,e.at):'#evDialog';
-      const date=new Date(e.at*1000).toLocaleDateString();
+      const date=EagleRegional.formatDate(e.at*1000);
       for(const [i,v] of [date,clock(e.at),channelName(e.camera),e.label.replaceAll('_',' '),eventResult(e)||'—',e.score+'%'].entries()){
         const td=node('td');
         if(i===3){const link=node('a',v);link.href=url;link.onfocus=()=>hoverEvent(e,tr);link.onblur=()=>{el('evHover').hidden=true};link.onclick=ev=>{ev.preventDefault();ev.stopPropagation();select()};td.append(link)}else td.textContent=v;
@@ -1460,7 +1458,7 @@ const Eagle=(()=>{
     }
     if(scroll)scroll.scrollTop=scrollTop;
     renderEventBoxes();
-    const now=new Date(),today=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    const today=localDay();
     if(eventPager){eventPager.pager.hidden=visible.pages<=1;eventPager.prev.disabled=visible.index===0;eventPager.next.disabled=visible.index>=visible.pages-1;eventPager.range.textContent=(visible.total?visible.begin+1:0)+'–'+visible.end+' of '+visible.total}
     refreshEventHeaders();
     el('evStatus').textContent=found.length+' matching AI events'+(el('evDate').value===today?' · Live':'')+(visible.pages>1?' · Showing '+(visible.begin+1)+'–'+visible.end:'')+(eventFailures?' · Some channels or storage unavailable':'')+(eventCapped?' · Event history query limit reached':'');
@@ -1488,13 +1486,13 @@ const Eagle=(()=>{
     closeEventHead();if(!keep){eventPageIndex=0;eventCache=[];eventCapped=0;el('evRows').replaceChildren();el('evStatus').textContent='Loading events…'}
     const previous=keep?eventCache:[];
     try{
-    const a=new Date(el('evDate').value+'T00:00:00'),b=new Date(a);b.setDate(b.getDate()+1);
-    if(!Number.isFinite(+a)){el('evStatus').textContent='Choose a date.';return}
+    const [a,b]=EagleRegional.dayBounds(el('evDate').value);
+    if(!Number.isFinite(a)||b<=a){el('evStatus').textContent='Choose a date.';return}
     const cams=names(),found=[],deleted=[],failedCams=new Set();let failed=0,capped=0;
     const active=()=>id===eventSearchId&&el('evDate').value===date;
     const get=(camera,begin,end)=>api('/api/eagle/day?'+new URLSearchParams({volume:'*',camera,begin,end}));
     for(let i=0;i<cams.length;i+=4){
-      await Promise.all(cams.slice(i,i+4).map(async camera=>{const d=await collectEventRange(camera,a/1000,b/1000,get,active);if(!d)return;found.push(...d.found);deleted.push(...d.deleted);if(d.failed){failed++;failedCams.add(camera)}if(d.capped)capped++}));
+      await Promise.all(cams.slice(i,i+4).map(async camera=>{const d=await collectEventRange(camera,a,b,get,active);if(!d)return;found.push(...d.found);deleted.push(...d.deleted);if(d.failed){failed++;failedCams.add(camera)}if(d.capped)capped++}));
       if(!active())return;
     }
     if(!active())return;
@@ -1503,9 +1501,9 @@ const Eagle=(()=>{
   }
   async function eventDelta(runId){
     if(run!==runId||page!=='events'||document.hidden||eventPollBusy||eventFullBusy||!eventReady)return;
-    const today=new Date(),date=new Date(today-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    const date=localDay();
     if(el('evDate').value!==date)return;
-    const now=Date.now()/1000,start=new Date(date+'T00:00:00').getTime()/1000;
+    const now=Date.now()/1000,start=EagleRegional.dayBounds(date)[0];
     if(lastEventSync>0&&now-lastEventSync>900){await eventSearch({preservePage:true});return}
     const id=eventSearchId,begin=eventDeltaStart(eventCache,now,start,lastEventSync),end=Math.ceil(now+1);
     if(end<=begin)return;
@@ -1647,7 +1645,7 @@ const Eagle=(()=>{
     return {step,ticks};
   }
   function archiveTickLabel(t,step){
-    return new Date(t*1000).toLocaleTimeString([], {hour12:false,hour:'2-digit',minute:'2-digit',...(step<60?{second:'2-digit'}:{})});
+    return EagleRegional.formatTime(t*1000,{seconds:step<60});
   }
   function mark(at){
     cursor=at;const line=el('pbMarker');if(line)line.setAttribute('x',at<viewStart||at>viewEnd?-10:Math.min(1197,Math.max(0,1200*(at-viewStart)/(viewEnd-viewStart))));
@@ -1724,8 +1722,8 @@ const Eagle=(()=>{
   }
   async function search(_event,seek){
     const id=++searchId;lastPlaybackLoadOk=false;coverageCache.clear();el('pbCompareRows').replaceChildren();
-    const a=new Date(el('pbDate').value+'T00:00:00'),b=new Date(a);b.setDate(b.getDate()+1);
-    dayStart=a/1000;dayEnd=b/1000;cursor=dayStart;viewStart=dayStart;viewEnd=dayEnd;
+    const [a,b]=EagleRegional.dayBounds(el('pbDate').value);
+    dayStart=a;dayEnd=b;cursor=dayStart;viewStart=dayStart;viewEnd=dayEnd;
     query={volume:'*',camera:el('pbCam').value};
     compareChoices();
     clearVideo();clips=[];events=[];archiveClipAt=()=>-1;el('pbItems').replaceChildren();el('pbLine').replaceChildren();
@@ -1748,7 +1746,7 @@ const Eagle=(()=>{
   const logRowData=new WeakMap();
   function journalLimit(id){const value=Number(el(id).value);return [10,50,100].includes(value)?value:50}
   function journalCount(loaded,total,unit){return loaded+' loaded '+unit+(Number.isInteger(total)&&total>=loaded?' of '+total:'')}
-  function journalDate(value){const date=new Date(Number(value)*1000),cell=node('td',Number.isFinite(date.getTime())?date.toLocaleString():'—');if(Number.isFinite(date.getTime()))cell.dataset.sortValue=date.toISOString();return cell}
+  function journalDate(value){const date=new Date(Number(value)*1000),cell=node('td',Number.isFinite(date.getTime())?EagleRegional.formatDateTime(date):'—');if(Number.isFinite(date.getTime()))cell.dataset.sortValue=date.toISOString();return cell}
   async function opsAlerts(){
     if(currentRole!=='admin'||page!=='health'||el('opsJournalType').value!=='alerts')return;
     const id=++opsAlertRequest,limit=journalLimit('opsAlertLimit'),rows=el('opsAlertRows'),status=el('opsAlertStatus');

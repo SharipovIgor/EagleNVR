@@ -1,6 +1,7 @@
 """Compact, backward-compatible weekly recording schedule resolution."""
 import re
 import time
+from . import regional
 
 GRID_HOURLY = 24
 GRID_QUARTER_HOUR = 96
@@ -26,9 +27,9 @@ def expanded(grid):
 
 
 def scheduled(grid, now=None):
-    """Local weekday/time with host timezone and DST semantics; half-open cells."""
+    """Local weekday/time with recorder timezone and DST semantics; half-open cells."""
     width = validate_grid(grid)
-    local = time.localtime(time.time() if now is None else now)
-    index = (local.tm_hour * 60 + local.tm_min) // (1440 // width)
-    return grid[local.tm_wday][index] == "1"
+    local = regional.local_now(now)
+    index = (local.hour * 60 + local.minute) // (1440 // width)
+    return grid[local.weekday()][index] == "1"
 
