@@ -26,6 +26,16 @@ CREATE INDEX IF NOT EXISTS crops_captured ON crops(captured);
 CREATE TABLE IF NOT EXISTS plates(code text primary key, name text not null, note text not null default '');
 CREATE TABLE IF NOT EXISTS profiles(name text primary key, image blob, note text not null default '');
 CREATE TABLE IF NOT EXISTS face_links(id text primary key, name text not null, added real not null);
+CREATE TABLE IF NOT EXISTS enrichment_jobs(
+  id text primary key, camera text not null, volume text not null, captured real not null,
+  kind text not null, box text not null, next_try real not null, deadline real not null,
+  status text not null default 'pending');
+CREATE INDEX IF NOT EXISTS enrichment_ready ON enrichment_jobs(status,next_try);
+CREATE INDEX IF NOT EXISTS enrichment_time ON enrichment_jobs(camera,volume,captured);
+CREATE TABLE IF NOT EXISTS enrichment_results(
+  job_id text primary key, camera text not null, volume text not null,
+  captured real not null, data text not null);
+CREATE INDEX IF NOT EXISTS enrichment_result_time ON enrichment_results(camera,volume,captured);
 """
 
 
@@ -52,7 +62,7 @@ def checked_note(value):
 
 
 @contextlib.contextmanager
-def index(create=True):
+def index(create=True,timeout=2):
     path=db.ROOT/'recognition-index.sqlite3'
     flags=os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK
     try:fd=os.open(path,flags|(os.O_CREAT if create else 0),0o600)
@@ -64,7 +74,7 @@ def index(create=True):
         if not stat.S_ISREG(info.st_mode) or info.st_mode&0o077 or info.st_uid!=os.getuid():
             raise state.Error('Recognition database must be private to the recorder service.')
     finally:os.close(fd)
-    c=sqlite3.connect(path,timeout=2)
+    c=sqlite3.connect(path,timeout=timeout)
     try:
         c.execute('pragma secure_delete=on')
         c.executescript(_SCHEMA)
@@ -76,17 +86,21 @@ def vector_ok(v):
     return isinstance(v,list) and len(v)==128 and all(type(x) in (int,float) and math.isfinite(x) for x in v) and .1<=sum(x*x for x in v)<=2
 
 
-def snapshot(kind,event,crop,vector,at):
+def store_crop(c,kind,event,crop,vector,at):
     if kind not in ('face','license_plate') or not crop or len(crop)>MAX_JPEG:return ''
     if vector is not None and not vector_ok(vector):return ''
     eid=secrets.token_hex(16)
-    with index() as c:
-        c.execute('insert into crops values(?,?,?,?,?,?,?)',
-                 (eid,kind,at,crop,json.dumps(vector) if vector is not None else None,
-                  clean_plate(event.get('plate')),event.get('face_name') or ''))
-        c.execute('delete from crops where captured<?',(time.time()-WINDOW,))
-        c.execute('delete from crops where id in (select id from crops order by captured desc limit -1 offset ?)',(MAX_IMAGES,))
+    c.execute('insert into crops values(?,?,?,?,?,?,?)',
+              (eid,kind,at,crop,json.dumps(vector) if vector is not None else None,
+               clean_plate(event.get('plate')),event.get('face_name') or ''))
+    c.execute('delete from crops where captured<?',(time.time()-WINDOW,))
+    c.execute('delete from crops where id in (select id from crops order by captured desc limit -1 offset ?)',(MAX_IMAGES,))
     return eid
+
+
+def snapshot(kind,event,crop,vector,at):
+    with index() as c:
+        return store_crop(c,kind,event,crop,vector,at)
 
 
 def crop_image(frame,box,cv):

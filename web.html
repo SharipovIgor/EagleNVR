@@ -131,7 +131,7 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <dialog id="installHelp"><h2>Install Eagle AI NVR</h2><p id="installText"></p><div class="bar"><button id="installOK" class="primary">Close</button></div></dialog><section id="page-live" class="page" hidden>
 <div class="page-head"><h2>Live View</h2><p id="liveSummary">Live video channels</p></div>
 <div class="video-wall" id="videoWall">
-<div class="wall-top"><div class="toolbar-group"><button id="liveMain">Main</button><button id="liveSub" class="active">Sub</button><button id="stopLive">Stop</button></div>
+<div class="wall-top"><div class="toolbar-group"><button id="liveAuto" class="active">Auto</button><button id="liveMain">Main</button><button id="liveSub">Sub</button><button id="stopLive">Stop</button></div>
 <button type="button" id="showRates" title="Show FPS and bitrate" aria-pressed="true">FPS / kbps</button><span id="liveLabel">Sub stream</span><span id="visibleChannels"></span><button type="button" id="openChannels" aria-controls="channelsPane" aria-expanded="false">☷ Show channels</button></div>
 <div id="videoGrid" class="video-grid"><p class="grid-empty">Select a camera</p></div>
 <div class="wall-bottom">
@@ -301,10 +301,66 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <script src="/updates/updates.js"></script>
 <script src="/webssh/terminal.js"></script>
 <script nonce="__PANEL_NONCE__">
-const $=id=>document.getElementById(id);let cameras={},stats={},selected='',checked=new Set(),stream='main',live='sub',seq=0,layout='auto',gridController=null,gridEpoch=0,gridTimer,tiles=new Map(),busy=false,zoomed='',page='home',configTab='registration',streamModes=new Map(),imageSeq=0;
+const $=id=>document.getElementById(id);let cameras={},stats={},selected='',checked=new Set(),stream='main',live='auto',seq=0,layout='auto',gridController=null,gridEpoch=0,gridTimer,tiles=new Map(),busy=false,zoomed='',page='home',configTab='registration',streamModes=new Map(),imageSeq=0;
 $('discCancel').onclick=()=>$('discoveredIP').close();
 $('addCancel').onclick=()=>$('addDialog').close();
-const modeFor=n=>streamModes.get(n)||live||'sub';
+// Auto is local to this browser. Never change camera encoding/recording.
+const adaptiveModes=new Map(),adaptiveCooldown=new Map();
+const mobilePreview=()=>matchMedia('(max-width: 800px), (pointer: coarse)').matches;
+function autoHigh(n){return zoomed===n||(!zoomed&&!mobilePreview()&&chosenNames().length<=4)}
+function modeFor(n){return streamModes.get(n)||(live==='auto'?(adaptiveModes.get(n)||(mobilePreview()?'sub':autoHigh(n)?'main':'sub')):live)||'sub'}
+function desiredRtc(n){return live==='auto'?modeFor(n):zoomed===n?'main':modeFor(n)}
+function policyStep(mode,good,bad,canHigh,now,until){
+  if(mode==='main'&&bad>=2)return 'sub';
+  if(mode==='sub'&&canHigh&&good>=12&&now>=until)return 'main';
+  return mode;
+}
+function adaptiveSwitch(name,mode){
+  if(live!=='auto'||streamModes.has(name))return;
+  adaptiveModes.set(name,mode);
+  adaptiveCooldown.set(name,Date.now()+30000);
+}
+async function sampleAdaptive(){
+  if(live!=='auto'||page!=='live'||document.hidden||!rtcEnabled||adaptiveBusy)return;
+  adaptiveBusy=true;
+  try{
+    const epoch=gridEpoch,observations=await Promise.all([...tiles].map(async ([name,t])=>{
+      const r=t.rtc;
+      if(!r||t.pendingRtc||streamModes.has(name)||(zoomed&&zoomed!==name))return;
+      try{
+        const report=await r.pc.getStats();
+        if(epoch!==gridEpoch||t.rtc!==r||live!=='auto'||streamModes.has(name))return;
+        const v=[...report.values()].find(x=>x.type==='inbound-rtp'&&(x.kind==='video'||x.mediaType==='video'));
+        const pair=[...report.values()].find(x=>x.type==='candidate-pair'&&x.state==='succeeded'&&x.nominated);
+        if(!v)return;
+        const current={rx:v.packetsReceived,lost:v.packetsLost,frames:v.framesDecoded,play:r.video.currentTime,freeze:v.freezeCount,at:Date.now()};
+        const prev=r.adaptiveSample;r.adaptiveSample=current;
+        if(!prev||current.at-prev.at>6000||current.at-prev.at<1000){r.good=r.bad=0;return}
+        const rx=current.rx-prev.rx,lost=Math.max(0,current.lost-prev.lost);
+        const stalled=(Number.isFinite(current.frames)&&Number.isFinite(prev.frames)?current.frames<=prev.frames:current.play<=prev.play);
+        const loss=Number.isFinite(rx)&&Number.isFinite(lost)&&rx+lost>0?lost/(rx+lost):0;
+        const freeze=Number.isFinite(current.freeze)&&current.freeze>prev.freeze;
+        const bad=stalled||loss>.06||freeze||(pair?.currentRoundTripTime||0)>.6;
+        const good=!bad&&loss<.02&&(!pair?.currentRoundTripTime||pair.currentRoundTripTime<.25);
+        r.good=good?(r.good||0)+1:0;r.bad=bad?(r.bad||0)+1:0;
+        return {name,r,next:policyStep(r.mode,r.good,r.bad,autoHigh(name),Date.now(),adaptiveCooldown.get(name)||0)};
+      }catch(_){return}
+    }));
+    if(epoch!==gridEpoch||live!=='auto'||document.hidden)return;
+    let changed=false;
+    // Only one speculative upgrade per sample; multiple downgrades are safe.
+    let upgraded=false;
+    for(const o of observations){if(!o||tiles.get(o.name)?.rtc!==o.r||streamModes.has(o.name)||o.next===o.r.mode)continue;
+      if(o.next==='main'&&upgraded)continue;
+      if(o.next==='main')upgraded=true;
+      adaptiveSwitch(o.name,o.next);changed=true;
+    }
+    if(changed)applyRtcZoom();
+  }finally{adaptiveBusy=false}
+}
+let adaptiveBusy=false;
+setInterval(sampleAdaptive,2500);
+document.addEventListener('visibilitychange',()=>{for(const t of tiles.values())if(t.rtc){t.rtc.adaptiveSample=null;t.rtc.good=t.rtc.bad=0}});
 async function api(path,body){const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Camera-Panel':'1'},body:JSON.stringify(body)});if(r.status===401&&location.protocol==='https:'){location.replace('/login');throw Error('Session expired')}let d;try{d=await r.json()}catch{throw Error('HTTP '+r.status)}if(!r.ok)throw Error(d.error||r.status);return d}
 function error(e){$('error').textContent=e.message||String(e)}
 const signalReasons={camera_no_rssi:'Camera does not report RSSI',camera_unreachable:'Camera telemetry unavailable'};
@@ -496,7 +552,7 @@ async function connectRtc(name,t,mode){
       if(audioChannel===name)video.muted=false;
       pc.addEventListener('connectionstatechange',()=>{
         if(t.rtc===session&&['failed','closed'].includes(pc.connectionState)){
-          t.rtc=null;stopRtc(session);t.status.classList.remove('live');t.status.textContent='WebRTC · reconnecting';failedRtc.add(name);updateFallback();
+          t.rtc=null;stopRtc(session);if(session.mode==='main')adaptiveSwitch(name,'sub');t.status.classList.remove('live');t.status.textContent='WebRTC · reconnecting';failedRtc.add(name);updateFallback();
         }
       });
       return true;
@@ -524,12 +580,17 @@ function applyRtcZoom(){
   }
   const epoch=gridEpoch;
   for(const [name,t] of tiles){
-    const desired=zoomed===name?'main':modeFor(name);
+    if(live==='auto'&&mobilePreview()&&zoomed&&zoomed!==name){
+      stopRtc(t.pendingRtc);stopRtc(t.rtc);t.pendingRtc=t.rtc=null;
+      continue;
+    }
+    const desired=desiredRtc(name);
     t.modeBtn.textContent=desired==='main'?'M':'S';
     connectRtc(name,t,desired).then(ok=>{
-      if(epoch!==gridEpoch||tiles.get(name)!==t||desired!==(zoomed===name?'main':modeFor(name)))return;
+      if(epoch!==gridEpoch||tiles.get(name)!==t||desired!==desiredRtc(name))return;
       if(ok){failedRtc.delete(name);return}
       failedRtc.add(name);
+      if(live==='auto'&&!streamModes.has(name)&&desired==='main'){adaptiveSwitch(name,'sub');updateFallback();return}
       t.status.textContent=t.rtc?'WebRTC · '+t.rtc.mode.toUpperCase()+' (switch retrying)':'WebRTC unavailable · retrying';
       updateFallback();
     }).catch(()=>{failedRtc.add(name);updateFallback()});
@@ -561,7 +622,7 @@ function makeTile(name){
   actions.className='tile-actions';modeBtn.textContent=modeFor(name)==='main'?'M':'S';
   modeBtn.title='Switch stream · '+name.toUpperCase();modeBtn.setAttribute('aria-label',modeBtn.title);modeBtn.disabled=!live;
   modeBtn.onclick=e=>{
-    e.stopPropagation();streamModes.set(name,modeFor(name)==='main'?'sub':'main');buildGrid();
+    e.stopPropagation();if(live==='auto'&&streamModes.has(name)){streamModes.delete(name);adaptiveModes.delete(name)}else streamModes.set(name,modeFor(name)==='main'?'sub':'main');buildGrid();
   };
   modeBtn.ondblclick=e=>e.stopPropagation();
   const audioBtn=document.createElement('button');
@@ -636,7 +697,7 @@ function buildGrid(anchor){
   grid.style.setProperty('--cols',Math.sqrt(gridLimit));grid.dataset.count=total?gridLimit:0;
   grid.classList.toggle('zoomed',!!zoomed);$('restoreGrid').hidden=!zoomed;
   updatePager(total,gridFirst);
-  const variants=new Set((zoomed?[zoomed]:names).map(modeFor));
+  const variants=new Set((zoomed?[zoomed]:names).map(desiredRtc));
   $('liveLabel').textContent=live?(variants.size>1?'Mixed streams':(modeFor(zoomed||names[0])==='main'?'Main stream':'Sub stream')):'Paused';
   if(!total){
     const p=document.createElement('p');p.className='grid-empty';
@@ -702,11 +763,11 @@ async function startGrid(names,epoch){if(epoch!==gridEpoch||!live)return;const c
     }
   }catch(e){if(e.name==='AbortError'||epoch!==gridEpoch)return;for(const n of names){const t=tiles.get(n);if(!t||t.rtc)continue;t.status.textContent=e.message==='Preview busy'?'Preview busy':'Reconnecting…';t.status.classList.remove('live')}}finally{controller.abort();if(gridController===controller&&epoch===gridEpoch&&live&&page==='live'){gridTimer=setTimeout(()=>startGrid(names,epoch),1500)}}
 }
-function preview(mode){live=mode;streamModes.clear();$('liveLabel').textContent=mode?'Live · '+mode.toUpperCase():'Preview stopped';$('liveSub').classList.toggle('active',mode==='sub');$('liveMain').classList.toggle('active',mode==='main');buildGrid()}
+function preview(mode){live=mode;streamModes.clear();adaptiveModes.clear();adaptiveCooldown.clear();$('liveAuto').classList.toggle('active',mode==='auto');$('liveLabel').textContent=mode?'Live · '+mode.toUpperCase():'Preview stopped';$('liveSub').classList.toggle('active',mode==='sub');$('liveMain').classList.toggle('active',mode==='main');buildGrid()}
 function copy(s){const t=document.createElement('textarea');t.value=s;document.body.append(t);t.select();document.execCommand('copy');t.remove()}
 async function settings(){if(!selected)return;const g=++seq,n=selected,s=stream;$('fields').replaceChildren();$('codec').textContent='';$('error').textContent='';$('notice').textContent='Reading settings…';$('mainTab').classList.toggle('active',s==='main');$('subTab').classList.toggle('active',s==='sub');try{let d=await api('/api/'+n+'/'+s);if(g!==seq)return;$('codec').textContent=d.settings.codecType+' · '+d.settings.resolution+' · '+s.toUpperCase();for(const k of ['frameRate','constantBitRate','keyFrameInterval','bitRateControlType','resolution']){let p=d.properties[k+'Property'];if(!p||p.mode!=='rw')continue;let l=document.createElement('label'),i=document.createElement(p.opt?'select':'input');l.textContent=({frameRate:'FPS',constantBitRate:'Bitrate (kbps)',keyFrameInterval:'Keyframe interval',bitRateControlType:'Bitrate mode',resolution:'Resolution'})[k];i.name=k;i.dataset.original=String(d.settings[k]);i.dataset.kind=typeof d.settings[k];if(p.opt){for(const v of p.opt){let o=document.createElement('option');o.value=v;o.textContent=v;i.append(o)}}else{i.type='number';i.min=p.min;i.max=p.max;i.required=true}i.value=d.settings[k];l.append(i);$('fields').append(l)}$('notice').textContent=''}catch(e){if(g===seq){error(e);$('notice').textContent=''}}}
 async function apply(action,data){const names=selected?[selected]:[];if(!names.length||busy)return;if(!confirm('Apply '+action+' to '+names.map(n=>n.toUpperCase()).join(', ')+'?'))return;busy=true;render();const buttons=[...$('detail').querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);$('results').textContent='Applying…';try{let d=await api('/api/'+names[0]+'/'+action,data);$('results').textContent=Object.entries(d).map(([n,r])=>n.toUpperCase()+': '+(r.ok?'OK — '+(typeof r.result==='object'?JSON.stringify(r.result):r.result):'FAILED — '+r.error)).join('\n')}catch(e){$('results').textContent=e.message}finally{busy=false;buttons.forEach(b=>b.disabled=false);render()}}
-$('mainTab').onclick=()=>{stream='main';settings()};$('subTab').onclick=()=>{stream='sub';settings()};$('refresh').onclick=settings;$('refreshStatus').onclick=refreshStatus;$('liveSub').onclick=()=>preview('sub');$('liveMain').onclick=()=>preview('main');$('stopLive').onclick=()=>preview('');
+$('mainTab').onclick=()=>{stream='main';settings()};$('subTab').onclick=()=>{stream='sub';settings()};$('refresh').onclick=settings;$('refreshStatus').onclick=refreshStatus;$('liveAuto').onclick=()=>preview('auto');$('liveSub').onclick=()=>preview('sub');$('liveMain').onclick=()=>preview('main');$('stopLive').onclick=()=>preview('');
 $('settings').onsubmit=async e=>{e.preventDefault();let d={};for(const i of $('fields').querySelectorAll('input,select'))if(i.value!==i.dataset.original)d[i.name]=i.dataset.kind==='number'?Number(i.value):i.value;if(Object.keys(d).length){await apply(stream,d);settings()}};
 const zones=['-12:00','-11:00','-10:00','-09:00','-08:00','-07:00','-06:00','-05:00','-04:30','-04:00','-03:30','-03:00','-02:00','-01:00','','+01:00','+02:00','+03:00','+03:30','+04:00','+04:30','+05:00','+05:30','+05:45','+06:00','+06:30','+07:00','+08:00','+09:00','+09:30','+10:00','+11:00','+12:00','+13:00'];for(const z of zones){let o=document.createElement('option');o.value=o.textContent='GMT'+z;$('timezone').append(o)}{const z=-new Date().getTimezoneOffset(),a=Math.abs(z);$('timezone').value='GMT'+(z?(z>0?'+':'-')+String(Math.floor(a/60)).padStart(2,'0')+':'+String(a%60).padStart(2,'0'):'')}
 $('timeBtn').onclick=async()=>{try{let d=await api('/api/'+selected+'/time');$('clock').textContent=d.localTime+' · '+d.timeZone+' · NTP: '+(d.ntp?.ntpEnabled?'on / '+d.ntp.ntpServerDomain:'off')+' · '+(d.verification?.state||'')+(d.verification?.offset_seconds!=null?' ('+d.verification.offset_seconds+' s)':'');$('timezone').value=d.timeZone;if(d.ntp?.ntpServerDomain)$('ntp').value=d.ntp.ntpServerDomain}catch(e){error(e)}};

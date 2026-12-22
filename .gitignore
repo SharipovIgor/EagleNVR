@@ -35,3 +35,6 @@ remember-sessions.json
 # Personal WebSSH encrypted state
 /webssh-linux-keys.json
 /webssh-vault.key
+
+.eagle-enrichment.lock
+eagle-enrichment-status.json

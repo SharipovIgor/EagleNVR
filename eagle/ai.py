@@ -7,10 +7,13 @@ import selectors
 import signal
 import subprocess
 import time
-import threading
+import secrets
+import sqlite3
 import credentials as db
 from . import state,diagnostics,identities,coral
 from .transport import local_url
+from .video_decode import vaapi_args
+from .detection_schedule import MotionGate, model_labels, enrichment_labels, motion_regions
 
 MODELS=Path(__file__).resolve().parent/'models'
 SIZE=300*300*3
@@ -137,34 +140,38 @@ def motion_score(np,buffer,previous,sensitivity):
 
 
 def run():
-    from . import semantic,recognition
+    from . import semantic,deferred
     semantic.start(log_event)
     cfg=state.policy()
     import numpy as np
     channels=state.worker_channels(cfg)
     detect=set(cfg['detect'])|{c for c in cfg['record'] if state.mode(cfg,c)=='ai'}
     motion={c for c in cfg['record'] if state.mode(cfg,c)=='motion'}
-    labels=[x for x in cfg['labels'] if x not in ('face','license_plate')]
+    visible=set(cfg['labels'])-{'face','license_plate'}
+    labels=model_labels(cfg['labels'])
+    gates={c:MotionGate(cfg['event_hold']) for c in detect}
+    stats={'motion_frames':0,'idle_refreshes':0,'inferences':0,'inferences_skipped':0}
     model,engine,engine_note=coral.select(cfg['engine'],Detector) if detect and labels else (None,'cpu','')
     pipes={};last={};recent={};next_try={};last_report=0
+    gpu=vaapi_args();cpu_until={};using_gpu=set();received=set()
     previous={};triggers={};boxes={};motion_counts={};tracker=ObjectTracker()
     def event(cam,e,now):
-        if e['label'] in ('face','license_plate'):
-            observe(cam,now)
         key=(cam,e['label'])
         if e['label']!='motion' or now-last.get(key,0)>=15:
-            try:log_event(state.event_volume(cfg),cam,e,now)
+            try:
+                volume=state.event_volume(cfg)
+                log_event(volume,cam,e,now)
+                return volume
             except (OSError,state.Error):
                 diagnostics.log(cam,'event_storage_unavailable','','warning')
-            last[key]=now
+            finally:last[key]=now
+        return None
 
     def observe(cam,now):
         target=triggers.setdefault(cam,{})
         target['ai']=max(now,target.get('ai',0))
 
-    recognition_status={}
-    if detect and any(x in cfg['labels'] for x in ('face','license_plate')):
-        threading.Thread(target=recognition.worker,args=(sorted(detect),cfg['labels'],event,observe,recognition_status),daemon=True).start()
+    kinds=set(cfg['labels'])&{'face','license_plate'} if detect else set()
     with selectors.DefaultSelector() as sel:
         def drop(cam):
             proc,_,_=pipes.pop(cam)
@@ -173,7 +180,14 @@ def run():
             if proc.poll() is None:proc.kill()
             proc.wait()
             next_try[cam]=time.time()+5
+            if cam in using_gpu and cam not in received:
+                # Render node access does not guarantee codec/driver support.
+                cpu_until[cam]=time.monotonic()+300
+                next_try[cam]=time.time()
+                diagnostics.log(cam,'ai_decode_cpu_fallback','VAAPI did not produce frames','warning')
+            using_gpu.discard(cam);received.discard(cam)
             previous.pop(cam,None);motion_counts.pop(cam,None);boxes.pop(cam,None)
+            if cam in gates:gates[cam]=MotionGate(cfg['event_hold'])
 
         try:
             while True:
@@ -182,8 +196,10 @@ def run():
                     if cam in pipes:
                         if now-pipes[cam][2]>30:drop(cam)
                     elif now>=next_try.get(cam,0):
+                        hw=gpu if time.monotonic()>=cpu_until.get(cam,0) else []
+                        if hw:using_gpu.add(cam)
                         cmd=['ffmpeg','-nostdin','-loglevel','error','-rtsp_transport','tcp',
-                             '-threads','1','-i',local_url(cam+'_sub'),'-an','-filter_threads','1',
+                             '-threads','1',*hw,'-i',local_url(cam+'_sub'),'-an','-filter_threads','1',
                              '-vf','fps=1,scale=300:300','-pix_fmt','rgb24','-f','rawvideo','pipe:1']
                         p=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
                         pipes[cam]=[p,bytearray(),now]
@@ -199,8 +215,10 @@ def run():
                     if len(buf)==SIZE:
                         now=time.time()
                         pipes[cam][2]=recent[cam]=now
+                        received.add(cam)
+                        before=previous.get(cam)
+                        previous[cam],score=motion_score(np,buf,before,cfg['motion_sensitivity'])
                         if cam in motion:
-                            previous[cam],score=motion_score(np,buf,previous.get(cam),cfg['motion_sensitivity'])
                             if score>=max(1,round(12-cfg['motion_sensitivity']*.11)):
                                 motion_counts[cam]=motion_counts.get(cam,0)+1
                                 if motion_counts[cam]>=2:
@@ -208,6 +226,15 @@ def run():
                                     event(cam,dict(label='motion',score=score),now)
                             else:motion_counts[cam]=0
                         if cam in detect and model:
+                            moving=motion_regions(np,previous[cam],before,cfg['motion_sensitivity'])
+                            due,active=gates[cam].step(time.monotonic(),moving)
+                            if moving:stats['motion_frames']+=1
+                            if not due:
+                                stats['inferences_skipped']+=1
+                                buf.clear()
+                                continue
+                            stats['inferences']+=1
+                            if not active:stats['idle_refreshes']+=1
                             try:found=model.infer(bytes(buf),labels,cfg['threshold'])
                             except (OSError,RuntimeError):
                                 if cfg['engine']!='auto' or engine=='cpu':raise
@@ -216,19 +243,36 @@ def run():
                                 engine_note='Fallback to CPU: '+previous_engine+' became unavailable'
                                 diagnostics.log(cam,'ai_backend_fallback',engine_note,'warning')
                                 found=model.infer(bytes(buf),labels,cfg['threshold'])
-                            boxes[cam]=dict(at=now,objects=found)
-                            if found:triggers.setdefault(cam,{})['ai']=now
-                            new=tracker.update(cam,found,now,np.frombuffer(buf,dtype=np.uint8).reshape(300,300,3))
-                            for e in new:event(cam,e,now)
+                            shown=[e for e in found if e['label'] in visible]
+                            boxes[cam]=dict(at=now,objects=shown)
+                            # Archive-only enrichment cannot arm recording retrospectively.
+                            if shown or (state.mode(cfg,cam)=='ai' and enrichment_labels(kinds,found)):
+                                observe(cam,now)
+                            tracked=tracker.update(cam,found,now,np.frombuffer(buf,dtype=np.uint8).reshape(300,300,3))
+                            new=[e for e in tracked if e['label'] in visible]
+                            for e in tracked:
+                                eligible=bool(enrichment_labels(kinds,[e])) and deferred.accepts(cfg,cam,now)
+                                if eligible:e['event_id']=secrets.token_hex(16)
+                                volume=event(cam,e,now) if e['label'] in visible else None
+                                if eligible:
+                                    try:
+                                        # Hidden helper classes get a job but never a visible base event.
+                                        if volume is None and e['label'] not in visible:
+                                            volume=state.event_volume(cfg)
+                                        if volume and not deferred.submit(cfg,cam,volume,e,now):
+                                            stats['enrichment_dropped']=stats.get('enrichment_dropped',0)+1
+                                    except (OSError,sqlite3.Error,state.Error):
+                                        stats['enrichment_dropped']=stats.get('enrichment_dropped',0)+1
                             if new:
                                 try:semantic.submit(cam,state.event_volume(cfg),now)
                                 except (OSError,state.Error):pass
                         buf.clear()
                 if now-last_report>=3:
                     db.save('eagle-ai-status.json',dict(at=now,engine=engine,requested_engine=cfg['engine'],engine_note=engine_note,
-                        active=sorted(c for c,t in recent.items() if now-t<10),triggers=triggers,boxes=boxes,recognition=dict(recognition_status)))
+                        active=sorted(c for c,t in recent.items() if now-t<10),triggers=triggers,boxes=boxes,pipeline=dict(stats),decode={c:('vaapi' if c in using_gpu else 'cpu') for c in received}))
                     last_report=now
         finally:
+            received.update(pipes)  # Normal shutdown is not a device failure.
             for cam in list(pipes):drop(cam)
 
 

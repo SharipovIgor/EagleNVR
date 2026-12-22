@@ -3,12 +3,13 @@ import fcntl
 import os
 from pathlib import Path
 import signal
+import sqlite3
 import subprocess
 import sys
 import threading
 import time
 import credentials as db
-from . import media,state,diagnostics,retention,coral
+from . import media,state,diagnostics,retention,coral,deferred
 from .transport import unified_enabled
 
 
@@ -23,6 +24,8 @@ def run():
     exiting=threading.Event()
     for sig in (signal.SIGINT,signal.SIGTERM):signal.signal(sig,lambda *_:exiting.set())
     child=None
+    archive_worker=None
+    archive_restart=0
     prev=None
     last_active=set()
     last_storage=None
@@ -41,10 +44,13 @@ def run():
                     server.close()
                     server=media_type()
                     prev=None
+                    media.stop(archive_worker)
+                    archive_worker=None
+                    archive_restart=0
                 cfg=state.policy()
                 names=state.cameras()
                 state.validate(cfg,names)
-                ai={k:cfg[k] for k in ('detect','threshold','volume','labels','engine','record','recording_modes','storage_pool','motion_sensitivity')}
+                ai={k:cfg[k] for k in ('detect','threshold','volume','labels','engine','record','recording_modes','storage_pool','motion_sensitivity','event_hold')}
                 if cfg['engine']=='auto' and state.worker_channels(cfg):
                     now_mono=time.monotonic()
                     if now_mono>=next_coral_scan:
@@ -84,7 +90,34 @@ def run():
                     last_storage=report['storage_error']
                 report['ai']='Off'
                 report['detecting']=[]
+                kinds=set(cfg['labels'])&{'face','license_plate'}
                 report['recognition']={}
+                report['enrichment_queue']={}
+                if kinds and set(state.worker_channels(cfg)).intersection(cfg['record']):
+                    if (archive_worker is None or archive_worker.poll() is not None) and time.monotonic()>=archive_restart:
+                        archive_restart=time.monotonic()+6
+                        # A busy index must not interrupt recording or restart MediaMTX.
+                        try:pending=deferred.has_pending()
+                        except (OSError,sqlite3.Error,state.Error):pending=False
+                        if pending:
+                            exe=db.ROOT/'.ai-venv/bin/python3'
+                            try:
+                                archive_worker=subprocess.Popen([str(exe) if exe.exists() else sys.executable,'-m','eagle.deferred'],
+                                                                cwd=db.ROOT,start_new_session=True)
+                            except OSError:
+                                diagnostics.log('ai','archive_worker_start_failed','','warning')
+                    archive=db.read('eagle-enrichment-status.json',{})
+                    if archive_worker and archive_worker.poll() is None and 0<=time.time()-archive.get('at',0)<60:
+                        report['recognition']=archive.get('recognition',{})
+                        report['enrichment_queue']=archive.get('queue',{})
+                    else:report['recognition']={k:'Waiting for recorded events' for k in kinds}
+                else:
+                    media.stop(archive_worker)
+                    archive_worker=None
+                    archive_restart=0
+                    report['recognition']={k:'Recording required' for k in kinds} if cfg['detect'] else {}
+                report['ai_pipeline']={}
+                report['ai_decode']={}
                 report['ai_engine_note']=''
                 if state.worker_channels(cfg):
                     if child and child.poll() is None and time.monotonic()-child_started>45:
@@ -102,9 +135,12 @@ def run():
                             child_started=time.monotonic()
                     ai_status=db.read('eagle-ai-status.json',{})
                     if child and child.poll() is None:
-                        if time.time()-ai_status.get('at',0)<10:report['detecting']=ai_status.get('active',[]);report['recognition']=ai_status.get('recognition',{})
+                        if time.time()-ai_status.get('at',0)<10:report['detecting']=ai_status.get('active',[])
                         report['ai']=ai_status.get('engine',cfg['engine']) if report['detecting'] else 'Starting / waiting for substream'
                         report['ai_engine_note']=ai_status.get('engine_note','')
+                        if time.time()-ai_status.get('at',0)<10:
+                            report['ai_pipeline']=ai_status.get('pipeline',{})
+                            report['ai_decode']=ai_status.get('decode',{})
                     else:report['ai']='AI offline · check runtime, device and volume'
                 db.save('eagle-status.json',{**report,'at':time.time()})
             except Exception:
@@ -112,6 +148,7 @@ def run():
                 db.save('eagle-status.json',dict(at=time.time(),public=False,problem='Check media settings and gateway.log'))
             exiting.wait(1)
     finally:
+        media.stop(archive_worker)
         media.stop(child)
         server.close()
         db.save('eagle-status.json',{'at':0})

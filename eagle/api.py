@@ -18,7 +18,7 @@ import urllib.parse
 
 import credentials as db
 import webssh
-from . import backup, state, nas, diagnostics, model_catalog, semantic, identities
+from . import backup, state, nas, diagnostics, model_catalog, semantic, identities, deferred
 
 ROOT=Path(__file__).parent
 PUBLIC={'/eagle.svg':'image/svg+xml','/manifest.webmanifest':'application/manifest+json',
@@ -71,6 +71,8 @@ def event_value(row,volume,index):
     label=row['label']
     description=str(row.get('description') or (row.get('species','') if label=='pet' else ''))[:2000]
     obj=dict(at=float(row['at']),label=label,score=int(row['score']),volume=volume,description=description)
+    for key in ('event_id','parent_event_id'):
+        if identities.valid_id(row.get(key)):obj[key]=row[key]
     box=event_box(row.get('box'))
     if box:obj['box']=box
     eid=row.get('recognition_id')
@@ -92,10 +94,17 @@ def event_value(row,volume,index):
 
 def correlate_events(rows):
     import bisect
-    direct={kind:sorted([e for e in rows if e['label']==kind and 'box' in e],
+    linked={e['parent_event_id']:e for e in rows if 'parent_event_id' in e}
+    keys=('label','display_name','description','detail','plate','recognition_id','image_available','portrait_profile','can_name')
+    direct={kind:sorted([e for e in rows if e['label']==kind and 'box' in e and 'parent_event_id' not in e],
                         key=lambda e:e['at']) for kind in ('face','license_plate')}
     stamps={kind:[e['at'] for e in items] for kind,items in direct.items()}
     for e in rows:
+        e.pop('nearby',None)
+        exact=linked.get(e.get('event_id'))
+        if exact:
+            e['nearby']={k:v for k,v in exact.items() if k in keys}
+            continue
         if 'box' not in e:continue
         kind='face' if e['label']=='person' else 'license_plate' if e['label'] in ('car','truck','bus','motorcycle') else ''
         if not kind:continue
@@ -105,10 +114,8 @@ def correlate_events(rows):
             if y<=(a+c)/2<=Y and x<=(b+d)/2<=X and (c-a)*(d-b)<.60*(Y-y)*(X-x):
                 candidates.append(other)
                 if len(candidates)>1:break
-        e.pop('nearby',None)
         if len(candidates)==1:
-            e['nearby']={k:v for k,v in candidates[0].items() if k in (
-                'label','display_name','description','detail','plate','recognition_id','image_available','portrait_profile')}
+            e['nearby']={k:v for k,v in candidates[0].items() if k in keys}
 
 
 def playback(query):
@@ -149,6 +156,14 @@ def playback(query):
                         if begin<=e['at']<end and e['label'] in (*state.CLASSES,'motion','semantic'):
                             events.append(event_value(e,volume,identity_index))
                     except (KeyError,TypeError,ValueError):continue
+    try:
+        enriched,status=deferred.events(camera,volume,begin,end)
+        for row in events:
+            if row.get('event_id') in status:row['recognition_status']=status[row['event_id']]
+        events.extend(event_value(row,volume,identity_index) for row in enriched)
+    except (OSError,state.Error,identities.sqlite3.Error):
+        pass  # Base recording/events stay visible if the local enrichment DB is unavailable.
+    events.sort(key=lambda x:x['at'])
     clips.sort(key=lambda x:x['at'])
     for i,c in enumerate(clips):
         if i+1<len(clips):c['end']=min(c['end'],clips[i+1]['at'])
@@ -320,7 +335,7 @@ def dispatch(h,web):
                 if h.role!='admin':
                     for row in result['events']:
                         if row['label']=='face':row['description']='Face detected'
-                        for key in ('display_name','detail','nearby','recognition_id','image_available','portrait_profile','can_name'):
+                        for key in ('display_name','detail','nearby','recognition_id','image_available','portrait_profile','can_name','event_id','parent_event_id'):
                             row.pop(key,None)
                 return h.reply(result)
             if path=='/api/eagle/clip':return send_clip(h,q)

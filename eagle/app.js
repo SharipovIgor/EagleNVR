@@ -375,7 +375,9 @@ const Eagle=(()=>{
   }
   function eventResult(e){
     if(e.label==='license_plate'&&e.plate)return e.display_name?e.plate+' · '+e.display_name:e.plate;
-    return e.display_name||e.description||'';
+    if(e.nearby)return eventResult(e.nearby);
+    const state={pending:'Recognition pending',no_footage:'No saved frames',no_match:'No confirmed match',disabled:'Recognition disabled'};
+    return e.display_name||e.description||state[e.recognition_status]||'';
   }
   function recognitionRow(e){
     if(e.label==='face'||e.label==='license_plate')return e;
@@ -476,7 +478,7 @@ const Eagle=(()=>{
   function openEvent(e){
     closeEvent();const id=++eventPreviewId;
     el('evTitle').textContent=channelName(e.camera)+' · '+e.label.replaceAll('_',' ')+(eventResult(e)?' · '+eventResult(e):'')+' · '+clock(e.at);
-    recognitionCard(el('evRecognition'),e);assignEvent(e,id);
+    recognitionCard(el('evRecognition'),e);assignEvent(recognitionRow(e)||e,id);
     const v=el('evVideo'),msg=el('evError'),clip=e.recording;
     if(!clip){msg.textContent='No completed recording covers this event yet.';return}
     const offset=Math.max(0,e.at-clip.at),position=el('evPosition');

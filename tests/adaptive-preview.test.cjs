@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict');
+const fs=require('fs');
+const html=fs.readFileSync(require('path').join(__dirname,'../web.html'),'utf8');
+const block=html.slice(html.indexOf('function policyStep('),html.indexOf('function adaptiveSwitch'));
+const policyStep=Function(block+';return policyStep')();
+assert.equal(policyStep('main',0,1,true,1000,0),'main');
+assert.equal(policyStep('main',0,2,true,1000,0),'sub');
+assert.equal(policyStep('sub',11,0,true,1000,0),'sub');
+assert.equal(policyStep('sub',12,0,false,1000,0),'sub');
+assert.equal(policyStep('sub',12,0,true,1000,2000),'sub');
+assert.equal(policyStep('sub',12,0,true,2000,2000),'main');
+assert.match(html,/if\(live==='auto'&&!streamModes.has\(name\)&&desired==='main'\)/);
+assert.match(html,/document.hidden/);
+console.log('Adaptive preview policy: 8 assertions passed');

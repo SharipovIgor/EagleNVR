@@ -29,7 +29,8 @@ def probe(url):
         streams=json.loads(r.stdout).get('streams',[])
         video=next(x for x in streams if x['codec_type']=='video')
         if r.returncode or not video.get('width') or not video.get('height'):raise ValueError()
-        return video
+        audio=next((x for x in streams if x.get('codec_type')=='audio'),{})
+        return {**video,'audio_codec':audio.get('codec_name')}
     except Exception:raise ValueError('RTSP stream verification failed; check URL and credentials') from None
 def store(name,streams):
     db=read('stream-sources.json',{});db[name]={k:cipher().encrypt(v.encode()).decode() for k,v in streams.items()};save('stream-sources.json',db)
@@ -43,18 +44,31 @@ def video_encoder(codec,mode):
     return ['-c:v','libx264','-preset','veryfast','-crf','24','-maxrate',cap,'-bufsize',buffer,
             '-pix_fmt','yuv420p']
 
+def audio_encoder(codec):
+    # RTSP AAC is already supported by MediaMTX and browser MP4 playback.
+    # Preserve other inputs' existing AAC-LC fallback for the archive.
+    if codec=='aac':
+        return ['-c:a','copy']
+    return ['-c:a','aac','-profile:a','aac_low','-b:a','48k']
+
+
+def stream_command(url,destination,info,mode):
+    return ['ffmpeg','-nostdin','-loglevel','quiet','-rtsp_transport','tcp','-i',url,
+            '-map','0:v:0',*video_encoder(info['codec_name'],mode),'-map','0:a:0?',
+            *audio_encoder(info.get('audio_codec')),'-f','rtsp','-rtsp_transport','tcp',destination,
+            # Same input, packet lengths only. No second network connection or decode.
+            '-map','0:v:0','-c:v','copy','-flush_packets','1','-f','framecrc','pipe:1']
+
+
 def run(name,mode,path):
     db=read('stream-sources.json',{}).get(name)
     if not db:return False
     url=cipher().decrypt(db.get(mode,db['main']).encode()).decode()
     # Remux compatible streams; transcode legacy video only.
-    info=probe(url);encoder=video_encoder(info['codec_name'],mode)
+    info=probe(url)
     # Publish real frame counters for the dashboard, including remuxed ONVIF streams.
     import signal,time
-    cmd=['ffmpeg','-nostdin','-loglevel','quiet','-rtsp_transport','tcp','-i',url,'-map','0:v:0',*encoder,'-map','0:a:0?','-c:a','aac','-b:a','48k','-f','rtsp','-rtsp_transport','tcp',local_url(path)]
-
-    # Same input, packet lengths only. No second network connection or decode.
-    cmd+=['-map','0:v:0','-c:v','copy','-flush_packets','1','-f','framecrc','pipe:1']
+    cmd=stream_command(url,local_url(path),info,mode)
     from stream_metrics import StreamMeter
     meter=StreamMeter(path,None)
     proc=subprocess.Popen(cmd,stdout=subprocess.PIPE,text=True)

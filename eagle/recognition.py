@@ -13,7 +13,6 @@ import math
 
 import credentials as db
 from . import state, model_catalog, identities
-from .transport import local_url
 
 FILES = {
  'face_detection_yunet_2023mar.onnx': ('face_detection_yunet', 232589, '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4'),
@@ -222,62 +221,6 @@ class Confirmation:
         publish=1<=gap<=35 and not emitted
         self.pending[key]=(at,emitted or publish)
         return publish
-
-
-def sample(cam):
-    import cv2
-    import numpy as np
-    p=subprocess.run(['ffmpeg','-nostdin','-loglevel','error','-rtsp_transport','tcp',
-                      '-analyzeduration','600000','-probesize','524288','-threads','1','-i',local_url(cam+'_main'),
-                      '-an','-frames:v','1','-vf',"scale='min(iw,1600)':-2",'-filter_threads','1',
-                      '-c:v','mjpeg','-threads','1','-f','image2pipe','pipe:1'],
-                     capture_output=True,timeout=7)
-    if p.returncode or not p.stdout:return None
-    return cv2.imdecode(np.frombuffer(p.stdout,dtype=np.uint8),cv2.IMREAD_COLOR)
-
-
-def worker(channels,labels,event,observe,status):
-    from . import diagnostics
-    engines={}
-    confirmer=Confirmation()
-    last_health={}
-    kinds=[(label,Factory) for label,Factory in (('face',Faces),('license_plate',Plates)) if label in labels]
-    retry={}
-    while channels and kinds:
-        for cam in channels:
-            for label,Factory in kinds:
-                if label not in engines and time.monotonic()>=retry.get(label,0):
-                    try:engines[label]=Factory();status[label]='Ready'
-                    except Exception as exc:
-                        status[label]='Unavailable: check recognition dependencies and model files'
-                        diagnostics.log('ai','recognition_unavailable',label+' · '+type(exc).__name__,'warning')
-                        retry[label]=time.monotonic()+60
-            if engines:
-                try:
-                    frame=sample(cam)
-                    if frame is not None:
-                        now=time.time()
-                        for label,engine in engines.items():
-                            try:
-                                for found in engine.infer(frame):
-                                    observe(cam,now)
-                                    if confirmer.seen(cam,found,now):
-                                        vector=found.pop('_vector',None)
-                                        try:
-                                            crop=identities.crop_image(frame,found['box'],engine.cv)
-                                            eid=identities.snapshot(label,found,crop,vector,now)
-                                            if eid:found['recognition_id']=eid
-                                        except (OSError,state.Error,identities.sqlite3.Error):
-                                            diagnostics.log('ai','recognition_thumbnail_unavailable',label,'warning')
-                                        event(cam,found,now)
-                                status[label]='Ready'
-                            except Exception as exc:
-                                status[label]='Inference error: check model or face library'
-                                if time.monotonic()-last_health.get(label,-1000)>60:
-                                    diagnostics.log('ai','recognition_error',label+' · '+type(exc).__name__,'warning')
-                                    last_health[label]=time.monotonic()
-                except (OSError,ValueError,subprocess.TimeoutExpired):pass
-            time.sleep(3)
 
 
 def valid_name(name):

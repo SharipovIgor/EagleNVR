@@ -31,15 +31,16 @@ def paths(names):
     return [n+'_'+s for n in names for s in ('main','sub')]
 
 
-def private_config(names,policy,prefix=None,bridge=True):
+def private_config(names,policy,prefix=None,bridge=True,*,warm_main=()):
     cfg=dict(COMMON,rtspAddress='127.0.0.1:'+str(PRIVATE),paths={},authInternalUsers=[
         dict(user='any',ips=LOCAL,permissions=[dict(action='publish'),dict(action='read')])])
-    always_on=set(policy['record']) | set(policy.get('detect',()))
+    main_on=set(policy['record']) | set(warm_main)
+    sub_on=set(state.worker_channels(policy))
     for name in names:
         for mode in ('main','sub'):
             tag=name+'_'+mode
             item={}
-            if bridge and name in always_on:
+            if bridge and name in (main_on if mode=='main' else sub_on):
                 item.update(runOnInit='python3 bridge.py',runOnInitRestart=True)
             elif bridge:
                 # Don't repeatedly connect to an unarmed/unanalysed source with no viewers.
@@ -53,6 +54,10 @@ def private_config(names,policy,prefix=None,bridge=True):
                             recordDeleteAfter=str(days*24)+'h' if days else '0s')
             cfg['paths'][tag]=item
     return cfg
+
+
+def event_record_sources(policy):
+    return {c for c in policy['record'] if state.mode(policy,c) in ('ai','motion')}
 
 
 def public_config(names,policy,token):
@@ -204,7 +209,7 @@ class Media:
         live_policy={**policy,'record':selected,'detect':list(set(policy['detect'])|set(state.worker_channels(policy)))}
         prefix,errors=self.storage(live_policy)
         if errors:info['storage_error']='; '.join(name+': '+error for name,error in sorted(errors.items()))
-        self.private.sync(private_config(names,live_policy,prefix,self.bridge))
+        self.private.sync(private_config(names,live_policy,prefix,self.bridge,warm_main=event_record_sources(policy)))
         info.update(ingest=self.private.running(),armed=sorted(prefix) if self.private.running() else [],recording_modes=policy['recording_modes'],record_volume=self.current)
         if not policy['rtsp']:
             self.public.close()
@@ -231,9 +236,9 @@ class Media:
         return info
 
 
-def unified_config(names,policy,token,prefix=None,bridge=True,*,address=':8554',api_port=API):
+def unified_config(names,policy,token,prefix=None,bridge=True,*,address=':8554',api_port=API,warm_main=()):
     """Stable ingest paths; independently filter the external reader grants."""
-    cfg=private_config(names,policy,prefix,bridge)
+    cfg=private_config(names,policy,prefix,bridge,warm_main=warm_main)
     inner={}
     for tag, settings in cfg['paths'].items():
         inner['ingest/'+tag]=settings
@@ -305,8 +310,10 @@ class UnifiedMedia(Media):
         default_listener=(isinstance(original,dict) and original.get('rtspAddress')==':8554' and
                           not db.read('panel-settings.json',{}).get('interfaces'))
         address=':8554' if default_listener else '127.0.0.1:8554'
-        cfg,allowed,warning=unified_config(names,live,self.token,prefix,self.bridge,address=address)
-        self.safe_config,_,_=unified_config(names,{**live,'rtsp':False},self.token,prefix,self.bridge,address=address)
+        warm_main=event_record_sources(policy)
+        cfg,allowed,warning=unified_config(names,live,self.token,prefix,self.bridge,address=address,warm_main=warm_main)
+        self.safe_config,_,_=unified_config(names,{**live,'rtsp':False},self.token,prefix,self.bridge,
+                                            address=address,warm_main=warm_main)
         self.private.sync(cfg)
         ready=False
         if self.private.running():
