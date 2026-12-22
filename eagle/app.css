@@ -633,3 +633,8 @@ body[data-screen=live] .monitor-body #channelsPane{display:flex;flex-direction:c
 #page-settings .e-tile{min-height:135px}
 @media(max-width:760px){#page-settings .settings-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#page-settings .e-tile{min-height:112px;padding:13px}}
 @media(max-width:365px){#page-settings .settings-tiles{grid-template-columns:minmax(0,1fr)}}
+
+/* Keep live controls away from the camera's native top-left watermark,
+   including when the configured NVR name label is empty. */
+#videoGrid .tile-head .tile-actions{margin-left:auto;justify-content:flex-end;flex-shrink:0}
+#videoGrid .tile-head .tile-actions button{flex-shrink:0}

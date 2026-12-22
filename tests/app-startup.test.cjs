@@ -119,3 +119,8 @@ test('Settings opens an overview with tiles and sidebar, not last visited page',
  assert.match(html,/inSettings=\(name==='settings'\|\|settingsPages\.includes\(name\)\)/);
  assert.match(html,/openSettingsSection\(b\.dataset\.settingOpen\)/);
 });
+
+test('Live controls stay on the right when the camera title is hidden',()=>{
+ const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.match(css,/#videoGrid \.tile-head \.tile-actions\{[^}]*margin-left:auto;justify-content:flex-end/);
+});
