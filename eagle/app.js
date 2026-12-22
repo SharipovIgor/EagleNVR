@@ -596,11 +596,131 @@ const Eagle=(()=>{
   }
   let eventPreviewId=0,eventBlob=null;
   const playbackRequests=new WeakMap();
-  function invalidateVideo(v){
-    playbackRequests.delete(v);
-    v.autoplay=false;v.onloadedmetadata=v.onseeked=v.oncanplay=null;
+  const speedControllers=new WeakMap();
+  const TRANSPORT_RATES=[-10,-5,-2,-1,1,2,5,10];
+  // Safari/Chrome generally cannot play negative playbackRate. A single
+  // bounded seek loop is an honest, muted stepped reverse (not native reverse).
+  function createSpeedController(v,{onState=()=>{},onBoundary=()=>{},onError=()=>{},
+      schedule=(fn,delay)=>setTimeout(fn,delay),cancel=id=>clearTimeout(id),now=()=>Date.now()}={}){
+    let timer=null,token=0,mode='idle',rate=1,savedMuted=null,stalledAt=null;
+    const report=()=>onState({mode,rate});
+    const clear=()=>{token++;if(timer!==null){cancel(timer);timer=null}stalledAt=null};
+    const normalRate=()=>{try{if(v.playbackRate!==1)v.playbackRate=1}catch{}};
+    function stop({pause=true,restore=true}={}){
+      clear();mode='idle';rate=1;normalRate();
+      if(pause)v.pause?.();
+      if(savedMuted!==null){if(restore)v.muted=savedMuted;savedMuted=null}
+      report();
+    }
+    function reset(){stop({pause:false,restore:false})}
+    const loaded=()=>v.readyState>=1&&Number.isFinite(v.duration)&&v.duration>0;
+    function stepped(wanted){
+      clear();mode='seek';rate=wanted;
+      if(savedMuted===null)savedMuted=!!v.muted;
+      v.muted=true;normalRate();v.pause?.();report();
+      const id=token,source=v.src;
+      const next=()=>{if(id===token)timer=schedule(tick,400)};
+      const finish=()=>{stop();onBoundary(wanted)};
+      function tick(){
+        timer=null;
+        if(id!==token||mode!=='seek'||v.src!==source||!loaded()){if(id===token)stop();return}
+        if(v.seeking){
+          if(stalledAt===null)stalledAt=now();
+          if(now()-stalledAt>=5000){stop();onError('Seek timed out');return}
+          next();return;
+        }
+        stalledAt=null;
+        const limit=Math.max(0,v.duration-.05),current=Number(v.currentTime);
+        if(!Number.isFinite(current)){stop();return}
+        const target=Math.max(0,Math.min(limit,current+wanted*.4));
+        // Let the terminal seek display before switching to another segment.
+        if(Math.abs(target-current)<=.01){finish();return}
+        try{v.currentTime=target}catch{stop();onError('Seek unavailable');return}
+        next();
+      }
+      next();
+    }
+    function start(wanted){
+      if(!TRANSPORT_RATES.includes(wanted)||!loaded())return false;
+      clear();
+      if(wanted<0){stepped(wanted);return true}
+      if(savedMuted!==null){v.muted=savedMuted;savedMuted=null}
+      mode='native';rate=wanted;
+      try{v.playbackRate=wanted;if(Math.abs(v.playbackRate-wanted)>.01)throw Error('Rate unavailable')}
+      catch{stepped(wanted);return true}
+      report();
+      const id=token,source=v.src;
+      try{Promise.resolve(v.play()).catch(err=>{
+        if(id!==token||v.src!==source)return;
+        if(err?.name==='NotSupportedError'&&wanted>1)stepped(wanted);
+        else{stop();onError(err?.name==='NotAllowedError'?'Browser blocked playback':'Playback failed')}
+      })}catch(err){if(wanted>1)stepped(wanted);else{stop();onError('Playback failed')}}
+      return true;
+    }
+    v.addEventListener('pause',()=>{
+      // Stepped playback intentionally keeps the media paused. Its dedicated
+      // Pause button stops it; a native play action switches back to normal.
+      if(mode==='native'&&v.paused&&!v.ended)stop({pause:false});
+      else if(mode==='idle')report();
+    });
+    v.addEventListener('play',()=>{
+      if(v.paused)return; // Ignore a queued play event from before a stepped pause.
+      if(mode==='seek')stop({pause:false});
+      if(mode==='idle'){mode='native';rate=TRANSPORT_RATES.includes(v.playbackRate)?v.playbackRate:1;report()}
+    });
+    v.addEventListener('emptied',()=>reset());
+    v.addEventListener('error',()=>stop({pause:false}));
+    v.addEventListener('ended',()=>{if(mode==='seek')return;clear();mode='idle';report()});
+    v.addEventListener('loadedmetadata',report);
+    return {start,stop,reset,report,get rate(){return rate},get mode(){return mode}};
   }
-  function startEventVideo(v,url,onBlocked,offset=0,start=true){
+  function adjacentPlaybackClip(list,index,direction,begin,end){
+    const current=list[index],other=list[index+direction];
+    if(!current||!other||!Number.isFinite(begin)||!Number.isFinite(end)||
+       ![current.at,current.end,other.at,other.end].every(Number.isFinite))return null;
+    if(other.at<begin||other.at>=end||other.end<=other.at)return null;
+    if(direction===-1){
+      if(other.at>=current.at||current.at-other.end>1)return null;
+      return {index:index-1,offset:Math.max(0,Math.min(other.end,current.at)-other.at-.05)};
+    }
+    if(direction===1){
+      if(other.at<=current.at||other.at-current.end>=3)return null;
+      return {index:index+1,offset:0};
+    }
+    return null;
+  }
+  function bindSpeedControls(v,root,onBoundary){
+    if(!root)return null;
+    const state=root.querySelector('.playback-speed-state');
+    const buttons=[...root.querySelectorAll('button[data-speed]')];
+    const pause=root.querySelector('[data-speed-pause]');
+    const controller=createSpeedController(v,{onBoundary,
+      onError:message=>{state.textContent=message},
+      onState:({mode,rate})=>{
+        const ready=v.readyState>=1&&Number.isFinite(v.duration)&&v.duration>0;
+        for(const button of buttons){
+          button.disabled=!ready;
+          button.setAttribute('aria-pressed',String(mode!=='idle'&&Number(button.dataset.speed)===rate));
+        }
+        pause.disabled=!ready||mode==='idle';
+        state.textContent=mode==='idle'?'Paused':(rate<0?'Reverse ':'Forward ')+Math.abs(rate)+'×'+(mode==='seek'?' · stepped':'');
+      }});
+    for(const button of buttons)button.onclick=()=>{cancelPendingPlayback(v);controller.start(Number(button.dataset.speed))};
+    pause.onclick=()=>{cancelPendingPlayback(v);controller.stop()};
+    speedControllers.set(v,controller);controller.report();return controller;
+  }
+  function advancePlayback(rate){
+    const next=adjacentPlaybackClip(clips,current,rate<0?-1:1,dayStart,dayEnd);
+    if(next)play(next.index,next.offset,true,rate);
+  }
+
+  function cancelPendingPlayback(v){
+    playbackRequests.delete(v);v.autoplay=false;v.onloadedmetadata=v.onseeked=v.oncanplay=null;
+  }
+  function invalidateVideo(v){
+    cancelPendingPlayback(v);speedControllers.get(v)?.reset();
+  }
+  function startEventVideo(v,url,onBlocked,offset=0,start=true,rate=1){
     invalidateVideo(v);
     const request={started:false,source:null};
     playbackRequests.set(v,request);
@@ -609,6 +729,7 @@ const Eagle=(()=>{
     const begin=()=>{
       if(!active()||!start||request.started)return;
       request.started=true;
+      if(rate!==1&&speedControllers.has(v)){speedControllers.get(v).start(rate);return}
       v.play().catch(err=>{
         if(!active()||err.name==='AbortError')return;
         if(err.name==='NotAllowedError'&&!v.muted){
@@ -620,7 +741,8 @@ const Eagle=(()=>{
       v.pause?.();
       seekOnMetadata(v,offset,begin,active,onBlocked);
       v.src=url;request.source=v.src;
-    }else{v.src=url;request.source=v.src;begin()}
+    }else if(start&&rate!==1&&speedControllers.has(v)){v.onloadedmetadata=()=>{v.onloadedmetadata=null;begin()};v.src=url;request.source=v.src}
+    else{v.src=url;request.source=v.src;begin()}
   }
   function recordingLookup(list){
     const furthest=[];
@@ -1500,7 +1622,7 @@ const Eagle=(()=>{
     if(i<0){clearVideo();mark(t);el('pbHint').textContent='No completed recording covers this event yet.';return}
     zoom(t);play(i,t-clips[i].at);
   }
-  function play(index,offset=0,start=true){
+  function play(index,offset=0,start=true,rate=1){
     if(!clips[index])return;
     const c=clips[index],v=el('pbVideo'),hint=el('pbHint');
     invalidateVideo(v);
@@ -1511,7 +1633,7 @@ const Eagle=(()=>{
     hint.textContent='Opening original recording…';hint.hidden=!start;v.hidden=false;
     v.onplaying=()=>{hint.hidden=true};
     v.onerror=()=>{if(!v.hasAttribute('src'))return;hint.hidden=false;hint.textContent='Playback unavailable in this browser. Download the MP4 to view it locally.'};
-    startEventVideo(v,url,err=>{hint.hidden=false;hint.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Playback unavailable.'},offset,start);
+    startEventVideo(v,url,err=>{hint.hidden=false;hint.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Playback unavailable.'},offset,start,rate);
     el('pbTime').textContent=clock(c.at+offset);mark(c.at+offset);
     el('pbPrev').disabled=!index;el('pbNext').disabled=index>=clips.length-1;
   }
@@ -1631,6 +1753,11 @@ const Eagle=(()=>{
     document.addEventListener('keydown',ev=>{if(calendarField&&ev.key==='Escape'){ev.preventDefault();closeDatePopover(true)}});
     window.addEventListener('resize',()=>{if(calendarField)positionDatePopover()});
     el('faceTrailClose').onclick=()=>{faceTrailRun++;el('faceTrailDialog').close()};el('portraitClose').onclick=()=>el('portraitDialog').close();el('portraitDialog').addEventListener('close',()=>{el('portraitLarge').removeAttribute('src');el('portraitDetails').replaceChildren()});
+    bindSpeedControls(el('evVideo'),el('evSpeedControls'),()=>{});
+    bindSpeedControls(el('pbVideo'),el('pbSpeedControls'),advancePlayback);
+    const suspendSpeed=()=>{for(const v of [el('evVideo'),el('pbVideo')]){invalidateVideo(v);v.pause()}};
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendSpeed()});
+    addEventListener('pagehide',suspendSpeed);
     for(const name of ['loadedmetadata','seeked','timeupdate','playing','pause'])el('evVideo').addEventListener(name,renderEventBoxes);
     const showBoxes=(on,paint=true)=>{const b=el('evBoxes');b.setAttribute('aria-pressed',String(on));b.classList.toggle('active',on);if(paint)renderEventBoxes();try{localStorage.setItem('eagle.events.boxes',on?'on':'off')}catch{}};try{showBoxes(localStorage.getItem('eagle.events.boxes')!=='off',false)}catch{showBoxes(true,false)};el('evBoxes').onclick=()=>showBoxes(el('evBoxes').getAttribute('aria-pressed')!=='true');window.addEventListener('resize',renderEventBoxes);
     try{selectLogCategory(localStorage.getItem('eagle.logs.category')||'system',false)}catch{selectLogCategory('system',false)}
@@ -1746,7 +1873,7 @@ const Eagle=(()=>{
     el('pbForward').onclick=()=>zoom((viewStart+viewEnd)/2+(viewEnd-viewStart));
     el('pbGo').onclick=()=>{const value=el('pbGoTime').value;if(value){const t=new Date(el('pbDate').value+'T'+value)/1000;zoom(t);jump(t)}};
     el('pbVideo').ontimeupdate=e=>{const at=clips[current]?clips[current].at+e.target.currentTime:NaN;if(Number.isFinite(at)){mark(at);el('pbTime').textContent=clock(at)}};
-    el('pbVideo').onended=()=>{if(clips[current]&&clips[current+1]&&clips[current+1].at-clips[current].end<3)play(current+1)};
+    el('pbVideo').onended=()=>advancePlayback(speedControllers.get(el('pbVideo'))?.rate||1);
     el('pbLine').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();jump(viewStart+(e.clientX-r.left)/r.width*(viewEnd-viewStart))};
     const standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone;
     const installButton=el('installApp'),installStatus=el('installStatus');

@@ -1,0 +1,63 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const source=fs.readFileSync(new URL('../eagle/app.js','file://'+__filename),'utf8');
+const a=source.indexOf('  const playbackRequests='),b=source.indexOf('  function startEventVideo',a);
+const {createSpeedController,adjacentPlaybackClip}=vm.runInNewContext(source.slice(a,b)+';({createSpeedController,adjacentPlaybackClip});');
+function fixture(initial=5, rejectRate=false){
+  const handlers=new Map(),jobs=new Map(),boundaries=[],errors=[],states=[];
+  let seq=0,time=0,mediaRate=1;
+  const v={src:'/recording',readyState:2,duration:10,currentTime:initial,muted:false,paused:true,ended:false,seeking:false,
+    addEventListener(name,fn){handlers.set(name,fn)},emit(name){handlers.get(name)?.()},
+    pause(){this.paused=true;this.emit('pause')},
+    play(){this.paused=false;this.emit('play');return Promise.resolve()},
+    get playbackRate(){return mediaRate},set playbackRate(n){if(rejectRate&&n>2)throw Error('unsupported');mediaRate=n}};
+  const c=createSpeedController(v,{schedule(fn,delay){assert.equal(delay,400);jobs.set(++seq,fn);return seq},cancel(id){jobs.delete(id)},now:()=>time,
+    onBoundary:n=>boundaries.push(n),onError:e=>errors.push(e),onState:x=>states.push(x)});
+  const tick=(ms=400)=>{time+=ms;const [job]=jobs;if(job){jobs.delete(job[0]);job[1]()}};
+  return {v,c,jobs,boundaries,errors,states,tick};
+}
+test('native forward rates use playbackRate without seek timers',()=>{
+  const {v,c,jobs}=fixture();
+  for(const rate of [1,2,5,10]){assert.equal(c.start(rate),true);assert.equal(v.playbackRate,rate);assert.equal(c.mode,'native');assert.equal(jobs.size,0)}
+  v.pause();assert.equal(c.mode,'idle');assert.equal(v.playbackRate,1);
+});
+test('reverse at each rate is muted and one bounded seek timer; switching cancels old',()=>{
+  const {v,c,jobs,tick}=fixture(9);
+  for(const rate of [-1,-2,-5,-10]){v.currentTime=9;c.start(rate);assert.equal(c.mode,'seek');assert.equal(v.muted,true);assert.equal(v.paused,true);assert.equal(jobs.size,1);tick();assert.ok(Math.abs(v.currentTime-(9+rate*.4))<.001);assert.equal(jobs.size,1)}
+  v.emit('play');assert.equal(c.mode,'seek'); // queued event while paused is harmless
+  c.stop();assert.equal(jobs.size,0);assert.equal(v.muted,false);
+});
+test('unsupported forward rate falls back to bounded muted seek',()=>{
+  const {v,c,jobs,tick}=fixture(2,true);c.start(10);assert.equal(c.mode,'seek');assert.equal(v.muted,true);tick();assert.equal(v.currentTime,6);c.start(2);assert.equal(c.mode,'native');assert.equal(v.muted,false);assert.equal(jobs.size,0);
+});
+test('reverse boundary clamps to zero, emits once and stops timer',()=>{
+  const {v,c,jobs,tick,boundaries}=fixture(.2);c.start(-2);tick();assert.equal(v.currentTime,0);tick();assert.deepEqual(boundaries,[-2]);assert.equal(jobs.size,0);tick();assert.deepEqual(boundaries,[-2]);
+});
+test('unsupported forward boundary cannot seek beyond duration',()=>{
+  const {v,c,jobs,tick,boundaries}=fixture(9,true);c.start(5);tick();assert.equal(v.currentTime,9.95);tick();assert.deepEqual(boundaries,[5]);assert.equal(jobs.size,0);
+});
+test('pending seek is not piled up; stalls cancel after deadline',()=>{
+  const {v,c,jobs,tick,errors}=fixture();c.start(-5);v.seeking=true;tick();assert.equal(v.currentTime,5);assert.equal(jobs.size,1);tick(5100);assert.equal(jobs.size,0);assert.deepEqual(errors,['Seek timed out']);
+});
+test('source change, reset, error, native play cancel stepped timer',()=>{
+  const {v,c,jobs,tick}=fixture();c.start(-2);v.src='/new';tick();assert.equal(jobs.size,0);
+  c.start(-2);c.reset();assert.equal(jobs.size,0);
+  c.start(-5);v.emit('error');assert.equal(jobs.size,0);
+  c.start(-5);v.play();assert.equal(jobs.size,0);assert.equal(c.mode,'native');
+});
+test('adjacent recording boundary allows same day contiguous files only',()=>{
+  const list=[{at:100,end:110},{at:110.2,end:120},{at:122,end:130},{at:140,end:150}];
+  const prev=adjacentPlaybackClip(list,1,-1,100,200);assert.equal(prev.index,0);assert.equal(prev.offset,9.95);
+  assert.equal(adjacentPlaybackClip(list,2,-1,100,200),null);
+  assert.equal(adjacentPlaybackClip(list,1,-1,105,200),null);
+  assert.equal(adjacentPlaybackClip(list,2,1,100,200),null);
+  assert.equal(adjacentPlaybackClip(list,1,1,100,200).index,2); // preserve original <3 s forward rollover
+});
+test('both players bind speed controls and hidden/page close cleanup',()=>{
+ for(const id of ['pb','ev'])assert.ok(source.includes("bindSpeedControls(el('"+id+"Video'),el('"+id+"SpeedControls')"));
+ assert.ok(source.includes("if(document.hidden)suspendSpeed()"));assert.ok(source.includes("addEventListener('pagehide',suspendSpeed)"));
+ assert.ok(source.includes('cancelPendingPlayback(v);speedControllers.get(v)?.reset()'));
+});
