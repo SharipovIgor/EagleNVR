@@ -103,6 +103,8 @@ class ArchiveTarget:
 
 
 def _run_sftp(args: list[str], batch: bytes, fd: int, timeout: int, cancelled=lambda: False) -> int:
+    if cancelled():
+        raise ArchiveError("transfer_cancelled")
     # Keep subprocess output out of logs; SSH errors can contain addresses,
     # credential paths, and filenames. The queue records only fixed error codes.
     with subprocess.Popen(

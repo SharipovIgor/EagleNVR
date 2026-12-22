@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 import credentials as db
-from . import media,state,diagnostics,retention,coral,deferred
+from . import media,state,diagnostics,retention,coral,deferred,sftp_service
 from .transport import unified_enabled
 
 
@@ -24,6 +24,7 @@ def run():
     exiting=threading.Event()
     for sig in (signal.SIGINT,signal.SIGTERM):signal.signal(sig,lambda *_:exiting.set())
     child=None
+    sftp=sftp_service.ArchiveSupervisor()
     archive_worker=None
     archive_restart=0
     archive_notices={}
@@ -41,6 +42,9 @@ def run():
     rev=reload_file.stat().st_mtime_ns if reload_file.exists() else 0
     try:
         while not exiting.is_set():
+            # Optional archive failures must not fail-close the media server.
+            with contextlib.suppress(Exception):
+                sftp.tick()
             try:
                 if reload_file.exists() and reload_file.stat().st_mtime_ns!=rev:
                     rev=reload_file.stat().st_mtime_ns
@@ -160,6 +164,8 @@ def run():
                 db.save('eagle-status.json',dict(at=time.time(),public=False,problem='Check media settings and gateway.log'))
             exiting.wait(1)
     finally:
+        with contextlib.suppress(Exception):
+            sftp.close()
         media.stop(archive_worker)
         media.stop(child)
         server.close()

@@ -15,6 +15,8 @@ import re
 import signal
 import sqlite3
 import stat
+import subprocess
+import sys
 import threading
 import time
 
@@ -292,6 +294,85 @@ def status():
     return report
 
 
+class ArchiveSupervisor:
+    """Nonblocking lifecycle hook for the existing recorder supervisor.
+
+    No worker is started until the administrator explicitly enables a valid
+    configured destination. The worker's lifetime flock also prevents a
+    separately started maintenance unit from running a second uploader.
+    """
+    def __init__(self, *, clock=time.monotonic, popen=None, killpg=os.killpg):
+        self.clock=clock
+        self.popen=popen or subprocess.Popen
+        self.killpg=killpg
+        self.worker=None
+        self.signature=None
+        self.stopping=None
+        self.next_check=0
+        self.retry_at=0
+
+    def _stop(self,now):
+        if self.worker is not None and self.worker.poll() is None and self.stopping is None:
+            self.stopping=now
+            with contextlib.suppress(OSError):
+                self.worker.terminate()
+
+    def _reap(self,now):
+        if self.worker is None:return
+        if self.worker.poll() is not None:
+            if self.stopping is None:self.retry_at=max(self.retry_at,now+30)
+            self.worker=None
+            self.stopping=None
+        elif self.stopping is not None and now-self.stopping>=8:
+            with contextlib.suppress(OSError):
+                self.killpg(self.worker.pid,signal.SIGKILL)
+
+    def tick(self):
+        now=self.clock()
+        self._reap(now)
+        if now<self.next_check:return
+        self.next_check=now+2
+        try:
+            row=settings()
+        except (OSError,state.Error,ValueError):
+            self._stop(now)
+            self.signature=None
+            self.retry_at=now+30
+            return
+        if row!=self.signature:
+            self.signature=row
+            self._stop(now)
+            self.retry_at=0
+        if not row["enabled"]:
+            self._stop(now)
+            return
+        if self.worker is not None or now<self.retry_at:return
+        try:
+            _target(row)
+            if not row["cameras"] or not set(row["cameras"]).intersection(state.cameras()):
+                raise state.Error("No archive cameras available.")
+            with data_store.lock():
+                _state_root()
+            self.worker=self.popen([sys.executable,"-u","-m","eagle.sftp_service"],
+                                   cwd=db.ROOT,start_new_session=True)
+        except (OSError,state.Error,ArchiveError,sqlite3.Error,ValueError):
+            # Missing credentials, lost state volume, or failed launch: retry
+            # infrequently without touching recording or other services.
+            self.retry_at=now+30
+
+    def close(self):
+        if self.worker is None:return
+        self._stop(self.clock())
+        try:
+            self.worker.wait(timeout=6)
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(OSError):
+                self.killpg(self.worker.pid,signal.SIGKILL)
+            self.worker.wait()
+        self.worker=None
+        self.stopping=None
+
+
 def run():
     # A single worker handles all volumes sequentially; the service cgroup
     # and cancellation callback also stop a running SSH child on disable/exit.
@@ -310,7 +391,7 @@ def run():
                 if row["enabled"]:
                     target=_target(row)
                     with data_store.lock():
-                        folder=_queue_dir(False)
+                        folder=_queue_dir(True)
                     def heartbeat():
                         try:
                             marker=folder/".worker"
