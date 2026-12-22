@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const source=fs.readFileSync(new URL('../eagle/app.js','file://'+__filename),'utf8');
 const a=source.indexOf('  const playbackRequests='),b=source.indexOf('  function startEventVideo',a);
-const {createSpeedController,adjacentPlaybackClip}=vm.runInNewContext(source.slice(a,b)+';({createSpeedController,adjacentPlaybackClip});');
+const {createSpeedController,adjacentPlaybackClip,nextDirectionRate}=vm.runInNewContext(source.slice(a,b)+';({createSpeedController,adjacentPlaybackClip,nextDirectionRate});');
 function fixture(initial=5, rejectRate=false){
   const handlers=new Map(),jobs=new Map(),boundaries=[],errors=[],states=[];
   let seq=0,time=0,mediaRate=1;
@@ -60,4 +60,18 @@ test('both players bind speed controls and hidden/page close cleanup',()=>{
  for(const id of ['pb','ev'])assert.ok(source.includes("bindSpeedControls(el('"+id+"Video'),el('"+id+"SpeedControls')"));
  assert.ok(source.includes("if(document.hidden)suspendSpeed()"));assert.ok(source.includes("addEventListener('pagehide',suspendSpeed)"));
  assert.ok(source.includes('cancelPendingPlayback(v);speedControllers.get(v)?.reset()'));
+});
+
+test('repeated direction presses cycle 1, 2, 5, 10, 1 and switching direction resets',()=>{
+ let rate=0;for(const expected of [1,2,5,10,1]){rate=nextDirectionRate(rate,1);assert.equal(rate,expected)}
+ for(const expected of [-1,-2,-5,-10,-1]){rate=nextDirectionRate(rate,-1);assert.equal(rate,expected)}
+ assert.equal(nextDirectionRate(rate,1),1);
+ assert.equal(nextDirectionRate(0,-1),-1);
+});
+test('both players use only five compact transport controls',()=>{
+ const html=fs.readFileSync(new URL('../web.html','file://'+__filename),'utf8');
+ assert.equal((html.match(/data-speed-direction="-1"/g)||[]).length,2);
+ assert.equal((html.match(/data-speed-direction="1"/g)||[]).length,2);
+ for(const name of ['play','pause','stop'])assert.equal((html.match(new RegExp('data-speed-'+name+' ','g'))||[]).length,2);
+ assert.doesNotMatch(html,/data-speed="-?\d+"/);
 });

@@ -598,7 +598,7 @@ const Eagle=(()=>{
   const playbackRequests=new WeakMap();
   const speedControllers=new WeakMap();
   const TRANSPORT_RATES=[-10,-5,-2,-1,1,2,5,10];
-  // Safari/Chrome generally cannot play negative playbackRate. A single
+  // Native reverse playback is inconsistent across browsers. A single
   // bounded seek loop is an honest, muted stepped reverse (not native reverse).
   function createSpeedController(v,{onState=()=>{},onBoundary=()=>{},onError=()=>{},
       schedule=(fn,delay)=>setTimeout(fn,delay),cancel=id=>clearTimeout(id),now=()=>Date.now()}={}){
@@ -689,24 +689,46 @@ const Eagle=(()=>{
     }
     return null;
   }
+  // Direction buttons cycle explicit rates; changing direction starts over at 1×.
+  const CYCLE_RATES=[1,2,5,10];
+  function nextDirectionRate(previous,direction){
+    const sign=direction<0?-1:1;
+    const index=Math.sign(previous)===sign?CYCLE_RATES.indexOf(Math.abs(previous)):-1;
+    return sign*CYCLE_RATES[(index+1)%CYCLE_RATES.length];
+  }
   function bindSpeedControls(v,root,onBoundary){
     if(!root)return null;
     const state=root.querySelector('.playback-speed-state');
-    const buttons=[...root.querySelectorAll('button[data-speed]')];
-    const pause=root.querySelector('[data-speed-pause]');
+    const directions=[...root.querySelectorAll('button[data-speed-direction]')];
+    const playButton=root.querySelector('[data-speed-play]'),pause=root.querySelector('[data-speed-pause]'),stopButton=root.querySelector('[data-speed-stop]');
+    let directionRate=0;
     const controller=createSpeedController(v,{onBoundary,
       onError:message=>{state.textContent=message},
       onState:({mode,rate})=>{
         const ready=v.readyState>=1&&Number.isFinite(v.duration)&&v.duration>0;
-        for(const button of buttons){
+        if(mode==='idle')directionRate=0;
+        else if(rate!==1)directionRate=rate;
+        for(const button of directions){
           button.disabled=!ready;
-          button.setAttribute('aria-pressed',String(mode!=='idle'&&Number(button.dataset.speed)===rate));
+          button.setAttribute('aria-pressed',String(mode!=='idle'&&directionRate!==0&&Math.sign(directionRate)===Number(button.dataset.speedDirection)));
         }
-        pause.disabled=!ready||mode==='idle';
+        playButton.disabled=!ready;playButton.setAttribute('aria-pressed',String(mode!=='idle'&&rate===1&&directionRate===0));
+        pause.disabled=!ready||mode==='idle';pause.setAttribute('aria-pressed',String(ready&&mode==='idle'));
+        stopButton.disabled=!ready;
         state.textContent=mode==='idle'?'Paused':(rate<0?'Reverse ':'Forward ')+Math.abs(rate)+'×'+(mode==='seek'?' · stepped':'');
+        if(mode==='seek'&&ready){if(v.id==='pbVideo')el('pbHint').hidden=true;else if(v.id==='evVideo')el('evError').textContent=''}
       }});
-    for(const button of buttons)button.onclick=()=>{cancelPendingPlayback(v);controller.start(Number(button.dataset.speed))};
-    pause.onclick=()=>{cancelPendingPlayback(v);controller.stop()};
+    for(const button of directions)button.onclick=()=>{
+      cancelPendingPlayback(v);const next=nextDirectionRate(directionRate,Number(button.dataset.speedDirection));
+      directionRate=next;if(!controller.start(next))directionRate=0;
+    };
+    playButton.onclick=()=>{directionRate=0;cancelPendingPlayback(v);controller.start(1)};
+    pause.onclick=()=>{directionRate=0;cancelPendingPlayback(v);controller.stop()};
+    stopButton.onclick=()=>{
+      directionRate=0;cancelPendingPlayback(v);controller.stop();
+      try{if(v.readyState>=1&&Number.isFinite(v.duration))v.currentTime=0}catch{}
+      state.textContent='Stopped';
+    };
     speedControllers.set(v,controller);controller.report();return controller;
   }
   function advancePlayback(rate){

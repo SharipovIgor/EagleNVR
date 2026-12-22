@@ -801,3 +801,9 @@ tr[data-table-filter-hidden=true]{display:none!important}
 .playback-speed-controls button[aria-pressed=true]{background:#176bd7!important;color:#fff!important;border-color:#176bd7!important}
 .playback-speed-state{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;text-align:center;flex-basis:100%;min-height:14px}
 @media(max-width:760px){.playback-speed-group button,.playback-speed-controls>button{min-height:40px;min-width:39px;padding-inline:6px}}
+
+.playback-speed-controls .playback-speed-group{gap:6px}
+.playback-speed-controls .playback-speed-group button{width:37px;height:35px;min-width:37px;padding:5px;display:grid;place-items:center}
+.playback-speed-controls .playback-speed-group svg{width:17px;height:17px}
+.playback-speed-state{flex-basis:auto;min-width:82px;text-align:left}
+@media(max-width:760px){.playback-speed-controls .playback-speed-group button{width:40px;height:40px;min-width:40px}}
