@@ -255,7 +255,7 @@ test('Event preview has no redundant clear button or idle hint and aligns with l
  assert.doesNotMatch(src,/el\('evClose'\)/);
  assert.match(html,/id="evError" role="status"><\/p>/);
  assert.match(css,/#page-events #evError:empty\{display:none\}/);
- assert.match(css,/#page-events \.ev-preview>\.page-head\{min-height:30px;margin:0 0 10px/);
+ assert.match(css,/#page-events \.ev-preview>\.page-head\{min-height:30px;margin:0 0 13px/);
 });
 
 test('AI event table uses proportional fixed columns and may shrink with its parent',()=>{
