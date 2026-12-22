@@ -17,19 +17,37 @@ def camera_address(ip):
         raise ValueError('No routable recorder NTP address for this camera.')
     return str(source)
 
-def probe(host,timeout=2.0):
+def probe(host,timeout=2.0,*,port=123):
+    """Validate an NTP reply; compare four timestamps rather than claiming
+    synchronization simply because UDP/123 answered. No clock is changed."""
+    epoch=2208988800
+    def encode(t):
+        whole=int(t+epoch)
+        return struct.pack('!II',whole&0xffffffff,int(((t+epoch)%1)*2**32))
+    def decode(data,local):
+        sec,frac=struct.unpack('!II',data)
+        if not sec and not frac:raise ValueError('Missing NTP timestamp')
+        # Choose the nearest NTP era to our local estimate (2036 wrap).
+        raw=sec+frac/2**32-epoch
+        return raw+round((local-raw)/2**32)*2**32
     try:
-        wire=bytearray(48);wire[0]=0x23
-        t=time.time()+2208988800
-        struct.pack_into('!II',wire,40,int(t),int((t%1)*2**32))
-        for family,kind,proto,_,addr in socket.getaddrinfo(host,123,type=socket.SOCK_DGRAM)[:3]:
+        for family,kind,proto,_,addr in socket.getaddrinfo(host,port,type=socket.SOCK_DGRAM)[:3]:
             try:
-                with socket.socket(family,kind,proto) as s:
-                    s.settimeout(timeout);s.connect(addr);s.send(wire);r=s.recv(512)
-                if len(r)<48 or r[0]&7!=4 or r[0]>>6==3 or not 1<=r[1]<=15 or r[24:32]!=wire[40:48]:continue
-                sec,frac=struct.unpack_from('!II',r,40)
-                return {'ready':True,'stratum':int(r[1]),'offset_seconds':round(sec+frac/2**32-2208988800-time.time(),3)}
-            except OSError:continue
+                with socket.socket(family,kind,proto) as sock:
+                    sock.settimeout(timeout);sock.connect(addr)
+                    begin=time.time()
+                    wire=bytearray(48);wire[0]=0x23;wire[40:48]=encode(begin)
+                    sock.send(wire);r=sock.recv(512);end=time.time()
+                if (len(r)<48 or r[0]&7!=4 or (r[0]>>3)&7 not in (3,4)
+                        or r[0]>>6==3 or not 1<=r[1]<=15 or r[24:32]!=wire[40:48]):
+                    continue
+                received=decode(r[32:40],begin);sent=decode(r[40:48],end)
+                if sent<received or end<begin:continue
+                delay=(end-begin)-(sent-received)
+                return {'ready':True,'stratum':int(r[1]),
+                        'offset_seconds':round(((received-begin)+(sent-end))/2,3),
+                        'delay_seconds':round(max(0,delay),3)}
+            except (OSError,ValueError):continue
     except (OSError,ValueError):pass
     return {'ready':False}
 
@@ -58,4 +76,11 @@ def camera_status(ip,clock):
     return {'address':addr,'ready':ready,'enabled':bool(config.get('ntpEnabled') and config.get('ntpServerDomain')==addr)}
 
 def valid_upstream(value):
-    return isinstance(value,str) and len(value)<=253 and bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.:-]*',value))
+    if not isinstance(value,str) or not value or len(value)>253 or '%' in value:return False
+    try:
+        ip=ipaddress.ip_address(value)
+        return not (ip.is_loopback or ip.is_unspecified or ip.is_multicast or ip.is_link_local)
+    except ValueError:
+        if ':' in value or re.fullmatch(r'[0-9.]+',value):return False
+        labels=value.rstrip('.').split('.')
+        return value.count('..')==0 and all(re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?',label) for label in labels)

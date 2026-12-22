@@ -12,16 +12,22 @@ apt-get update
 apt-get install -y python3 python3-venv python3-cryptography python3-yaml ffmpeg openssl iproute2 iputils-ping arp-scan openssh-server openssh-client sudo sasl2-bin ca-certificates libusb-1.0-0 curl unzip tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim chrony tzdata
 # The LXC shares the Proxmox host clock. Serve NTP without CAP_SYS_TIME.
 # No local-clock fallback: clients are served only after upstream synchronization.
+# Keep the Proxmox host synchronized as well: -x cannot discipline the shared clock.
 systemctl disable --now chrony.service 2>/dev/null || true
 install -d -m 0755 -o root -g root /etc/eagle-nvr
 cat >/etc/eagle-nvr/chrony.conf <<'NTP'
 pool pool.ntp.org iburst
 driftfile /var/lib/chrony/eagle.drift
+allow 127.0.0.1/32
+allow ::1/128
 allow 10.0.0.0/8
 allow 172.16.0.0/12
 allow 192.168.0.0/16
 allow fc00::/7
-cmdport 0
+# chronyc monitoring only on local loopback; no remote command exposure.
+bindcmdaddress 127.0.0.1
+bindcmdaddress ::1
+cmdport 323
 NTP
 chmod 0644 /etc/eagle-nvr/chrony.conf
 cat >/etc/systemd/system/eagle-ntp.service <<'NTP_UNIT'
@@ -42,6 +48,7 @@ WantedBy=multi-user.target
 NTP_UNIT
 systemctl daemon-reload
 systemctl enable --now eagle-ntp.service
+systemctl is-active --quiet eagle-ntp.service
 getent passwd eagle-nvr >/dev/null || useradd -m -s /usr/sbin/nologin eagle-nvr
 install -d -m 750 -o eagle-nvr -g eagle-nvr "$target"
 cp -a "$base"/. "$target"/
@@ -84,3 +91,4 @@ echo 'Initial setup code:'
 cat "$target/.setup-code"
 echo
 echo 'Open https://CONTAINER-IP:8443/'
+echo 'NTP service started; verify upstream synchronization in System Settings. The Proxmox host must synchronize its shared clock.'

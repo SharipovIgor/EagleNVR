@@ -216,7 +216,7 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 </div><button class="primary" type="submit">Save NVR OSD</button></form></div></div></div>
 <div id="config-encode" class="config-block" hidden><h3>Video encoding</h3><div class="bar"><button id="mainTab" class="active">Main stream</button><button id="subTab">Sub stream</button></div><p id="codec" class="muted"></p><form id="settings"><div class="fields" id="fields"></div><div class="form-actions"><button class="primary" type="submit">Apply encoding</button></div></form></div>
 <div id="config-image" class="config-block" hidden><h3>Image parameters</h3><p class="subtle">Controls reported as writable by the camera.</p><form id="imageForm"><div id="imageFields" class="fields"></div><div class="form-actions"><button class="primary">Apply image settings</button></div></form></div>
-<div id="config-time" class="config-block" hidden><h3>Camera time synchronization</h3><form id="ntpForm"><div class="fields"><label>NTP server<input id="ntp" placeholder="IP or DNS name" required></label><label>Camera timezone<select id="timezone"></select></label></div><div class="form-actions"><button class="primary" type="submit">Configure NTP</button><button type="button" id="browserSync" title="Set the clock once; disables continuous NTP synchronization">Sync with browser</button><button type="button" id="recorderNtp" class="e-state-button" aria-pressed="false" disabled>Sync with Eagle NVR</button></div><p id="clock" class="muted"></p></form></div>
+<div id="config-time" class="config-block" hidden><h3>Camera time synchronization</h3><div class="e-box"><h3>Eagle NVR · Default</h3><p class="e-note">The recorder uses its own upstream NTP source and provides time to cameras on their network.</p><button type="button" id="recorderNtp" class="e-state-button" aria-pressed="false" disabled>Sync with Eagle NVR</button><p id="clock" role="status" class="muted"></p></div><details><summary>Custom time settings</summary><form id="ntpForm"><p class="e-note">Optional: use a different NTP server instead of Eagle NVR.</p><div class="fields"><label>Custom NTP server<input id="ntp" placeholder="IP or DNS name" required></label><label>Camera timezone<select id="timezone"></select></label></div><div class="form-actions"><button class="primary" type="submit">Use custom NTP</button><button type="button" id="browserSync" title="Set the clock once; disables continuous NTP synchronization">Sync with browser</button></div></form></details></div>
 <div id="config-network" class="config-block" hidden><h3>IPv4 network configuration</h3><p id="networkCurrent" class="muted"></p><form id="networkForm"><div class="fields"><label>Addressing mode<select id="networkMode"><option value="dhcp">DHCP</option><option value="static">Static IP</option></select></label><label id="networkStaticIP">IP address<input id="networkIP" required placeholder="172.20.14.50"></label><label id="networkStaticMask">Subnet mask<input id="networkMask" required placeholder="255.255.255.0"></label><label id="networkStaticGateway">Default gateway<input id="networkGateway" required placeholder="172.20.14.1"></label><label id="networkDHCPIP" hidden>Current IP address<output class="network-value" id="networkCurrentIP">—</output></label><label id="networkDHCPMask" hidden>Reported subnet mask<output class="network-value" id="networkCurrentMask">—</output></label><label id="networkDHCPGateway" hidden>Reported gateway<output class="network-value" id="networkCurrentGateway">—</output></label></div><div class="form-actions"><button id="saveNetwork" class="primary" type="submit" disabled>Apply network settings</button></div><p class="subtle">IP settings apply only to the selected camera. Changing its address may temporarily disconnect video. The gateway permits addresses in its configured camera subnet.</p></form><form id="reconnectForm" hidden><h3>Reconnect camera</h3><div class="fields"><label>New camera IP address<input id="reconnectIP" required></label></div><div class="form-actions"><button class="primary">Verify and reconnect</button></div></form><p id="networkStatus" role="status"></p></div>
 <div id="config-connection" class="config-block" hidden><h3>Camera connection credentials</h3><form id="camAuth"><div class="fields"><label>Username<input id="camUser" required autocomplete="off"></label><label>Password<input id="camPass" type="password" autocomplete="new-password" placeholder="Empty if camera has no password"></label></div><div class="form-actions"><button class="primary">Verify and save</button><small>Updates gateway login, not the account on the camera.</small></div></form><h3 style="margin-top:24px">Device information</h3><p id="deviceInfo" class="muted"></p></div>
 
@@ -363,7 +363,7 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <label>New IP<input id="discIP" inputmode="decimal" required></label>
 <label>Subnet mask<input id="discMask" required></label>
 <label>Gateway<input id="discGW" required></label></div>
-<p id="discStatus" role="status" class="note-row"></p>
+<label class="e-toggle"><input type="checkbox" id="discRecorderTime" checked>Sync new camera with Eagle NVR (default)</label><p id="discStatus" role="status" class="note-row"></p>
 <div class="form-actions"><button type="button" id="discRead">Read camera</button><button id="discApply" type="submit">Apply IP</button><button class="primary" id="discRegister" type="submit">Apply IP &amp; register</button><button type="button" id="discCancel">Cancel</button></div></form></dialog>
 <dialog id="addDialog"><h2>Register camera</h2>
 <p id="addIdentity" class="note-row"></p><form id="addForm"><div class="fields">
@@ -374,7 +374,7 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <label id="mainField">Main RTSP URL<input id="newMain" placeholder="Optional for brand preset"></label>
 <label id="subField">Sub RTSP URL<input id="newSub" placeholder="Optional"></label>
 <label>Camera username<input id="newCameraUser" value="admin" required></label><label>Camera password<input id="newPass" type="password" autocomplete="new-password"></label></div>
-<div class="form-actions"><button class="primary">Verify and add</button><button type="button" id="addCancel">Cancel</button></div><p id="addStatus" class="note-row" role="status"></p></form></dialog>
+<label class="e-toggle"><input type="checkbox" id="newRecorderTime" checked>Sync new camera with Eagle NVR (default)</label><p class="e-note">Uncheck to preserve the camera’s own time settings. RTSP-only cameras cannot be configured.</p><div class="form-actions"><button class="primary">Verify and add</button><button type="button" id="addCancel">Cancel</button></div><p id="addStatus" class="note-row" role="status"></p></form></dialog>
 <dialog id="evLibraryDialog"><div class="page-head"><h2>Recognition Library</h2><button id="evLibraryClose">Close</button></div>
 <p>Open a face or license plate in AI Events to add it to this library.</p><p id="evLibraryStatus" role="status"></p>
 <div id="evLibraryRows"></div></dialog>
@@ -1057,15 +1057,18 @@ const readCameraTime=async()=>{
  try{
    const d=await api('/api/'+n+'/time');if(n!==selected)return;
    const r=d.recorderNtp||{},parts=[d.localTime,d.timeZone].filter(Boolean);
-   if(r.mode==='managed')parts.push('Eagle-managed sync · every 24 hours');
-   else if(d.ntp?.ntpEnabled){
+   if(r.mode==='managed')parts.push('Eagle-managed sync · every 24 hours'+(r.ready?'':' · recorder temporarily unavailable'));
+   else if(r.mode==='pending')parts.push('Eagle NVR requested · waiting for synchronized recorder/camera');
+   else if(r.mode==='native')parts.push('Eagle NVR · '+(r.ready?'NTP ready':'NTP unavailable'));
+   if(d.ntp?.ntpEnabled){
      parts.push('NTP: '+(d.ntp.ntpServerDomain||'enabled'));
      if(d.verification?.state&&d.verification.state!=='disabled')parts.push(d.verification.state+(d.verification.offset_seconds!=null?' ('+d.verification.offset_seconds+' s)':''));
    }
-   $('clock').textContent=parts.join(' · ');$('timezone').value=d.timeZone;$('ntp').value=d.ntp?.ntpServerDomain||'';
-   $('recorderNtp').setAttribute('aria-pressed',String(!!r.enabled));$('recorderNtp').classList.toggle('active',!!r.enabled);
-   $('recorderNtp').disabled=!r.ready&&!r.enabled;
-   $('recorderNtp').title=r.mode==='managed'?'Recorder-managed clock synchronization once a day':r.ready?'Recorder NTP: '+r.address:'Recorder NTP is not synchronized or unavailable';
+   $('clock').textContent=parts.join(' · ');$('timezone').value=d.timeZone;$('ntp').value=r.mode==='native'?'':d.ntp?.ntpServerDomain||'';
+   const desired=r.desired??!!r.enabled;
+   $('recorderNtp').setAttribute('aria-pressed',String(desired));$('recorderNtp').classList.toggle('active',desired);
+   $('recorderNtp').disabled=!r.ready&&!desired;
+   $('recorderNtp').title=r.mode==='managed'?'Recorder-managed clock synchronization once a day':r.mode==='pending'?'Cancel pending recorder synchronization':r.ready?'Recorder NTP: '+r.address:'Recorder NTP is not synchronized or unavailable';
  }catch(e){error(e)}
 };
 $('browserSync').onclick=async()=>{await apply('sync',{timestamp:Date.now(),offset:-new Date().getTimezoneOffset()});readCameraTime()};
@@ -1582,14 +1585,15 @@ function showFound(note=''){
 function complete(d,item){
   cameras[d.name]=d.ip;
   results=results.filter(row=>!sameDevice(row,item)&&row.ip!==d.ip);
-  showFound(d.name.toUpperCase()+' added · '+d.ip);
+  const clock={native:'Eagle NVR NTP configured',managed:'Eagle-managed time',pending:'Time sync pending',custom:'Existing custom NTP preserved',preserved:'Camera time preserved',unsupported:'Time control unavailable',unverified:'Camera time unverified'}[d.time_sync?.mode];
+  showFound([d.name.toUpperCase()+' added · '+d.ip,clock].filter(Boolean).join(' · '));
 
   choose(d.name);render();refreshStatus();
 }
 function openIP(item){
   ipDevice=item;
   $('discIdentity').textContent=[item.model,item.ip,item.mac,item.medium==='ethernet'?'Ethernet':''].filter(Boolean).join(' · ');
-  $('discProtocol').value='auto';$('discDetected').textContent=autoName(item);
+  $('discProtocol').value='auto';$('discDetected').textContent=autoName(item);$('discRecorderTime').checked=true;
   $('discUser').value='admin';$('discPass').value='';
   $('discIP').value=item.outside_subnet?'':item.ip;
   $('discIP').placeholder='Free IP in '+networkHint.subnet;
@@ -1603,7 +1607,7 @@ $('discProtocol').onchange=()=>{
 };
 async function configureFound(action){
   const item=ipDevice;
-  const data={action,protocol:$('discProtocol').value,old:item.ip,mac:item.mac,username:$('discUser').value,password:$('discPass').value,ip:$('discIP').value.trim(),netmask:$('discMask').value.trim(),gateway:$('discGW').value.trim()};
+  const data={action,protocol:$('discProtocol').value,old:item.ip,mac:item.mac,username:$('discUser').value,password:$('discPass').value,ip:$('discIP').value.trim(),netmask:$('discMask').value.trim(),gateway:$('discGW').value.trim(),time_sync:$('discRecorderTime').checked?'recorder':'preserve'};
   if(action!=='read'&&!confirm('Change '+item.ip+' ('+item.mac+') to '+data.ip+(action==='register'?' and register after checking the video stream?':'?')))return;
   setWorking('discForm',true);
   $('discStatus').textContent=action==='read'?'Reading camera settings…':'Checking MAC and IP availability. Waiting for the camera…';
@@ -1641,14 +1645,14 @@ function openAdd(item=null){
   $('newProtocol').value=item?'auto':'netsdk';
   $('newIP').value=item?.ip||'';$('newIP').readOnly=!!item;
   $('newMain').value=$('newSub').value=$('newPass').value=$('newPort').value='';
-  $('newCameraUser').value='admin';
+  $('newCameraUser').value='admin';$('newRecorderTime').checked=true;
   registrationFields();$('addDialog').showModal();
 }
 $('newProtocol').onchange=registrationFields;
 $('addCamera').onclick=()=>openAdd();
 $('addForm').onsubmit=async e=>{
   e.preventDefault();
-  const data={ip:$('newIP').value.trim(),username:$('newCameraUser').value,password:$('newPass').value,protocol:$('newProtocol').value,medium:$('newMedium').value,mac:addDevice?.mac,port:$('newPort').disabled?'':$('newPort').value,main:$('mainField').hidden?'':$('newMain').value,sub:$('subField').hidden?'':$('newSub').value};
+  const data={ip:$('newIP').value.trim(),username:$('newCameraUser').value,password:$('newPass').value,protocol:$('newProtocol').value,medium:$('newMedium').value,mac:addDevice?.mac,port:$('newPort').disabled?'':$('newPort').value,main:$('mainField').hidden?'':$('newMain').value,sub:$('subField').hidden?'':$('newSub').value,time_sync:$('newRecorderTime').checked?'recorder':'preserve'};
   setWorking('addForm',true);$('addStatus').textContent='Checking camera and video profiles…';
   try{const d=await api('/api/add',data);$('addDialog').close();complete(d,addDevice||data)}
   catch(e){$('addStatus').textContent=e.message}

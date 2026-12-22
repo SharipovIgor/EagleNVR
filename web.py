@@ -558,9 +558,10 @@ def sdk_timezone(ip,zone):
     if get(ip,ep).get('timeZone')!=zone:raise ValueError('Camera timezone not confirmed.')
 
 CLOCK_SYNC_INTERVAL=24*60*60
+CLOCK_PENDING_INTERVAL=60*60
 
-def clock_check_due(last,now):
-    return type(last) not in (int,float) or not -1e12<last<1e12 or last>now+60 or now-last>=CLOCK_SYNC_INTERVAL
+def clock_check_due(last,now,interval=CLOCK_SYNC_INTERVAL):
+    return type(last) not in (int,float) or not -1e12<last<1e12 or last>now+60 or now-last>=interval
 
 def clock_sync_mode(name,mode=None,write=False):
     with LOCK:
@@ -569,7 +570,7 @@ def clock_sync_mode(name,mode=None,write=False):
         if not write:return modes.get(name)
         checked=cfg.get('recorder_clock_checked',{})
         if not isinstance(checked,dict):checked={}
-        if mode in ('native','managed'):
+        if mode in ('native','managed','pending'):
             modes[name]=mode;checked[name]=time.time()
         else:
             modes.pop(name,None);checked.pop(name,None)
@@ -584,21 +585,25 @@ def claim_clock_check(name,mode,now):
         if not isinstance(modes,dict) or modes.get(name)!=mode:return False
         checked=cfg.get('recorder_clock_checked',{})
         if not isinstance(checked,dict):checked={}
-        if not clock_check_due(checked.get(name),now):return False
+        if not clock_check_due(checked.get(name),now,CLOCK_PENDING_INTERVAL if mode=='pending' else CLOCK_SYNC_INTERVAL):return False
         checked[name]=now;cfg['recorder_clock_checked']=checked;save('panel-settings.json',cfg)
         return True
 
 def camera_ntp_status(name,ip,clock):
     result=recorder_ntp.camera_status(ip,clock)
+    mode=clock_sync_mode(name)
     if result['enabled']:result['mode']='native'
-    elif clock_sync_mode(name)=='managed' and not clock.get('ntp',{}).get('ntpEnabled'):
+    elif mode=='managed' and not clock.get('ntp',{}).get('ntpEnabled'):
         result.update(enabled=True,mode='managed')
+    elif mode=='pending':result['mode']='pending'
+    elif clock.get('ntp',{}).get('ntpEnabled'):result['mode']='custom'
     else:result['mode']='off'
+    result['desired']=result['enabled'] or result['mode']=='pending'
     return result
 
 def apply_ntp(ip,data):
     host=data['server'];tz=data['timezone']
-    if not isinstance(host,str) or len(host)>64 or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.:-]*',host):raise ValueError('Invalid NTP host')
+    if not recorder_ntp.valid_upstream(host) or len(host)>64:raise ValueError('Invalid NTP host')
     ep='/NetSDK/System/time';cfg=get(ip,ep);props=get(ip,ep+'/properties')
     if tz not in props['timeZoneProperty']['opt']:raise ValueError('Unsupported timezone')
     # Update only writable configuration, do not send stale RTC/time.
@@ -609,6 +614,10 @@ def apply_ntp(ip,data):
     return {'configured':True,'time':out.get('localTime'),'verification':ntp_offset(out)}
 def configure_recorder_ntp(name,ip,enabled):
     if type(enabled) is not bool:raise ValueError('Choose an NTP state.')
+    if not enabled and clock_sync_mode(name)=='pending':
+        clock_sync_mode(name,write=True)
+        return {'recorderNtp':{'enabled':False,'desired':False,'mode':'off'},
+                'message':'Pending recorder synchronization cancelled; camera unchanged.'}
     addr=recorder_ntp.camera_address(ip)
     if enabled and not recorder_ntp.probe(addr)['ready']:raise ValueError('Recorder NTP server is unavailable or not synchronized.')
     if protocol(name)=='onvif':
@@ -629,7 +638,7 @@ def configure_recorder_ntp(name,ip,enabled):
         zone,offset=recorder_ntp.recorder_zone()
         try:clock_diff=abs(datetime.datetime.fromisoformat(current['localTime']).timestamp()-time.time())
         except (KeyError,ValueError,TypeError):clock_diff=999
-        if current.get('timeZone')!=zone or clock_diff>5:
+        if not current.get('ntp',{}).get('ntpEnabled') and (current.get('timeZone')!=zone or clock_diff>5):
             sync_browser(ip,{'timestamp':time.time()*1000,'offset':offset,'_received':time.monotonic()})
         try:
             apply_ntp(ip,{'server':addr,'timezone':zone})
@@ -646,6 +655,37 @@ def configure_recorder_ntp(name,ip,enabled):
     if out['recorderNtp']['mode']=='managed':
         out['verification']={'state':'recorder-managed clock sync','offset_seconds':round(datetime.datetime.fromisoformat(out['localTime']).timestamp()-time.time(),1)}
     return out
+
+def default_camera_clock(name,ip,preference='automatic'):
+    """New camera only; registration succeeds even if NTP is unavailable.
+
+    Automatic legacy callers preserve a working custom setting. The registration
+    UI explicitly opts into Eagle NVR by default and permits keeping the camera
+    unchanged. Unsupported RTSP-only devices are never written.
+    """
+    if preference not in ('automatic','recorder','preserve'):
+        raise ValueError('Invalid camera time synchronization preference.')
+    kind=protocol(name)
+    if preference=='preserve':return {'mode':'preserved'}
+    if kind not in ('onvif','netsdk'):return {'mode':'unsupported'}
+    if preference=='automatic':
+        try:
+            current=registered_onvif(name,ip).time_info() if kind=='onvif' else get(ip,'/NetSDK/System/time')
+            cfg=current.get('ntp',{})
+            if cfg.get('ntpEnabled') and cfg.get('ntpServerDomain')!=recorder_ntp.camera_address(ip):
+                return {'mode':'custom'}
+        except Exception:
+            # Without readback do not overwrite an existing device config.
+            return {'mode':'unverified'}
+    try:
+        result=configure_recorder_ntp(name,ip,True)
+        return {'mode':result.get('recorderNtp',{}).get('mode','unverified')}
+    except Exception:
+        # Persist only the user's explicit recorder preference or verified
+        # automatic default; retry at most hourly until the recorder is ready.
+        try:clock_sync_mode(name,'pending',write=True)
+        except Exception:return {'mode':'unverified'}
+        return {'mode':'pending'}
 
 def sync_browser(ip,data):
     # Milliseconds since UTC epoch and browser UTC offset; each camera receives
@@ -767,6 +807,8 @@ def add(ip,user,password,options=None):
     ip=camera_address(ip)
     validate_credentials(user,password)
     options=options or {}
+    time_preference=options.get('time_sync','automatic')
+    if time_preference not in ('automatic','recorder','preserve'):raise ValueError('Invalid camera time synchronization preference.')
     dev,primary=link.interface(CAMNET)
     if ip in link.local_ips():raise ValueError('Choose the camera address, not the recorder.')
     peers=link.neighbors(dev)
@@ -830,7 +872,9 @@ def add(ip,user,password,options=None):
     if protocol=='onvif':existing[name]['endpoint']=ep
     save('cameras.json',doc)
     commission.CACHE.pop((ip,mac),None)
-    return {'name':name,'ip':ip,'protocol':protocol}
+    try:clock=default_camera_clock(name,ip,time_preference)
+    except Exception:clock={'mode':'unverified'}
+    return {'name':name,'ip':ip,'protocol':protocol,'time_sync':clock}
 
 def remove_camera(data):
     from eagle import state,diagnostics
@@ -862,6 +906,7 @@ def remove_camera(data):
     label=settings.get('channel_names',{}).pop(name,None)
     if name in settings.get('overlays',{}) or label is not None:
         settings.get('overlays',{}).pop(name,None);save('panel-settings.json',settings)
+    clock_sync_mode(name,write=True)
     diagnostics.log(name,'camera_removed','Archived video retained')
     return dict(ok=True,cameras=channels)
 
@@ -1352,19 +1397,12 @@ class Handler(BaseHTTPRequestHandler):
                         cfg=read('panel-settings.json',{});cfg['ntp_upstream']=server;save('panel-settings.json',cfg)
                     return self.reply(out)
                 if self.path=='/api/panel/settings':
+                    # Legacy UI field used to write all cameras. Keep this
+                    # preference-only endpoint; never change existing cameras.
                     ntp=data.get('ntp','').strip()
-                    if ntp and not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.:-]{0,63}',ntp):raise ValueError('Invalid NTP address')
+                    if ntp and (len(ntp)>64 or not recorder_ntp.valid_upstream(ntp)):raise ValueError('Invalid NTP address')
                     cfg=read('panel-settings.json',{});cfg.pop('ap',None);cfg.pop('macs',None);cfg.update(ntp=ntp);save('panel-settings.json',cfg)
-                    if not ntp:return self.reply({'message':'Default cleared; camera NTP settings unchanged','cameras':{}})
-                    def set_default(name,ip):
-                        if protocol(name)=='onvif':return registered_onvif(name,ip).clock_update(ntp)
-                        sdk_only(name)
-                        ep='/NetSDK/System/time'
-                        put(ip,ep+'/ntp',{'ntpEnabled':True,'ntpServerDomain':ntp})
-                        out=get(ip,ep).get('ntp',{})
-                        if out.get('ntpEnabled') is not True or out.get('ntpServerDomain')!=ntp:raise ValueError('NTP configuration not confirmed')
-                        return 'NTP enabled and server verified'
-                    return self.reply({'message':'Default saved','cameras':batch('all',set_default)})
+                    return self.reply({'message':'Preference saved; existing camera NTP settings unchanged. New cameras default to Eagle NVR.','cameras':{}})
                 ptz=re.fullmatch('/api/(cam[0-9]+)/ptz',self.path)
                 if ptz:
                     name=ptz.group(1);return self.reply(camera_ptz(name,cams()[name],data))
@@ -1406,7 +1444,7 @@ class Handler(BaseHTTPRequestHandler):
                         if action=='image':return client.imaging(data)
                         if action=='ntp':
                             if 'recorder' in data:return configure_recorder_ntp(name,ip,data['recorder'])
-                            if not data.get('server'):raise ValueError('Enter NTP server.')
+                            if not recorder_ntp.valid_upstream(data.get('server')):raise ValueError('Enter a valid NTP server.')
                             result=client.clock_update(data['server']);clock_sync_mode(name,write=True);return result
                         if action=='sync':
                             result=client.clock_update();clock_sync_mode(name,write=True);return result
@@ -1424,20 +1462,33 @@ def maintain_recorder_clocks_once(now=None):
     if not isinstance(checked,dict):checked={}
     paused=set(eagle_state.policy().get('paused',[]))
     due=[(name,ip,modes[name]) for name,ip in cams().items()
-         if modes.get(name) in ('native','managed') and name not in paused and
-         protocol(name)=='netsdk' and clock_check_due(checked.get(name),now)]
+         if modes.get(name) in ('native','managed','pending') and name not in paused and
+         (protocol(name)=='netsdk' or (modes[name]=='pending' and protocol(name)=='onvif')) and
+         clock_check_due(checked.get(name),now,CLOCK_PENDING_INTERVAL if modes[name]=='pending' else CLOCK_SYNC_INTERVAL)]
     if not due or not recorder_ntp.probe('127.0.0.1')['ready']:return
     for name,ip,mode in due:
         if not claim_clock_check(name,mode,now):continue
         try:
-            zone,offset=recorder_ntp.recorder_zone();current=get(ip,'/NetSDK/System/time')
-            if clock_sync_mode(name)!=mode:continue
-            if mode=='native':
-                if current.get('ntp',{}).get('ntpEnabled') and current.get('timeZone')!=zone:sdk_timezone(ip,zone)
-            elif not current.get('ntp',{}).get('ntpEnabled'):
-                diff=abs(datetime.datetime.fromisoformat(current['localTime']).timestamp()-time.time())
-                if current.get('timeZone')!=zone or diff>3:
-                    sync_browser(ip,{'timestamp':time.time()*1000,'offset':offset,'_received':time.monotonic()})
+            # Serialize with explicit camera settings, so an operator's
+            # custom NTP choice cannot race a pending/default write.
+            with LOCK:
+                if clock_sync_mode(name)!=mode:continue
+                if mode=='pending':
+                    configure_recorder_ntp(name,ip,True)
+                    continue
+                zone,offset=recorder_ntp.recorder_zone();current=get(ip,'/NetSDK/System/time')
+                config=current.get('ntp',{})
+                if mode=='native':
+                    if not config.get('ntpEnabled') or config.get('ntpServerDomain')!=recorder_ntp.camera_address(ip):
+                        # An external camera configuration changed; preserve it.
+                        clock_sync_mode(name,write=True)
+                    elif current.get('timeZone')!=zone:sdk_timezone(ip,zone)
+                elif config.get('ntpEnabled'):
+                    clock_sync_mode(name,write=True)  # custom NTP replaces managed mode
+                else:
+                    diff=abs(datetime.datetime.fromisoformat(current['localTime']).timestamp()-time.time())
+                    if current.get('timeZone')!=zone or diff>3:
+                        sync_browser(ip,{'timestamp':time.time()*1000,'offset':offset,'_received':time.monotonic()})
         except Exception as e:print('Camera clock maintenance:',name,type(e).__name__,flush=True)
 
 def maintain_recorder_clocks():
