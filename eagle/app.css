@@ -915,6 +915,10 @@ tr[data-table-filter-hidden=true]{display:none!important}
 /* Align the event player with the first table row, without empty hint space. */
 #page-events #evError:empty{display:none}
 #page-events .ev-preview{padding-top:7px}
-#page-events .ev-preview>.page-head{min-height:30px;margin:0 0 3px;gap:5px}
+#page-events .ev-preview>.page-head{min-height:30px;margin:0 0 10px;gap:5px}
 #page-events .ev-preview>.page-head>.bar{margin:0;gap:5px}
 #page-events .ev-preview>.page-head h3{margin:0}
+
+/* Tighten the row under the event speed slider without overlap. */
+#page-events #evSpeedControls{margin-bottom:0}
+#page-events #evSpeedControls+.bar{margin-top:0}
