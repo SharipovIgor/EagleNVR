@@ -866,7 +866,8 @@ tr[data-table-filter-hidden=true]{display:none!important}
 @media(pointer:coarse){.playback-balance .playback-speed-slider{height:44px}}
 
 /* A quiet keyboard hint between the video and its transport fader. */
-.player-keyboard-hint{margin:1px 0 0;text-align:center;color:var(--muted);font-size:11px;line-height:1.2;font-weight:400}
-.player-keyboard-hint+.playback-speed-controls{margin-top:3px}
+.player-keyboard-hint{margin:0 0 -2px;text-align:center;color:var(--muted);font-size:11px;line-height:1.1;font-weight:400}
+.player-keyboard-hint+.playback-speed-controls{margin-top:0}
 .player-keyboard-hint+.playback-speed-controls .playback-balance{padding-top:0}
+@media(hover:hover) and (pointer:fine){.player-keyboard-hint+.playback-speed-controls .playback-speed-slider{height:32px}}
 @media(hover:none) and (pointer:coarse){.player-keyboard-hint{display:none}}
