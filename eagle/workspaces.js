@@ -37,11 +37,11 @@ const EagleWorkspaces=(()=>{
    groups[1].querySelector('h3').textContent=(globalThis.EagleI18n?.t('Administration')??'Administration');
    for(const k of ['camera','storage','health','backup','security']){if(!admin.querySelector('[data-home='+k+']'))admin.append(tile(k,'admin'))}
    const healthTab=nav.querySelector('[data-page=health]');if(healthTab)for(const n of healthTab.childNodes)if(n.nodeType===3)n.textContent=(globalThis.EagleI18n?.t('Operations')??'Operations');
-   const events=$('page-events'), head=events.querySelector('.page-head'), tabs=make('div','','pro-tabs');
-   const search=button('Smart Search',()=>{},'active');search.setAttribute('aria-current','page');
+   const events=$('page-events'), head=events.querySelector('.page-head'), toolbar=make('div','','event-overview-toolbar');
    const library=button((globalThis.EagleI18n?.t('Recognition Library')??'Recognition Library'),()=>$('evLibrary').click());library.dataset.proAdmin='';
-   tabs.append(search,library);head.before(tabs);
-   const aiTitle=head.querySelector('h2');if(aiTitle)aiTitle.textContent='Smart Search';
+   const status=$('evStatus'), title=head.querySelector('h2'), titleGroup=title?.parentElement;
+   toolbar.append(library,status);head.before(toolbar);titleGroup?.remove();
+   head.classList.add('event-search-toolbar');
    const libraryTitle=$('evLibraryDialog')?.querySelector('h2');if(libraryTitle)libraryTitle.textContent=(globalThis.EagleI18n?.t('Recognition Library')??'Recognition Library');
    const storage=$('page-storage');if(storage){
       const tabs=make('div','','pro-tabs storage-tabs');tabs.id='proStorageTabs';tabs.hidden=true;tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Storage and recording sections');

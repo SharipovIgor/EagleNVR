@@ -178,9 +178,11 @@ test('Every navigation tile centers its icon and label, including Settings',()=>
  assert.match(html,/class="settings-tiles e-tiles"/);
 });
 
-test('AI menu has Smart Search and Recognition Library; detection configuration lives only in Settings',()=>{
+test('AI menu uses Recognition Library and a live event counter without redundant Smart Search',()=>{
  const workspaces=readFileSync(new URL('../eagle/workspaces.js','file://'+__filename),'utf8');
- assert.match(workspaces,/tabs\.append\(search,library\)/);
+ assert.match(workspaces,/toolbar\.append\(library,status\)/);
+ assert.doesNotMatch(workspaces,/button\('Smart Search'|aiTitle\.textContent='Smart Search'/);
+ assert.match(workspaces,/titleGroup\?\.remove\(\)/);
  assert.doesNotMatch(workspaces,/button\('Detection Rules'|proAiTabs|ai-workspace/);
  assert.doesNotMatch(html,/aiWorkspace|ai-workspace/);
  assert.match(html,/data-setting-open="ai"/);
@@ -255,7 +257,7 @@ test('Event preview has no redundant clear button or idle hint and aligns with l
  assert.doesNotMatch(src,/el\('evClose'\)/);
  assert.match(html,/id="evError" role="status"><\/p>/);
  assert.match(css,/#page-events #evError:empty\{display:none\}/);
- assert.match(css,/#page-events \.ev-preview>\.page-head\{min-height:30px;margin:0 0 13px/);
+ assert.match(css,/#page-events \.ev-preview>\.page-head\{min-height:30px;margin:0 0 16px/);
 });
 
 test('AI event table uses proportional fixed columns and may shrink with its parent',()=>{

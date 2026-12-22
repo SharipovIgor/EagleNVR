@@ -318,3 +318,9 @@ dialog .form-actions,dialog .bar{flex-wrap:wrap}
  #page-events .event-table-column>.ev-table{flex:1 1 0;min-height:0;max-height:none;overflow:auto}
  #page-events .event-page-controls{flex:0 0 auto}
 }
+
+/* Only the library action and event count occupy the AI overview header. */
+#page-events .event-overview-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:0 0 12px}
+#page-events #evStatus{margin:0 0 0 auto;text-align:right;font-size:clamp(14px,1.3vw,18px);font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#page-events .event-search-toolbar{justify-content:flex-start}
+@media(max-width:700px){#page-events .event-overview-toolbar{gap:8px}#page-events #evStatus{font-size:14px}}
