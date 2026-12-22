@@ -390,7 +390,14 @@ async function sampleAdaptive(){
 }
 let adaptiveBusy=false;
 setInterval(sampleAdaptive,2500);
-document.addEventListener('visibilitychange',()=>{for(const t of tiles.values())if(t.rtc){t.rtc.adaptiveSample=null;t.rtc.good=t.rtc.bad=0}});
+function previewVisibilityChanged(){
+  if(document.hidden){if(page==='live')stopGrid();return}
+  if(page==='live'&&live)buildGrid(zoomed||selected);
+  refreshStatus();
+}
+document.addEventListener('visibilitychange',previewVisibilityChanged);
+window.addEventListener('pagehide',()=>{if(page==='live')stopGrid()});
+window.addEventListener('pageshow',e=>{if(e.persisted)previewVisibilityChanged()});
 async function api(path,body){const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Camera-Panel':'1'},body:JSON.stringify(body)});if(r.status===401&&location.protocol==='https:'){location.replace('/login');throw Error('Session expired')}let d;try{d=await r.json()}catch{throw Error('HTTP '+r.status)}if(!r.ok)throw Error(d.error||r.status);return d}
 function error(e){$('error').textContent=e.message||String(e)}
 const signalReasons={camera_no_rssi:'Camera does not report RSSI',camera_unreachable:'Camera telemetry unavailable'};
@@ -441,7 +448,7 @@ async function refreshSignalHealth(){
   signalHealthBusy=true;
   try{const h=await api('/api/stream-health');if(!h.online)return;let changed=false;for(const n of Object.keys(stats)){const next=h.signal_alerts?.[n]||null;if(JSON.stringify(stats[n].signal_alarm||null)!==JSON.stringify(next)){stats[n].signal_alarm=next;changed=true}}if(changed)render()}catch(e){}finally{signalHealthBusy=false}
 }
-async function refreshStatus(){try{const before=JSON.stringify(Object.keys(stats).filter(n=>stats[n]?.paused));stats=await api('/api/status');render();const after=JSON.stringify(Object.keys(stats).filter(n=>stats[n]?.paused));if(before!==after&&page==='live'){if(!rtcEnabled)activeGridKey='';buildGrid()}}catch(e){error(e)}}
+async function refreshStatus(){if(document.hidden)return;try{const before=JSON.stringify(Object.keys(stats).filter(n=>stats[n]?.paused));stats=await api('/api/status');render();const after=JSON.stringify(Object.keys(stats).filter(n=>stats[n]?.paused));if(before!==after&&page==='live'){if(!rtcEnabled)activeGridKey='';buildGrid()}}catch(e){error(e)}}
 function focus(n){if(!checked.has(n)||busy||n===selected)return;selected=n;++seq;++imageSeq;$('clock').textContent='';$('camPass').value='';render();if(page==='camera')loadConfig()}
 const wall=$('videoWall'),grid=$('videoGrid');
 const chosenNames=()=>monitorNames(cameras,stats).filter(n=>checked.has(n)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
@@ -713,8 +720,12 @@ let rtcEnabled=false;
 const failedRtc=new Set();
 function stopRtc(session){
   if(!session)return;
-  session.cancelled=true;session.abort.abort();session.pc.close();session.video.remove();
-  if(session.location)fetch(session.location,{method:'POST',headers:{'X-Camera-Panel':'1'},keepalive:true}).catch(()=>{});
+  session.cancelled=true;session.abort.abort();
+  try{session.pc.close()}catch{}
+  try{session.video.pause();for(const track of session.video.srcObject?.getTracks()||[])track.stop();session.video.srcObject=null}catch{}
+  session.video.remove();
+  const loc=session.location;session.location=null;
+  if(loc)fetch(loc,{method:'POST',headers:{'X-Camera-Panel':'1'},keepalive:true}).catch(()=>{});
 }
 function iceReady(pc){
   if(pc.iceGatheringState==='complete')return Promise.resolve();
@@ -759,7 +770,7 @@ async function connectRtc(name,t,mode){
       t.status.textContent='WebRTC · '+mode.toUpperCase();t.status.classList.add('live');
       if(audioChannel===name)video.muted=false;
       pc.addEventListener('connectionstatechange',()=>{
-        if(t.rtc===session&&['failed','closed'].includes(pc.connectionState)){
+        if(!session.cancelled&&t.rtc===session&&['failed','closed'].includes(pc.connectionState)){
           t.rtc=null;stopRtc(session);if(session.mode==='main')adaptiveSwitch(name,'sub');t.status.classList.remove('live');t.status.textContent='WebRTC · reconnecting';failedRtc.add(name);updateFallback();
         }
       });
@@ -777,11 +788,11 @@ function updateFallback(){
   if(rtcRetry)return;
   rtcRetry=setTimeout(()=>{
     rtcRetry=null;
-    if(live&&page==='live')applyRtcZoom();
+    if(live&&page==='live'&&!document.hidden)applyRtcZoom();
   },4000);
 }
 function applyRtcZoom(){
-  if(!rtcEnabled||!live)return;
+  if(!rtcEnabled||!live||document.hidden)return;
   if(!window.RTCPeerConnection){
     for(const t of tiles.values())t.status.textContent='WebRTC unavailable in this browser';
     return;
@@ -790,20 +801,21 @@ function applyRtcZoom(){
   for(const [name,t] of tiles){
     if(stats[name]?.paused){stopRtc(t.pendingRtc);stopRtc(t.rtc);t.pendingRtc=t.rtc=null;failedRtc.delete(name);t.status.textContent='Camera paused';t.status.classList.remove('live');t.modeBtn.disabled=t.audioBtn.disabled=true;continue}
     t.modeBtn.disabled=t.audioBtn.disabled=false;
-    if(live==='auto'&&mobilePreview()&&zoomed&&zoomed!==name){
+    if(zoomed&&zoomed!==name){
+      if(audioChannel===name)stopAudio();
       stopRtc(t.pendingRtc);stopRtc(t.rtc);t.pendingRtc=t.rtc=null;
       continue;
     }
     const desired=desiredRtc(name);
     t.modeBtn.textContent=desired==='main'?'M':'S';
     connectRtc(name,t,desired).then(ok=>{
-      if(epoch!==gridEpoch||tiles.get(name)!==t||desired!==desiredRtc(name))return;
+      if(epoch!==gridEpoch||document.hidden||(zoomed&&zoomed!==name)||tiles.get(name)!==t||desired!==desiredRtc(name))return;
       if(ok){failedRtc.delete(name);return}
       failedRtc.add(name);
       if(live==='auto'&&!streamModes.has(name)&&desired==='main'){adaptiveSwitch(name,'sub');updateFallback();return}
       t.status.textContent=t.rtc?'WebRTC · '+t.rtc.mode.toUpperCase()+' (switch retrying)':'WebRTC unavailable · retrying';
       updateFallback();
-    }).catch(()=>{failedRtc.add(name);updateFallback()});
+    }).catch(()=>{if(epoch===gridEpoch&&!document.hidden&&(!zoomed||zoomed===name)&&tiles.get(name)===t){failedRtc.add(name);updateFallback()}});
   }
 }
 function stopGrid(){
@@ -872,7 +884,7 @@ function makeTile(name){
 }
 let activeGridKey='';
 function buildGrid(anchor){
-  if(page!=='live')return;
+  if(page!=='live'||document.hidden)return;
   const all=chosenNames(),total=all.length;
   if(zoomed&&!all.includes(zoomed))zoomed='';
   gridLimit=zoomed?1:gridCapacity(total);
@@ -881,11 +893,11 @@ function buildGrid(anchor){
   if(i>=0)wallPage=Math.floor(i/gridLimit);
   wallPage=Math.max(0,Math.min(wallPage,wallPageCount-1));
   gridFirst=wallPage*gridLimit;
-  // Keep the whole underlying page subscribed, even when one tile fills the wall.
+  // Keep underlying tiles, not hidden decoder sessions.
   const capacity=gridCapacity(total);
   const start=Math.floor(gridFirst/capacity)*capacity;
   const names=all.slice(start,start+capacity);
-  const key=JSON.stringify([live,names,rtcEnabled?null:names.map(modeFor)]);
+  const key=JSON.stringify([live,names,rtcEnabled?null:[zoomed,names.map(modeFor)]]);
   const reuse=total>0&&key===activeGridKey&&tiles.size===names.length;
   if(!reuse){
     stopGrid();tiles.clear();grid.replaceChildren();activeGridKey=key;
@@ -914,7 +926,7 @@ function buildGrid(anchor){
     p.textContent=monitorNames(cameras,stats).length?'Select a camera in Device channels':'No enabled cameras. Enable a camera in Device Manager.';grid.append(p);return;
   }
   if(live&&rtcEnabled)applyRtcZoom();
-  else if(live&&!reuse)startGrid(names,gridEpoch);
+  else if(live&&!reuse)startGrid(zoomed?[zoomed]:names,gridEpoch);
 }
 document.addEventListener('keydown',e=>{
   if(page!=='live'||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||e.defaultPrevented||
@@ -965,13 +977,13 @@ $('fullScreen').onclick=async()=>{
   try{await wall.requestFullscreen()}catch{setExpanded(true)}
 };
 document.addEventListener('fullscreenchange',syncFullscreen);
-async function startGrid(names,epoch){names=names.filter(n=>!stats[n]?.paused);if(epoch!==gridEpoch||!live||!names.length)return;const controller=new AbortController();gridController=controller;const mode=live;
+async function startGrid(names,epoch){names=names.filter(n=>!stats[n]?.paused);if(epoch!==gridEpoch||!live||!names.length||document.hidden)return;const controller=new AbortController();gridController=controller;const mode=live;
   try{const r=await fetch('/api/grid?cams='+encodeURIComponent(names.join(','))+'&modes='+encodeURIComponent(names.map(modeFor).join(',')),{signal:controller.signal,cache:'no-store'});if(!r.ok)throw Error(r.status===503?'Preview busy':'Preview unavailable');if(!r.body)throw Error('Streaming preview not supported');const reader=r.body.getReader();let buf=new Uint8Array(0);
     while(epoch===gridEpoch){const {value,done}=await reader.read();if(done)break;const joined=new Uint8Array(buf.length+value.length);joined.set(buf);joined.set(value,buf.length);buf=joined;let offset=0;
       while(buf.length-offset>=5){const i=buf[offset],len=new DataView(buf.buffer,buf.byteOffset+offset+1,4).getUint32(0);if(len>12*1024*1024)throw Error('Invalid preview frame');if(buf.length-offset<5+len)break;if(i!==255&&i<names.length&&len){const t=tiles.get(names[i]);if(t&&epoch===gridEpoch){const blob=new Blob([buf.slice(offset+5,offset+5+len)],{type:'image/jpeg'}),url=URL.createObjectURL(blob),old=t.url;t.url=url;t.img.src=url;if(old)URL.revokeObjectURL(old);t.last=Date.now();t.status.textContent='Live';t.status.classList.add('live')}}offset+=5+len}
       buf=buf.slice(offset);for(const t of tiles.values())if(!t.rtc&&t.last&&Date.now()-t.last>6000){t.status.textContent='Reconnecting…';t.status.classList.remove('live')}
     }
-  }catch(e){if(e.name==='AbortError'||epoch!==gridEpoch)return;for(const n of names){const t=tiles.get(n);if(!t||t.rtc)continue;t.status.textContent=e.message==='Preview busy'?'Preview busy':'Reconnecting…';t.status.classList.remove('live')}}finally{controller.abort();if(gridController===controller&&epoch===gridEpoch&&live&&page==='live'){gridTimer=setTimeout(()=>startGrid(names,epoch),1500)}}
+  }catch(e){if(e.name==='AbortError'||epoch!==gridEpoch)return;for(const n of names){const t=tiles.get(n);if(!t||t.rtc)continue;t.status.textContent=e.message==='Preview busy'?'Preview busy':'Reconnecting…';t.status.classList.remove('live')}}finally{controller.abort();if(gridController===controller&&epoch===gridEpoch&&live&&page==='live'&&!document.hidden){gridTimer=setTimeout(()=>startGrid(names,epoch),1500)}}
 }
 function preview(mode){live=mode;streamModes.clear();adaptiveModes.clear();adaptiveCooldown.clear();$('liveAuto').classList.toggle('active',mode==='auto');$('liveLabel').textContent=mode?'Live · '+mode.toUpperCase():'Preview stopped';$('liveSub').classList.toggle('active',mode==='sub');$('liveMain').classList.toggle('active',mode==='main');buildGrid()}
 function copy(s){const t=document.createElement('textarea');t.value=s;document.body.append(t);t.select();document.execCommand('copy');t.remove()}
