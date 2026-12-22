@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const source=fs.readFileSync(new URL('../eagle/app.js','file://'+__filename),'utf8');
 const a=source.indexOf('  const playbackRequests='),b=source.indexOf('  function startEventVideo',a);
-const {createSpeedController,adjacentPlaybackClip,balanceRate,balancePosition}=vm.runInNewContext(source.slice(a,b)+';({createSpeedController,adjacentPlaybackClip,balanceRate,balancePosition});');
+const {createSpeedController,adjacentPlaybackClip,balanceRate,balancePosition,playerKeyAction,boundedMediaSeek}=vm.runInNewContext(source.slice(a,b)+';({createSpeedController,adjacentPlaybackClip,balanceRate,balancePosition,playerKeyAction,boundedMediaSeek});');
 function fixture(initial=5, rejectRate=false){
   const handlers=new Map(),jobs=new Map(),boundaries=[],errors=[],states=[];
   let seq=0,time=0,mediaRate=1;
@@ -105,4 +105,20 @@ test('pause after any fast or slow rate returns native Play to normal speed',()=
   v.play();assert.equal(c.rate,1);assert.equal(jobs.size,0);
  }
  c.start(-5);c.stop();v.play();assert.equal(c.rate,1);assert.equal(jobs.size,0);
+});
+
+test('keyboard controls use space, arrows and do not swallow input or modifier keys',()=>{
+ for(const [key,action] of [[' ','toggle'],['ArrowLeft','back'],['ArrowRight','forward'],['ArrowUp','louder'],['ArrowDown','quieter']])assert.equal(playerKeyAction({key}),action);
+ assert.equal(playerKeyAction({key:' ',repeat:true}),null);
+ assert.equal(playerKeyAction({key:'ArrowLeft',metaKey:true}),null);
+ assert.equal(playerKeyAction({key:'ArrowRight',target:{closest:sel=>sel.includes('input')?{}:null}}),null);
+ assert.equal(playerKeyAction({key:'ArrowRight',target:{closest:sel=>sel.includes('#pbItems')?{}:null}}),'forward');
+ assert.equal(playerKeyAction({key:'Escape'}),null);
+});
+test('15 second jumps clamp cleanly to the media bounds',()=>{
+ assert.equal(boundedMediaSeek(40,100,-15),25);
+ assert.equal(boundedMediaSeek(40,100,15),55);
+ assert.equal(boundedMediaSeek(7,100,-15),0);
+ assert.equal(boundedMediaSeek(90,100,15),99.95);
+ assert.equal(boundedMediaSeek(1,NaN,15),null);
 });

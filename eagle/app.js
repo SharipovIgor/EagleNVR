@@ -746,6 +746,51 @@ const Eagle=(()=>{
     slider.ondblclick=()=>{slider.value='0';applyBalance(0);controller.report()};
     speedControllers.set(v,controller);controller.report();return controller;
   }
+  function playerKeyAction(event){
+    if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||event.isComposing||event.repeat)return null;
+    const allowedRow=event.target?.closest?.('#pbItems button,.ev-table a');
+    if(!allowedRow&&event.target?.closest?.('input,textarea,select,button,a[href],[contenteditable]:not([contenteditable="false"]),[role="slider"],[role="menuitem"],[role="textbox"]'))return null;
+    if(event.key===' '||event.key==='Spacebar'||event.code==='Space')return 'toggle';
+    return {ArrowLeft:'back',ArrowRight:'forward',ArrowUp:'louder',ArrowDown:'quieter'}[event.key]||null;
+  }
+  function boundedMediaSeek(position,duration,delta){
+    if(!Number.isFinite(position)||!Number.isFinite(duration)||duration<=0||!Number.isFinite(delta))return null;
+    return Math.min(Math.max(0,duration-.05),Math.max(0,position+delta));
+  }
+  function keyboardPlayer(event){
+    const action=playerKeyAction(event);
+    if(!action||document.hidden||!['events','playback'].includes(page)||
+       document.querySelector('dialog[open],.table-head-options:not([hidden]),.date-popover:not([hidden])'))return;
+    const v=el(page==='events'?'evVideo':'pbVideo'),controller=speedControllers.get(v);
+    if(!controller||!v.hasAttribute('src')||v.readyState<1||v.hidden)return;
+    event.preventDefault();event.stopPropagation();
+    if(action==='toggle'){
+      cancelPendingPlayback(v);
+      if(controller.mode==='seek'||!v.paused)controller.stop();
+      else controller.start(1);
+      return;
+    }
+    if(action==='louder'||action==='quieter'){
+      try{
+        const current=Number.isFinite(v.volume)?v.volume:0.5;
+        v.volume=Math.max(0,Math.min(1,Math.round((current+(action==='louder'?.05:-.05))*100)/100));
+        if(action==='louder'&&controller.mode!=='seek')v.muted=false; // stepped playback stays silent
+      }catch{}
+      return;
+    }
+    const delta=action==='back'?-15:15;
+    // Playback can seek across an adjacent recording on the same loaded camera/day.
+    // If the target is in a recording gap, clamp to the current video rather than silently skipping it.
+    if(page==='playback'&&clips[current]&&Number.isFinite(v.currentTime)){
+      const target=clips[current].at+v.currentTime+delta,index=archiveClipAt(target);
+      if(index>=0&&index!==current){
+        const wasPlaying=controller.mode==='seek'||!v.paused,rate=wasPlaying?controller.rate:1;
+        play(index,Math.max(0,target-clips[index].at),wasPlaying,rate);return;
+      }
+    }
+    const target=boundedMediaSeek(v.currentTime,v.duration,delta);
+    if(target!==null)try{cancelPendingPlayback(v);v.currentTime=target}catch{}
+  }
   function advancePlayback(rate){
     const next=adjacentPlaybackClip(clips,current,rate<0?-1:1,dayStart,dayEnd);
     if(next)play(next.index,next.offset,true,rate);
@@ -1792,6 +1837,7 @@ const Eagle=(()=>{
     el('faceTrailClose').onclick=()=>{faceTrailRun++;el('faceTrailDialog').close()};el('portraitClose').onclick=()=>el('portraitDialog').close();el('portraitDialog').addEventListener('close',()=>{el('portraitLarge').removeAttribute('src');el('portraitDetails').replaceChildren()});
     bindSpeedControls(el('evVideo'),el('evSpeedControls'),()=>{});
     bindSpeedControls(el('pbVideo'),el('pbSpeedControls'),advancePlayback);
+    document.addEventListener('keydown',keyboardPlayer,true);
     const suspendSpeed=()=>{for(const v of [el('evVideo'),el('pbVideo')]){invalidateVideo(v);v.pause()}};
     document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendSpeed()});
     addEventListener('pagehide',suspendSpeed);
