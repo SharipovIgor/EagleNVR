@@ -11,7 +11,7 @@ import stat
 import time
 
 import credentials as db
-from . import state,data_store
+from . import state,data_store,plate_region
 
 KEY=re.compile(r'[a-f0-9]{32}')
 PLATE=re.compile(r'(?=[A-Z0-9]*[0-9])[A-Z0-9]{4,8}')
@@ -46,9 +46,7 @@ CREATE INDEX IF NOT EXISTS event_tombstones_time ON event_tombstones(camera,volu
 
 
 def clean_plate(text):
-    if not isinstance(text,str) or len(text)>24:return ''
-    code=re.sub(r'[\s-]+','',text).upper()
-    return code if PLATE.fullmatch(code) else ''
+    return plate_region.library_code(text)
 
 
 def valid_id(value):

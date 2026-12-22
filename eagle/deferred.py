@@ -413,7 +413,8 @@ def analyze(job,cfg,load,now):
         decoded+=1
         # Matching must repeat in separate recorded frames, never two boxes in one frame.
         once=set()
-        for found in engine.infer(frame):
+        infer=engine.infer_vehicle(frame,job.box) if isinstance(engine,recognition.Plates) else engine.infer(frame)
+        for found in infer:
             if found['label']!=job.kind or not inside(job.box,found['box']):continue
             key=match_key(job.kind,found)
             if not key or key in once:continue
@@ -480,6 +481,11 @@ def run():
                     db.save('eagle-enrichment-status.json',dict(at=now,recognition={
                         k:status.get(k,'Waiting for recorded events') for k in sorted(kinds)},
                         queue=queue_stats(now)))
+            except recognition.RegionalOCRUnavailable as exc:
+                status['license_plate']=str(exc)
+                if job is not None:
+                    with contextlib.suppress(OSError,sqlite3.Error,state.Error):retry(job,now)
+                    diagnostics.log('ai','archive_recognition_unavailable',str(exc),'warning')
             except (OSError,sqlite3.Error,state.Error):
                 pass  # Temporary local storage/SQLite contention; retry next poll.
             except Exception as exc:

@@ -12,7 +12,7 @@ import urllib.request
 import math
 
 import credentials as db
-from . import state, model_catalog, identities
+from . import state, model_catalog, identities, plate_region
 
 FILES = {
  'face_detection_yunet_2023mar.onnx': ('face_detection_yunet', 232589, '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4'),
@@ -230,19 +230,22 @@ def tesseract_args():
     return ['tesseract'],{**os.environ,'OMP_THREAD_LIMIT':'1'}
 
 
-def ocr(frame,cv):
-    if frame.shape[0]<12 or frame.shape[1]<40:return '',0
+def ocr(frame,cv,region='universal',languages=('eng',)):
+    profile=plate_region.PROFILES[region]
+    language=profile['language']
+    if not set(language.split('+')).issubset(languages):return '',0,''
+    if frame.shape[0]<12 or frame.shape[1]<40:return '',0,''
     gray=cv.cvtColor(frame,cv.COLOR_BGR2GRAY)
-    scale=64/gray.shape[0]
+    scale=min(3.,64/gray.shape[0])
     gray=cv.resize(gray,None,fx=scale,fy=scale,interpolation=cv.INTER_CUBIC)
     gray=cv.copyMakeBorder(gray,12,12,12,12,cv.BORDER_CONSTANT,value=255)
     ok,img=cv.imencode('.png',gray)
-    if not ok:return '',0
+    if not ok:return '',0,''
     command,env=tesseract_args()
-    p=subprocess.run([*command,'stdin','stdout','-l','eng','--psm','7',
-                      '-c','tessedit_char_whitelist=ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789','tsv'],
+    # No character whitelist: unexpected glyphs must reject a reading, not be silently removed.
+    p=subprocess.run([*command,'stdin','stdout','-l',language,'--psm',str(profile['psm']),'tsv'],
                      input=img.tobytes(),capture_output=True,timeout=2,env=env)
-    if p.returncode:return '',0
+    if p.returncode:return '',0,''
     words=[]
     for row in p.stdout.decode('utf-8','replace').splitlines()[1:]:
         parts=row.split('\t',11)
@@ -250,9 +253,14 @@ def ocr(frame,cv):
             if len(parts)==12 and parts[0]=='5' and parts[11].strip():
                 words.append((parts[11],float(parts[10])))
         except ValueError:continue
-    code=''.join(s for s,_ in words).strip().upper()
+    raw=' '.join(s for s,_ in words).strip()
     score=min((n for _,n in words),default=0)
-    return (code,round(score)) if PLATE.fullmatch(code) and score>=68 else ('',0)
+    code=plate_region.normalize(raw,region)
+    return (code,round(score),raw) if code and score>=68 else ('',0,raw)
+
+
+class RegionalOCRUnavailable(RuntimeError):
+    pass
 
 
 class Plates:
@@ -264,23 +272,75 @@ class Plates:
         self.cv,self.np=cv,np
         command,env=tesseract_args()
         langs=subprocess.run([*command,'--list-langs'],capture_output=True,timeout=4,env=env,check=True)
-        if b'eng' not in langs.stdout.splitlines():raise state.Error('Tesseract English language data unavailable.')
+        self.languages=frozenset(langs.stdout.decode().splitlines()[1:])
+        if 'eng' not in self.languages:raise state.Error('Tesseract English language data unavailable.')
         self.det=ov.Core().compile_model(str(model_catalog.path('xml')),'CPU',{'INFERENCE_NUM_THREADS':2})
 
-    def infer(self,frame):
+    def candidates(self,frame,region,parent):
         h,w=frame.shape[:2]
         img=self.cv.resize(frame,(300,300))[None,...].astype(self.np.float32)
         rows=self.det([img])[self.det.output(0)].reshape(-1,7)
         for _,cls,conf,x1,y1,x2,y2 in sorted(rows,key=lambda r:-float(r[2]))[:20]:
             if conf<.65 or int(cls)!=2:continue
             a,b,c,d=[max(0,min(1,float(k))) for k in (x1,y1,x2,y2)]
+            if not plate_region.geometry((c-a)*w,(d-b)*h,region):continue
+            if parent is not None:
+                yy,xx,YY,XX=parent
+                if not (xx-.06<=(a+c)/2<=XX+.06 and yy-.06<=(b+d)/2<=YY+.06):continue
+            yield b,a,d,c
+
+    def geometry_candidates(self,frame,region,parent):
+        # Use no full-frame contour scan: deferred vehicle ROI only. Axis-aligned
+        # rectangular outlines are candidate proposals, not country identification.
+        if parent is None:return
+        y,x,Y,X=parent;h,w=frame.shape[:2]
+        if not (0<=y<Y<=1 and 0<=x<X<=1):return
+        x1,x2=int(x*w),int(X*w);y1,y2=int(y*h),int(Y*h)
+        if x2-x1<40 or y2-y1<12:return
+        crop=frame[y1:y2,x1:x2]
+        scale=min(1.,640/max(crop.shape[:2]))
+        if scale<1:crop=self.cv.resize(crop,None,fx=scale,fy=scale)
+        gray=self.cv.cvtColor(crop,self.cv.COLOR_BGR2GRAY)
+        edge=self.cv.Canny(gray,70,180)
+        contours,_=self.cv.findContours(edge,self.cv.RETR_LIST,self.cv.CHAIN_APPROX_SIMPLE)
+        candidates=[]
+        sy,sx=gray.shape[0]/(y2-y1),gray.shape[1]/(x2-x1)
+        for contour in sorted(contours,key=self.cv.contourArea,reverse=True)[:80]:
+            xx,yy,ww,hh=self.cv.boundingRect(contour)
+            if ww*hh>gray.size*.35 or not plate_region.geometry(ww/sx,hh/sy,region):continue
+            area=self.cv.contourArea(contour)/(ww*hh)
+            if area<.55:continue
+            box=((y1+yy/sy)/h,(x1+xx/sx)/w,(y1+(yy+hh)/sy)/h,(x1+(xx+ww)/sx)/w)
+            if any(abs(box[0]-q[0])+abs(box[1]-q[1])+abs(box[2]-q[2])+abs(box[3]-q[3])<.06 for _,q in candidates):continue
+            candidates.append((area,box))
+        for _,box in sorted(candidates,reverse=True)[:3]:yield box
+
+    def infer(self,frame):
+        yield from self.infer_vehicle(frame,None)
+
+    def infer_vehicle(self,frame,parent):
+        region=plate_region.selected()
+        if not set(plate_region.PROFILES[region]['language'].split('+')).issubset(self.languages):
+            raise RegionalOCRUnavailable('Regional OCR language data unavailable: '+region)
+        h,w=frame.shape[:2]
+        def read(box,source):
+            b,a,d,c=box
             x,y,X,Y=int(a*w),int(b*h),int(c*w),int(d*h)
-            if X-x<40 or Y-y<12:continue
-            # Pad within the image to retain edge characters.
             pad=max(2,round((Y-y)*.10))
             crop=frame[max(0,y-pad):min(h,Y+pad),max(0,x-pad):min(w,X+pad)]
-            code,score=ocr(crop,self.cv)
-            if code:yield dict(label='license_plate',score=score,box=(b,a,d,c),description=code,plate=code)
+            code,score,raw=ocr(crop,self.cv,region,self.languages)
+            if code:
+                return dict(label='license_plate',score=score,box=box,description=code,plate=code,
+                            plate_raw=raw,plate_region=region,plate_source=source)
+        found=False
+        for i,box in enumerate(self.candidates(frame,region,parent)):
+            if i>=3:break
+            hit=read(box,'model')
+            if hit:found=True;yield hit
+        if not found:
+            for box in self.geometry_candidates(frame,region,parent):
+                hit=read(box,'geometry')
+                if hit and hit['score']>=80:yield hit
 
 
 class Confirmation:
