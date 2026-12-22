@@ -883,3 +883,9 @@ tr[data-table-filter-hidden=true]{display:none!important}
 /* Independent central artwork: about one third of the banner from the camera. */
 .e-recognition-art{position:absolute;left:35%;width:29%;top:0;height:100%;display:block;pointer-events:none}
 @media(max-width:900px){.e-recognition-art{display:none}}
+
+/* Regional settings use the same compact settings cards and adaptive theme. */
+#page-system-settings .system-grid{align-items:start}
+#page-system-settings #recCurrentTime{display:block;min-height:37px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#systemLanguageMount label{max-width:360px}
+#systemLanguageMount select{width:100%}

@@ -18,8 +18,8 @@ const EagleWorkspaces=(()=>{
  const titles={alarm:['Alarm','Rules and activity'],display:['Display','Layout and automatic tour'],audio:['Audio','Live sound and alarm tones'],backup:['Backup & Restore','Export recorder settings'],health:['Operations','Diagnostics and maintenance'],camera:['Device Manager','Cameras and configuration'],storage:['Storage & Recording','Disk management and schedules'],security:['Security','Audit, updates and WebSSH']};
  let requested=null, pageEpoch=0, poll=null, cfg=null, alarmSeen=null, audio=null, tour=null, soundPoll=null, tourPrefs=null,tourPrefsKey=null;
  const stateStatus=(e,msg,bad=false)=>{e.textContent=msg;e.classList.toggle('pro-error',bad)};
- function tile(key,group){const [title,desc]=titles[key];const t=make('button','','e-tile');t.type='button';t.dataset.home=key;if(group==='admin')t.dataset.proAdmin='';const i=make('span','','pro-tile-icon');i.append(icons(key));t.append(i,make('strong',title),make('small',desc));return t}
- function newPage(name,description){const s=make('section','','page pro-workspace');s.id='page-'+name;s.hidden=true;const top=make('div','','pro-title');const text=make('div');text.append(make('h2',titles[name][0]),make('p',description));top.append(text);s.append(top);return s}
+ function tile(key,group){const [title,desc]=titles[key].map(v=>globalThis.EagleI18n?.t(v)??v);const t=make('button','','e-tile');t.type='button';t.dataset.home=key;if(group==='admin')t.dataset.proAdmin='';const i=make('span','','pro-tile-icon');i.append(icons(key));t.append(i,make('strong',title),make('small',desc));return t}
+ function newPage(name,description){const s=make('section','','page pro-workspace');s.id='page-'+name;s.hidden=true;const top=make('div','','pro-title');const text=make('div');text.append(make('h2',globalThis.EagleI18n?.t(titles[name][0])??titles[name][0]),make('p',description));top.append(text);s.append(top);return s}
  function card(title,desc){const d=make('section','','pro-card');d.append(make('h3',title));if(desc)d.append(make('p',desc));return d}
  function row(label,control){const d=make('div','','field-row');d.append(make('span',label),control);return d}
  function select(items){const s=make('select');for(const [v,n] of items){const o=make('option',n);o.value=v;s.append(o)}return s}
@@ -34,15 +34,15 @@ const EagleWorkspaces=(()=>{
    const aiTab=nav.querySelector('[data-page=events]');if(aiTab){for(const n of aiTab.childNodes)if(n.nodeType===3)n.textContent='AI'}
    for(const k of ['camera','health']){const old=op.querySelector('[data-home='+k+']');if(old)old.remove()}
    for(const k of ['alarm','display','audio']){op.append(tile(k,k==='alarm'?'admin':'operation'));const b=button(titles[k][0],null);b.dataset.page=k;b.hidden=true;b.prepend(icons(k));nav.append(b)}
-   groups[1].querySelector('h3').textContent='Administration';
+   groups[1].querySelector('h3').textContent=(globalThis.EagleI18n?.t('Administration')??'Administration');
    for(const k of ['camera','storage','health','backup','security']){if(!admin.querySelector('[data-home='+k+']'))admin.append(tile(k,'admin'))}
-   const healthTab=nav.querySelector('[data-page=health]');if(healthTab)for(const n of healthTab.childNodes)if(n.nodeType===3)n.textContent='Operations';
+   const healthTab=nav.querySelector('[data-page=health]');if(healthTab)for(const n of healthTab.childNodes)if(n.nodeType===3)n.textContent=(globalThis.EagleI18n?.t('Operations')??'Operations');
    const events=$('page-events'), head=events.querySelector('.page-head'), tabs=make('div','','pro-tabs');
    const search=button('Smart Search',()=>{},'active');search.setAttribute('aria-current','page');
-   const library=button('Recognition Library',()=>$('evLibrary').click());library.dataset.proAdmin='';
+   const library=button((globalThis.EagleI18n?.t('Recognition Library')??'Recognition Library'),()=>$('evLibrary').click());library.dataset.proAdmin='';
    tabs.append(search,library);head.before(tabs);
    const aiTitle=head.querySelector('h2');if(aiTitle)aiTitle.textContent='Smart Search';
-   const libraryTitle=$('evLibraryDialog')?.querySelector('h2');if(libraryTitle)libraryTitle.textContent='Recognition Library';
+   const libraryTitle=$('evLibraryDialog')?.querySelector('h2');if(libraryTitle)libraryTitle.textContent=(globalThis.EagleI18n?.t('Recognition Library')??'Recognition Library');
    const storage=$('page-storage');if(storage){
       const tabs=make('div','','pro-tabs storage-tabs');tabs.id='proStorageTabs';tabs.hidden=true;tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Storage and recording sections');
       for(const [id,title] of [['disks','Storage Manager'],['recording','Recording'],['archive','SFTP Archive']]){
@@ -53,7 +53,7 @@ const EagleWorkspaces=(()=>{
       const kindTabs=make('div','','pro-tabs storage-kind-tabs');kindTabs.id='proStorageKindTabs';kindTabs.setAttribute('role','group');kindTabs.setAttribute('aria-label','Storage type');
       for(const [id,label] of [['local','Local Storage'],['network','Network Storage']]){const b=button(label,()=>selectStorageKind(id));b.dataset.storageKindTab=id;b.setAttribute('aria-pressed','false');kindTabs.append(b)}
       manager.append(kindTabs);
-      const title=card('Local recording disks','Use the recording pool to choose where video is recorded. Existing recordings stay where they are.');
+      const title=card((globalThis.EagleI18n?.t('Local recording disks')??'Local recording disks'),'Use the recording pool to choose where video is recorded. Existing recordings stay where they are.');
       title.querySelector('h3').id='proStorageKindTitle';title.querySelector('p').id='proStorageKindNote';
       const volumes=$('eDisks'),poolBar=make('div','','bar'),poolStatus=make('span','','pro-status');poolStatus.id='storagePoolStatus';poolStatus.setAttribute('role','status');
       const poolSave=button('Save recording pool',null,'primary');poolSave.id='storagePoolSave';poolSave.disabled=true;poolBar.append(poolSave,poolStatus);
@@ -63,7 +63,7 @@ const EagleWorkspaces=(()=>{
       if(host){
         const local=$('findMounts'),nas=$('findNas'),mountInfo=$('mountInfo'),mountRows=$('mountRows'),nasDialog=$('nasDialog');
         const oldBar=local.parentElement;
-        local.textContent='Mounted local disks';nas.textContent='Find NAS · SMB / NFS';
+        local.textContent='Mounted local disks';nas.textContent=(globalThis.EagleI18n?.t('Find NAS · SMB / NFS')??'Find NAS · SMB / NFS');
         localTools.append(local);netTools.append(nas,button('Mounted network shares',()=>Eagle.storageDestinations(true)),nasDialog);
         if(!oldBar.children.length)oldBar.remove();
         const results=make('div','','storage-mount-results');results.id='proStorageMountResults';results.append(mountInfo,mountRows);
@@ -92,9 +92,9 @@ const EagleWorkspaces=(()=>{
  let alertTimer=null,alertEpoch=0,alertFetchBusy=false,alertWriteBusy=false,alertRefreshPending=false,alertState={unread:0,alerts:[]};
  function mountAlerts(){
    const user=$('userArea');if(!user)return;
-   const b=button('',()=>{const d=$('topAlertsDialog');if(!d.open)d.showModal();renderAlerts();refreshAlerts()},'top-alerts');b.id='topAlerts';b.hidden=true;b.title='Alerts';b.setAttribute('aria-label','Alerts');
+   const b=button('',()=>{const d=$('topAlertsDialog');if(!d.open)d.showModal();renderAlerts();refreshAlerts()},'top-alerts');b.id='topAlerts';b.hidden=true;b.title=(globalThis.EagleI18n?.t('Alerts')??'Alerts');b.setAttribute('aria-label',(globalThis.EagleI18n?.t('Alerts')??'Alerts'));
    b.append(icons('alarm'));const badge=make('span','0','top-alert-badge');badge.id='topAlertCount';badge.hidden=true;b.append(badge);user.before(b);
-   const d=make('dialog','','pro-card alert-dialog');d.id='topAlertsDialog';const head=make('div','','pro-title');head.append(make('h2','Alerts'),button('Close',()=>d.close()));const l=make('div','','alert-list');l.id='topAlertList';const msg=make('p','','pro-status');msg.id='topAlertStatus';msg.setAttribute('role','status');d.append(head,l,msg);document.body.append(d);
+   const d=make('dialog','','pro-card alert-dialog');d.id='topAlertsDialog';const head=make('div','','pro-title');head.append(make('h2',(globalThis.EagleI18n?.t('Alerts')??'Alerts')),button((globalThis.EagleI18n?.t('Close')??'Close'),()=>d.close()));const l=make('div','','alert-list');l.id='topAlertList';const msg=make('p','','pro-status');msg.id='topAlertStatus';msg.setAttribute('role','status');d.append(head,l,msg);document.body.append(d);
    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentRole==='admin')refreshAlerts()})
  }
  function setAlertRole(role){
@@ -159,7 +159,7 @@ const EagleWorkspaces=(()=>{
  function enter(name){
    const storageTabs=$('proStorageTabs');if(storageTabs)storageTabs.hidden=name!=='storage';
    if(name==='ai'){const p=$('proRecordingPolicy');if(p)p.hidden=false;for(const id of ['proStorageManager','proStorageArchive']){const e=$(id);if(e)e.hidden=true}if($('diskReload'))$('diskReload').hidden=true}
-   if(name==='storage'){$('storageTitle').textContent='Storage & Recording';$('storageDesc').textContent='Recording volumes, camera schedules and archives';storageArchiveLoaded=false;selectStorageTab(storageTab)}
+   if(name==='storage'){$('storageTitle').textContent=(globalThis.EagleI18n?.t('Storage & Recording')??'Storage & Recording');$('storageDesc').textContent='Recording volumes, camera schedules and archives';storageArchiveLoaded=false;selectStorageTab(storageTab)}
    if(name==='live')makeTour();if(name==='alarm'){stopPoll();alarms();}if(name==='display')display();if(name==='audio')audioPage()
  }
  function initAudio(){if(!audio)audio=new EagleDisplay.Audio({storageKey:'eagle.audio.'+(document.getElementById('signedName')?.textContent||'local')});return audio}
@@ -218,18 +218,18 @@ const EagleWorkspaces=(()=>{
  }
 
  function appearance(){
-   const c=card('Appearance','Choose the look of Eagle across all pages. Saved on this browser.');
+   const c=card((globalThis.EagleI18n?.t('Appearance')??'Appearance'),'Choose the look of Eagle across all pages. Saved on this browser.');
    const grid=make('div','','theme-grid'),items=[];
    const refresh=()=>items.forEach(([id,b])=>b.setAttribute('aria-pressed',String(EagleThemes.getChoice()===id)));
    for(const t of EagleThemes.options){
      const b=button('',()=>{EagleThemes.setChoice(t.id);refresh()},'theme-choice');
      b.setAttribute('aria-label',t.title+' theme');
      const preview=make('span','','theme-preview '+t.id);preview.setAttribute('aria-hidden','true');preview.append(make('i'),make('b'));
-     b.append(preview,make('strong',t.title),make('small',t.description));grid.append(b);items.push([t.id,b]);
+     b.append(preview,make('strong',globalThis.EagleI18n?.t(t.title)??t.title),make('small',globalThis.EagleI18n?.t(t.description)??t.description));grid.append(b);items.push([t.id,b]);
    }
    refresh();c.append(grid);return c;
  }
- function display(){const s=$('page-display');s.querySelectorAll('.pro-columns').forEach(x=>x.remove());const col=make('div','','pro-columns'), c=card('Automatic tour','Cycle through selected cameras in one visible Monitor layout. No additional streams.'), a=card('Monitor layout','Select a layout and open your live view.');
+ function display(){const s=$('page-display');s.querySelectorAll('.pro-columns').forEach(x=>x.remove());const col=make('div','','pro-columns'), c=card((globalThis.EagleI18n?.t('Automatic tour')??'Automatic tour'),'Cycle through selected cameras in one visible Monitor layout. No additional streams.'), a=card((globalThis.EagleI18n?.t('Monitor layout')??'Monitor layout'),'Select a layout and open your live view.');
    const size=select([['1','One camera'],['4','2 × 2 · 4 cameras'],['16','4 × 4 · 16 cameras'],['64','8 × 8 · 64 cameras']]), seconds=input('number',15,5,120);
    const prefs=loadTourPrefs();if(prefs){size.value=String(prefs.size);seconds.value=String(prefs.dwellSeconds)}
    const pick=make('div','','pro-list');for(const n of visibleCameras()){const cb=check(!prefs||prefs.cameras.includes(n));cb.value=n;pick.append(row(channelName(n),cb))}
@@ -242,7 +242,7 @@ const EagleWorkspaces=(()=>{
  }
  function audioPage(){
    const s=$('page-audio');s.querySelectorAll('.pro-columns').forEach(x=>x.remove());const a=initAudio(), col=make('div','','pro-columns'), c=card('Live playback','Live streams remain muted until you unmute a camera. Recordings are unchanged.'), b=card('Alarm sounds','Choose an alarm tone and preview it at any time.');
-   const vol=input('range',Math.round(a.settings.volume*100),0,100), v=make('span',vol.value+'%');vol.setAttribute('aria-label','Volume');vol.oninput=()=>{a.set({volume:Number(vol.value)/100});v.textContent=vol.value+'%'};const wrap=make('div');wrap.append(vol,v);c.append(row('Volume',wrap));
+   const vol=input('range',Math.round(a.settings.volume*100),0,100), v=make('span',vol.value+'%');vol.setAttribute('aria-label',(globalThis.EagleI18n?.t('Volume')??'Volume'));vol.oninput=()=>{a.set({volume:Number(vol.value)/100});v.textContent=vol.value+'%'};const wrap=make('div');wrap.append(vol,v);c.append(row((globalThis.EagleI18n?.t('Volume')??'Volume'),wrap));
    const on=check(a.settings.alarmEnabled), tone=select(EagleDisplay.tones.map(x=>[x.id,x.label])), msg=make('p','','pro-status');tone.value=a.settings.alarmTone;
    tone.onchange=()=>{a.set({alarmTone:tone.value});stateStatus(msg,'Alarm tone saved.')};
    on.onchange=async()=>{a.set({alarmEnabled:on.checked});if(on.checked){if(await a.unlockAlarm()){startSoundPoll();stateStatus(msg,'Alarm sound enabled.')}else stateStatus(msg,'Browser sound unavailable. Use Test sound to unlock.',true)}else{stopSoundPoll();stateStatus(msg,'Alarm sound disabled.')}};
@@ -298,7 +298,7 @@ const EagleWorkspaces=(()=>{
    const camerasForRules=Object.keys(cameras||{}).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
    const cameraFilter=select([['','All cameras'],...camerasForRules.map(n=>[n,channelName(n)])]);
    cameraFilter.setAttribute('aria-label','Filter by camera');const ackFilter=select([['all','All statuses'],['open','Unacknowledged'],['acked','Acknowledged']]);ackFilter.setAttribute('aria-label','Filter by acknowledgment');
-   const recordControls=make('div','','alarm-filters');recordControls.append(cameraFilter,ackFilter,button('Refresh',()=>refresh(true)));
+   const recordControls=make('div','','alarm-filters');recordControls.append(cameraFilter,ackFilter,button((globalThis.EagleI18n?.t('Refresh')??'Refresh'),()=>refresh(true)));
    cameraFilter.onchange=ackFilter.onchange=()=>refresh(true);
    inbox.append(tableBoxes.inbox,messages.inbox);records.append(recordControls,tableBoxes.records,messages.records);
    system.append(tableBoxes.system,messages.system);
@@ -336,7 +336,7 @@ const EagleWorkspaces=(()=>{
          cond.append(make('strong',conditionName[r.kind]||r.kind),make('small',(r.classes||[]).join(', ')+' · ≥'+r.confidence+'% · min '+Number((r.min_area??.002)*100).toFixed(1)+'%','alarm-sub'));
          cond.append(make('small',(r.kind==='line'?(directionName[r.direction]||'Both directions')+' · ':r.kind==='dwell'?r.dwell+'s dwell · ':'')+r.cooldown+'s cooldown','alarm-sub'));
          action.append(make('span','Local alarm log','pro-chip'),make('small',r.browser_sound!==false?'Browser sound allowed':'Silent in browser','alarm-sub'));
-         edits.append(button('Edit',()=>editRule(r)),button('Delete',()=>{if(confirm('Delete this alarm rule? Existing alarm records will remain.'))setCfg({rules:cfg.rules.filter(x=>x.id!==r.id)})}));
+         edits.append(button((globalThis.EagleI18n?.t('Edit')??'Edit'),()=>editRule(r)),button((globalThis.EagleI18n?.t('Delete')??'Delete'),()=>{if(confirm('Delete this alarm rule? Existing alarm records will remain.'))setCfg({rules:cfg.rules.filter(x=>x.id!==r.id)})}));
          tr.append(name,make('td',camerasForRules.includes(r.camera)?channelName(r.camera):r.camera+' (removed)'),cond,action,edits);return tr;
       });
       tableFor('rules',['Rule','Camera','Conditions','Actions',''],rows,'No rules.');
@@ -361,7 +361,7 @@ const EagleWorkspaces=(()=>{
       cam.value=r.camera||camerasForRules[0];kind.value=r.kind||'line';direction.value=r.direction||'both';
       const classes=make('div','','checks');for(const cl of ['person','car','truck','bus','motorcycle','bicycle','pet']){const cb=check((r.classes||['person']).includes(cl));cb.value=cl;classes.append(field(cl,cb))}
       const z=zoneEditor(r.points,kind,cam),sch=scheduleEditor(r.schedule);
-      const editTitle=make('div','','pro-title');editTitle.append(make('h3',rule?'Edit alarm rule':'New alarm rule'),button('Close',()=>form.close()));
+      const editTitle=make('div','','pro-title');editTitle.append(make('h3',rule?'Edit alarm rule':'New alarm rule'),button((globalThis.EagleI18n?.t('Close')??'Close'),()=>form.close()));
       const formMsg=make('p','','pro-status pro-editor-status');formMsg.setAttribute('role','status');
       const conditionHelp=make('p','','alarm-rule-help'), dwellField=field('Dwell (seconds)',dwell),directionField=field('Direction',direction);
       function reflectKind(){
@@ -372,16 +372,16 @@ const EagleWorkspaces=(()=>{
       }
       kind.addEventListener('change',reflectKind);reflectKind();
       const geomTools=make('div','','alarm-filters');geomTools.append(z.capture,z.undo,z.clear);
-      const actions=make('section','','alarm-rule-actions');actions.append(make('h4','Actions'),make('p','Always: create an alarm record and a diagnostic log entry. Recording follows the existing camera recording policy.'),
+      const actions=make('section','','alarm-rule-actions');actions.append(make('h4',(globalThis.EagleI18n?.t('Actions')??'Actions')),make('p','Always: create an alarm record and a diagnostic log entry. Recording follows the existing camera recording policy.'),
          row('Browser alarm sound',sound),make('p','The tone plays only when Alarm sound is enabled and unlocked in Audio settings. No email, relay or other external action is configured here.'));
       const scheduleTools=make('div','','alarm-filters');scheduleTools.append(button('All hours',()=>sch.setAll(true)),button('Clear hours',()=>sch.setAll(false)));
-      f.append(editTitle,make('h4','Rule'),field('Rule name',label),field('Camera',cam),row('Enabled',enabled),make('h4','Trigger conditions'),
+      f.append(editTitle,make('h4','Rule'),field('Rule name',label),field('Camera',cam),row((globalThis.EagleI18n?.t('Enabled')??'Enabled'),enabled),make('h4','Trigger conditions'),
          field('Type',kind),conditionHelp,make('strong','Object classes'),classes,field('Minimum confidence (%)',confidence),
          field('Minimum object area (% of image)',size),field('Cooldown (seconds)',cooldown),dwellField,directionField,
          make('p','Rule coordinates use the bottom center of the AI object box. Camera AI detection and matching object classes must be enabled; motion masks can limit inference.'),
          make('strong','Draw geometry'),make('p','Capture the camera still, then click line endpoints or polygon vertices.'),geomTools,z.node,z.status,
-         make('h4','Schedule'),make('p','Active hours in recorder local time.'),scheduleTools,sch.grid,actions);
-      const save=make('button','Save rule','primary');save.type='submit';f.append(formMsg,save,button('Cancel',()=>form.close()));
+         make('h4',(globalThis.EagleI18n?.t('Schedule')??'Schedule')),make('p','Active hours in recorder local time.'),scheduleTools,sch.grid,actions);
+      const save=make('button','Save rule','primary');save.type='submit';f.append(formMsg,save,button((globalThis.EagleI18n?.t('Cancel')??'Cancel'),()=>form.close()));
       f.onsubmit=e=>{
          e.preventDefault();const obj={id:r.id,name:label.value.trim(),camera:cam.value,kind:kind.value,enabled:enabled.checked,
           classes:[...classes.querySelectorAll('input:checked')].map(x=>x.value),points:z.value(),
@@ -458,7 +458,7 @@ const EagleWorkspaces=(()=>{
        if(config.enabled&&(!config.host||!config.user||!config.remote_directory||!config.identity_file||!config.known_hosts_file||!config.cameras.length))return stateStatus(msg,'Complete the host, key, directory and camera selection.',true);
        if(config.enabled&&(!c.enabled||JSON.stringify(config)!==JSON.stringify(c))&&!confirm('Enable archiving of future recordings from '+config.cameras.length+' cameras to '+config.host+':'+config.port+'?'))return;
        save.disabled=true;try{await api('/api/eagle/sftp-archive',config);stateStatus(msg,'Settings saved.');await sftpPage()}catch(e){stateStatus(msg,e.message,true)}finally{save.disabled=false}
-     };box.replaceChildren(form,button('Refresh status',sftpPage));
+     };box.replaceChildren(form,button((globalThis.EagleI18n?.t('Refresh status')??'Refresh status'),sftpPage));
    }catch(e){if(epoch===pageEpoch)box.replaceChildren(make('p',e.message,'pro-error'))}
  }
  return {mount,role,enter,leave,volume,makeTour,alertDismissed};

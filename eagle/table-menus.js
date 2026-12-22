@@ -77,14 +77,14 @@
     function open(cfg,i,control){
       if(anchor===control.button){close(true);return}close();anchor=control.button;
       popup=make('div',undefined,'table-head-options');popup.setAttribute('role','dialog');popup.setAttribute('aria-label',control.label+' column options');popup.style.position='fixed';popup.style.maxWidth='calc(100vw - 16px)';popup.style.maxHeight='calc(100vh - 16px)';popup.style.overflow='auto';
-      popup.append(make('strong',control.label),make('small','Loaded rows only · server search and export unchanged'));
+      popup.append(make('strong',control.label),make('small',(globalThis.EagleI18n?.t('Loaded rows only · server search and export unchanged')??'Loaded rows only · server search and export unchanged')));
       if(['category','checkbox'].includes(cfg.kinds[i])){
         const vals=[...new Set(actualRows(cfg).map(r=>cellValue(r.cells[i],cfg.kinds[i])))].sort((a,b)=>collator.compare(a,b));
         const selected=cfg.state.filters.get(i);
         const pick=(v)=>{if(v===null)cfg.state.filters.delete(i);else cfg.state.filters.set(i,new Set([v]));update(cfg);close(true)};
-        const all=btn('All',()=>pick(null));all.setAttribute('aria-pressed',String(!selected));popup.append(all);
+        const all=btn((globalThis.EagleI18n?.t('All')??'All'),()=>pick(null));all.setAttribute('aria-pressed',String(!selected));popup.append(all);
         const opts=make('div',undefined,'table-head-values');
-        const search=make('input');search.type='search';search.placeholder='Find a loaded value';search.setAttribute('aria-label','Find loaded value');
+        const search=make('input');search.type='search';search.placeholder=(globalThis.EagleI18n?.t('Find a loaded value')??'Find a loaded value');search.setAttribute('aria-label',(globalThis.EagleI18n?.t('Find loaded value')??'Find loaded value'));
         function choices(){opts.replaceChildren();const q=search.value.toLocaleLowerCase(),matches=vals.filter(v=>v.toLocaleLowerCase().includes(q));
           for(const v of matches.slice(0,100)){const option=btn(v||'(empty)',()=>pick(v));option.setAttribute('aria-pressed',String(!!selected?.has(v)));opts.append(option)}
           if(matches.length>100)opts.append(make('small','Showing first 100 values; search to find others'));

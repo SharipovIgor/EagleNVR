@@ -182,17 +182,17 @@ const Eagle=(()=>{
       }
       for(const mode of ['main','sub']){
         const address=isWebRTC?location.origin+'/?'+new URLSearchParams({camera:cam,stream:mode}):'rtsp://'+(d.outputIP||location.hostname)+':8554/'+cam+'_'+mode;
-        const line=node('div','','e-link'),link=node('code',address),btn=node('button','Copy');
+        const line=node('div','','e-link'),link=node('code',address),btn=node('button',(globalThis.EagleI18n?.t('Copy')??'Copy'));
         const available=isWebRTC?webrtcAvailable&&!cfg.paused?.includes(cam):published.has(cam);
         btn.disabled=!available;btn.onclick=async()=>{
-          try{await navigator.clipboard.writeText(link.textContent);btn.textContent='Copied';setTimeout(()=>btn.textContent='Copy',1600)}
+          try{await navigator.clipboard.writeText(link.textContent);btn.textContent=(globalThis.EagleI18n?.t('Copied')??'Copied');setTimeout(()=>btn.textContent='Copy',1600)}
           catch{const r=document.createRange();r.selectNodeContents(link);const sel=window.getSelection();sel.removeAllRanges();sel.addRange(r)}
         };
         line.append(link,btn);
         if(isWebRTC){
-          const open=node('button','Open');open.disabled=!available;open.onclick=()=>window.open(address,'_blank','noopener');
+          const open=node('button',(globalThis.EagleI18n?.t('Open')??'Open'));open.disabled=!available;open.onclick=()=>window.open(address,'_blank','noopener');
           const whep=node('button','WHEP Copy');whep.disabled=!available;whep.title='Authenticated same-origin WHEP SDP endpoint; not a browser page';
-          whep.onclick=async()=>{const url=location.origin+'/api/whep/'+cam+'/'+mode;try{await navigator.clipboard.writeText(url);whep.textContent='Copied';setTimeout(()=>whep.textContent='WHEP Copy',1600)}catch{window.prompt('Copy authenticated WHEP URL',url)}};
+          whep.onclick=async()=>{const url=location.origin+'/api/whep/'+cam+'/'+mode;try{await navigator.clipboard.writeText(url);whep.textContent=(globalThis.EagleI18n?.t('Copied')??'Copied');setTimeout(()=>whep.textContent='WHEP Copy',1600)}catch{window.prompt('Copy authenticated WHEP URL',url)}};
           line.append(open,whep)
         }
         row.append(line);
@@ -290,11 +290,11 @@ const Eagle=(()=>{
       identity.append(node('h3',v.name),node('p',v.path,'disk-path'),badges,passport);
       if(!ai)badges.append(node('span',v.kind==='network'?'Network share'+(v.filesystem?' · '+v.filesystem:''):v.kind==='local'?'Local disk'+(v.filesystem?' · '+v.filesystem:''):'Storage type unavailable','pro-chip storage-kind-badge'));
       if(!ai&&d.data_store?.available&&d.data_store.volume===v.name)badges.append(node('span','Metadata & diagnostics','pro-chip storage-data-badge'));
-      if(live.record_volume===v.name)badges.append(node('span','Recording','pro-chip pool-active'));
-      capacity.append(node('small','Capacity','disk-caption'),node('strong',v.available?fmt(v.free)+' free of '+fmt(v.total)+(v.writable?'':' · read only'):'Offline'));
+      if(live.record_volume===v.name)badges.append(node('span',(globalThis.EagleI18n?.t('Recording')??'Recording'),'pro-chip pool-active'));
+      capacity.append(node('small',(globalThis.EagleI18n?.t('Capacity')??'Capacity'),'disk-caption'),node('strong',v.available?fmt(v.free)+' free of '+fmt(v.total)+(v.writable?'':' · read only'):'Offline'));
       if(v.available){const bar=node('progress');bar.max=v.total;bar.value=v.total-v.free;bar.setAttribute('aria-label','Storage space used');capacity.append(bar)}
       healthGroup.append(node('small',v.kind==='network'?'Connection health':'Disk health','disk-caption'));
-      if(!v.available)healthGroup.append(node('p','Unavailable','disk-smart-note'));
+      if(!v.available)healthGroup.append(node('p',(globalThis.EagleI18n?.t('Unavailable')??'Unavailable'),'disk-smart-note'));
       card.append(identity,capacity,healthGroup,actions);
       if(!ai&&v.available){
         const net=v.kind==='network';const health=node('p',net?'Connection: checking…':'SMART: checking…','disk-smart-note');
@@ -379,7 +379,7 @@ const Eagle=(()=>{
       for(const n of registered)cameraPicker.add(new Option(channelName(n),n));
       let saved='';try{saved=localStorage.getItem('eagle.recording.camera')||''}catch{}
       cameraPicker.value=registered.includes(saved)?saved:registered[0];cameraPicker.setAttribute('aria-label','Recording camera');
-      const group=node('div','','record-camera-picker'),label=node('label','Camera');label.append(cameraPicker);group.append(label);el('recChannels').append(group);
+      const group=node('div','','record-camera-picker'),label=node('label',(globalThis.EagleI18n?.t('Camera')??'Camera'));label.append(cameraPicker);group.append(label);el('recChannels').append(group);
       cameraPicker.onchange=()=>{for(const [n,row] of recordRows)row.hidden=n!==cameraPicker.value;try{localStorage.setItem('eagle.recording.camera',cameraPicker.value)}catch{}};
     }
     for(const name of registered){
@@ -404,7 +404,7 @@ const Eagle=(()=>{
         // Build only the schedule the operator opens; unopened schedules remain unchanged.
         const buildSchedule=()=>{
           if(cells)return;cells=[];
-          const grid=node('div','','schedule-grid schedule-quarter-grid');grid.append(node('span','Day'));
+          const grid=node('div','','schedule-grid schedule-quarter-grid');grid.append(node('span',(globalThis.EagleI18n?.t('Day')??'Day')));
           for(let i=0;i<96;i++)grid.append(node('span',i%4===0?String(i/4).padStart(2,'0'):'','schedule-hour'));
           for(const [day,label] of ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].entries()){
             grid.append(node('strong',label));const line=[];
@@ -412,7 +412,7 @@ const Eagle=(()=>{
               const box=node('input');box.type='checkbox';box.checked=pattern[day][hour]==='1';const hm=x=>String(Math.floor(x/4)).padStart(2,'0')+':'+String(x%4*15).padStart(2,'0');box.title=label+' '+hm(hour)+'–'+hm(hour+1);box.setAttribute('aria-label',box.title);grid.append(box);line.push(box)
             }cells.push(line)
           }
-          const all=node('button','All hours'),clear=node('button','Clear');all.type=clear.type='button';all.onclick=()=>cells.flat().forEach(b=>b.checked=true);clear.onclick=()=>cells.flat().forEach(b=>b.checked=false);
+          const all=node('button','All hours'),clear=node('button',(globalThis.EagleI18n?.t('Clear')??'Clear'));all.type=clear.type='button';all.onclick=()=>cells.flat().forEach(b=>b.checked=true);clear.onclick=()=>cells.flat().forEach(b=>b.checked=false);
           const bar=node('div','','bar');bar.append(all,clear);schedule.append(bar,grid);
         };
         schedule.ontoggle=()=>{if(schedule.open)buildSchedule()};schedule.hidden=mode.value!=='schedule';mode.onchange=()=>{schedule.hidden=mode.value!=='schedule';if(!schedule.hidden&&schedule.open)buildSchedule()};
@@ -450,7 +450,7 @@ const Eagle=(()=>{
     const limit=field('Daily request limit',c.limit,'number'),interval=field('Minimum interval per camera (seconds)',c.interval,'number'),language=field('Description language',c.language);
     const urls={openai:'https://api.openai.com/v1',gemini:'https://generativelanguage.googleapis.com/v1beta/openai',anthropic:'https://api.anthropic.com/v1',ollama:'http://127.0.0.1:11434/v1',lmstudio:'http://127.0.0.1:1234/v1',custom:''};
     const update=()=>{url.readOnly=!['custom','ollama','lmstudio'].includes(provider.value)};update();provider.onchange=()=>{url.value=urls[provider.value];model.value='';key.value='';update()};
-    root.append(node('h4','Channels'));const channels=names().map(n=>[n,toggle(root,channelName(n),c.channels.includes(n))]);
+    root.append(node('h4',(globalThis.EagleI18n?.t('Channels')??'Channels')));const channels=names().map(n=>[n,toggle(root,channelName(n),c.channels.includes(n))]);
     const save=node('button','Save semantic settings'),test=node('button','Test saved connection');root.append(save,test);
     save.onclick=async()=>{if(enabled.checked&&!confirm('Allow event images to be sent to the selected provider?'))return;save.disabled=true;try{await api('/api/eagle/semantic',{provider:provider.value,url:url.value,model:model.value,key:key.value,clear_key:clear.checked,enabled:enabled.checked,channels:channels.filter(x=>x[1].checked).map(x=>x[0]),limit:Number(limit.value),interval:Number(interval.value),language:language.value});key.value='';el('semanticStatus').textContent='Saved';await semanticSettings()}catch(e){el('semanticStatus').textContent=e.message}finally{save.disabled=false}};
     test.onclick=async()=>{test.disabled=true;try{el('semanticStatus').textContent=(await api('/api/eagle/semantic',{action:'test'})).result}catch(e){el('semanticStatus').textContent=e.message}finally{test.disabled=false}};
@@ -590,7 +590,7 @@ const Eagle=(()=>{
     el('evExport').hidden=true;el('evExport').removeAttribute('href');
     el('evPosition').hidden=true;el('evPosition').onclick=null;
     el('evHover').hidden=true;el('evRecognition').hidden=true;el('evRecognition').replaceChildren();el('evNameForm').hidden=true;el('evNameForm').onsubmit=null;el('evAnalysisControls').hidden=true;el('evAnalysisStatus').textContent='';el('evReanalyze').onclick=el('evReanalyzeFrame').onclick=null;
-    el('evTitle').textContent='Event preview';el('evError').textContent='Select an event to preview its recording.';el('evRows').querySelectorAll('.selected').forEach(r=>r.classList.remove('selected'));
+    el('evTitle').textContent=(globalThis.EagleI18n?.t('Event preview')??'Event preview');el('evError').textContent=(globalThis.EagleI18n?.t('Select an event to preview its recording.')??'Select an event to preview its recording.');el('evRows').querySelectorAll('.selected').forEach(r=>r.classList.remove('selected'));
   }
   let eventPreviewId=0,eventBlob=null;
   const playbackRequests=new WeakMap();
@@ -861,7 +861,7 @@ const Eagle=(()=>{
     if(e.label==='license_plate'&&e.plate)return e.display_name?e.plate+' · '+e.display_name:e.plate;
     if(e.nearby)return eventResult(e.nearby);
     const state={pending:'Recognition pending',no_footage:'No saved frames',candidate:'Face candidate · review'};
-    return e.display_name||e.description||state[e.recognition_status]||'';
+    return e.display_name||e.description||(globalThis.EagleI18n?.t(state[e.recognition_status])??state[e.recognition_status])||'';
   }
   function recognitionRow(e){
     if(e.label==='face'||e.label==='license_plate')return e;
@@ -881,7 +881,7 @@ const Eagle=(()=>{
     const setEnhance=on=>{enhance.setAttribute('aria-pressed',String(on));enhance.classList.toggle('active',on);large.classList.toggle('enhanced',on)};
     setEnhance(false);enhance.onclick=()=>setEnhance(enhance.getAttribute('aria-pressed')!=='true');
     const ref=r.portrait_profile?'/api/eagle/recognition-image?'+new URLSearchParams({profile:r.portrait_profile}):null;
-    profile.hidden=!ref||source.includes('profile=');let saved=false;profile.textContent='Profile photo';
+    profile.hidden=!ref||source.includes('profile=');let saved=false;profile.textContent=(globalThis.EagleI18n?.t('Profile photo')??'Profile photo');
     profile.onclick=()=>{saved=!saved;large.src=saved?ref:source;profile.textContent=saved?'Event photo':'Profile photo'};
     const trail=el('portraitTrail');trail.hidden=r.label!=='face'||!r.display_name;trail.onclick=()=>openFaceTrail(r.display_name,e?.at);
     const create=el('portraitCreateProfile'),form=el('portraitCreateForm'),msg=el('portraitProfileStatus');
@@ -1041,7 +1041,7 @@ const Eagle=(()=>{
     const enriched=!!e.parent_event_id;
     base.hidden=enriched||!e.event_id;
     rec.hidden=!(enriched||(!enriched&&e.nearby&&parent));
-    rec.textContent='Remove recognition';
+    rec.textContent=(globalThis.EagleI18n?.t('Remove recognition')??'Remove recognition');
     const remove=async kind=>{
       if(!parent||preview!==eventPreviewId)return;
       const prompt=kind==='base'?'Delete this AI event and its associated recognition? Original recording and enrolled profiles will remain.':'Remove this recognition result and thumbnail? Original recording and enrolled profiles will remain.';
@@ -1099,21 +1099,21 @@ const Eagle=(()=>{
   }
   async function loadLibrary(){
     const rows=el('evLibraryRows'),msg=el('evLibraryStatus');
-    rows.replaceChildren();msg.textContent='Loading…';
+    rows.replaceChildren();msg.textContent=(globalThis.EagleI18n?.t('Loading…')??'Loading…');
     try{
       const data=await api('/api/eagle/recognition-library');
       for(const [kind,title,profiles] of [['face','Faces',data.faces],['plate','Vehicles',data.plates]]){
         rows.append(node('h3',title));
         if(!profiles.length)rows.append(node('p','Nothing named yet.'));
         for(const entry of profiles){
-          const form=node('form','','bar'),name=node('input'),note=node('input'),save=node('button','Save'),remove=node('button','Remove');
+          const form=node('form','','bar'),name=node('input'),note=node('input'),save=node('button',(globalThis.EagleI18n?.t('Save')??'Save')),remove=node('button',(globalThis.EagleI18n?.t('Remove')??'Remove'));
           if(entry.code)form.append(node('strong',entry.code));
           if(entry.portrait){
             const img=node('img');img.alt='Enrolled portrait';img.width=52;img.height=52;
             img.src='/api/eagle/recognition-image?'+new URLSearchParams({profile:entry.name});portraitAction(img,{label:'face',display_name:entry.name,detail:entry.note,portrait_profile:entry.name},null);form.append(img);
           }
-          name.value=entry.name;name.required=true;name.maxLength=64;name.setAttribute('aria-label','Name');
-          note.value=entry.note||'';note.maxLength=240;note.setAttribute('aria-label','Description');
+          name.value=entry.name;name.required=true;name.maxLength=64;name.setAttribute('aria-label',(globalThis.EagleI18n?.t('Name')??'Name'));
+          note.value=entry.note||'';note.maxLength=240;note.setAttribute('aria-label',(globalThis.EagleI18n?.t('Description')??'Description'));
           remove.type='button';
           form.onsubmit=async ev=>{
             ev.preventDefault();save.disabled=true;
@@ -1130,13 +1130,13 @@ const Eagle=(()=>{
               await loadLibrary();await eventSearch();
             }catch(e){msg.textContent=e.message;remove.disabled=false}
           };
-          form.append(name,note,save,remove);if(kind==='face'){const trail=node('button','Camera trail');trail.type='button';trail.onclick=()=>openFaceTrail(entry.name);form.append(trail)}rows.append(form);
+          form.append(name,note,save,remove);if(kind==='face'){const trail=node('button',(globalThis.EagleI18n?.t('Camera trail')??'Camera trail'));trail.type='button';trail.onclick=()=>openFaceTrail(entry.name);form.append(trail)}rows.append(form);
         }
       }
       rows.append(node('h3','Recent unknown faces'));
       if(!data.unknown_faces?.length)rows.append(node('p','No recent unnamed portraits.'));
       for(const entry of data.unknown_faces||[]){
-        const item=node('div','','bar'),img=node('img'),open=node('button','View event'),remove=node('button','Delete');
+        const item=node('div','','bar'),img=node('img'),open=node('button','View event'),remove=node('button',(globalThis.EagleI18n?.t('Delete')??'Delete'));
         img.alt='Unknown face candidate';img.width=72;img.height=72;img.src='/api/eagle/recognition-image?'+new URLSearchParams({id:entry.id});
         portraitAction(img,{label:'face',description:'Unknown face',portrait_quality:entry.quality,sample_at:entry.sample_at},entry,async()=>{
           const detail=await api('/api/eagle/reanalysis?'+new URLSearchParams({id:entry.event_id}));return detail.result
@@ -1166,15 +1166,15 @@ const Eagle=(()=>{
     el('evTitle').textContent=channelName(e.camera)+' · '+e.label.replaceAll('_',' ')+(eventResult(e)?' · '+eventResult(e):'')+' · '+clock(e.at);
     recognitionCard(el('evRecognition'),e);assignEvent(recognitionRow(e)||e,id);setupReanalysis(e,id);setupDeleteControls(e,id);
     const v=el('evVideo'),msg=el('evError'),clip=e.recording;
-    if(!clip){msg.textContent='No completed recording covers this event yet.';return}
+    if(!clip){msg.textContent=(globalThis.EagleI18n?.t('No completed recording covers this event yet.')??'No completed recording covers this event yet.');return}
     loadEventTrajectory(e,id);
     const offset=Math.max(0,e.at-clip.at),position=el('evPosition');
     position.textContent='Event at '+clock(e.at);position.hidden=false;
     position.onclick=()=>{if(v.readyState>=1)v.currentTime=Number.isFinite(v.duration)?Math.min(Math.max(0,v.duration-.05),offset):offset};
     el('evExport').href=recordingUrl(e.camera,clip)+'&download=1';el('evExport').hidden=false;
-    msg.textContent='Opening original recording…';
+    msg.textContent=(globalThis.EagleI18n?.t('Opening original recording…')??'Opening original recording…');
     v.onplaying=()=>{if(id===eventPreviewId)msg.textContent=''};
-    v.onerror=()=>{if(id===eventPreviewId)msg.textContent='Recording unavailable.'};
+    v.onerror=()=>{if(id===eventPreviewId)msg.textContent=(globalThis.EagleI18n?.t('Recording unavailable.')??'Recording unavailable.')};
     startEventVideo(v,recordingUrl(e.camera,clip),err=>{if(id===eventPreviewId)msg.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Recording unavailable.'},offset);
   }
   let eventCache=[],eventTypeFilter='',eventCameraFilter='',eventReady=false,eventLoadedDate='',eventPageIndex=0,eventCapped=0;
@@ -1183,7 +1183,7 @@ const Eagle=(()=>{
   function eventChoices(cache,field){
     return [...new Set(cache.map(e=>e[field]).filter(x=>typeof x==='string'&&x))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   }
-  function eventTypeName(type){return type.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase())}
+  function eventTypeName(type){const label=type.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());return globalThis.EagleI18n?.t(label)??label}
   function normalizeEventFilters(){
     if(eventTypeFilter&&!eventChoices(eventCache,'label').includes(eventTypeFilter)){eventTypeFilter='';eventPageIndex=0}
     if(eventCameraFilter&&!eventChoices(eventCache,'camera').includes(eventCameraFilter)){eventCameraFilter='';eventPageIndex=0}
@@ -1273,14 +1273,14 @@ const Eagle=(()=>{
     if(eventHeaders)return;
     const table=el('evRows')?.closest('table'),scroll=el('evRows')?.closest('.ev-table'),heads=table?[...table.querySelectorAll('thead th')]:[];
     const specs=[['date','Date'],['time','Time'],['camera','Camera'],['label','Event type'],['confidence','Detection confidence']];
-    if(!scroll||specs.some(([,title])=>!heads.some(th=>th.textContent.trim()===title)))return;
+    if(!scroll||specs.some(([,title])=>!heads.some(th=>(globalThis.EagleI18n?.source(th)??th.textContent.trim())===title)))return;
     eventHeaders=[];
     for(const [key,title] of specs){
-      const th=heads.find(h=>h.textContent.trim()===title),wrapper=node('div','','table-head-menu'),trigger=node('button','','table-head-trigger'),label=node('span',title),indicator=node('span','▾','table-head-indicator'),options=node('div','','table-head-options');
+      const th=heads.find(h=>(globalThis.EagleI18n?.source(h)??h.textContent.trim())===title),wrapper=node('div','','table-head-menu'),trigger=node('button','','table-head-trigger'),label=node('span',globalThis.EagleI18n?.t(title)??title),indicator=node('span','▾','table-head-indicator'),options=node('div','','table-head-options');
       trigger.type='button';indicator.setAttribute('aria-hidden','true');trigger.append(label,indicator);
       options.id='evHeadOptions-'+key;options.hidden=true;options.setAttribute('role','menu');options.setAttribute('aria-label',title+' choices');
       trigger.setAttribute('aria-haspopup','menu');trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls',options.id);
-      const menu={key,title,th,wrapper,trigger,label,indicator,options,signature:''};eventHeaders.push(menu);
+      const menu={key,title:globalThis.EagleI18n?.t(title)??title,th,wrapper,trigger,label,indicator,options,signature:''};eventHeaders.push(menu);
       trigger.onclick=()=>openEventHead(menu);trigger.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(eventHeadOpen!==menu)openEventHead(menu);else menu.options.querySelector('button')?.focus()}};
       options.onkeydown=e=>{
         const buttons=[...options.querySelectorAll('button')],i=buttons.indexOf(document.activeElement);let next;
@@ -1290,7 +1290,7 @@ const Eagle=(()=>{
       wrapper.append(trigger);th.replaceChildren(wrapper);document.body.append(options)
     }
     const old=el('evTypes')?.parentElement;if(old&&old.contains(el('evCam')))old.hidden=true;
-    const col=node('div','','event-table-column'),pager=node('div','','event-page-controls'),prev=node('button','Previous'),next=node('button','Next'),range=node('span','');
+    const col=node('div','','event-table-column'),pager=node('div','','event-page-controls'),prev=node('button',(globalThis.EagleI18n?.t('Previous')??'Previous')),next=node('button',(globalThis.EagleI18n?.t('Next')??'Next')),range=node('span','');
     col.style.minWidth='0';prev.type=next.type='button';prev.onclick=()=>{if(eventPageIndex>0){eventPageIndex--;renderEvents(true)}};next.onclick=()=>{eventPageIndex++;renderEvents(true)};
     range.setAttribute('aria-live','polite');pager.hidden=true;pager.append(prev,range,next);scroll.before(col);col.append(scroll,pager);eventPager={pager,prev,next,range};
     document.addEventListener('pointerdown',e=>{const m=eventHeadOpen;if(m&&!m.options.contains(e.target)&&!m.wrapper.contains(e.target))closeEventHead()},true);
@@ -1446,7 +1446,7 @@ const Eagle=(()=>{
     for(const e of visible.items){
       const tr=node('tr'),url=e.recording?recordingUrl(e.camera,e.recording,e.at):'#evDialog';
       const date=EagleRegional.formatDate(e.at*1000);
-      for(const [i,v] of [date,clock(e.at),channelName(e.camera),e.label.replaceAll('_',' '),eventResult(e)||'—',e.score+'%'].entries()){
+      for(const [i,v] of [date,clock(e.at),channelName(e.camera),eventTypeName(e.label),eventResult(e)||'—',e.score+'%'].entries()){
         const td=node('td');
         if(i===3){const link=node('a',v);link.href=url;link.onfocus=()=>hoverEvent(e,tr);link.onblur=()=>{el('evHover').hidden=true};link.onclick=ev=>{ev.preventDefault();ev.stopPropagation();select()};td.append(link)}else td.textContent=v;
         tr.append(td);
@@ -1685,7 +1685,7 @@ const Eagle=(()=>{
   function playEvent(t){
     const v=el('pbVideo');v.defaultMuted=true;v.muted=true;
     const i=archiveClipAt(t);
-    if(i<0){clearVideo();mark(t);el('pbHint').textContent='No completed recording covers this event yet.';return}
+    if(i<0){clearVideo();mark(t);el('pbHint').textContent=(globalThis.EagleI18n?.t('No completed recording covers this event yet.')??'No completed recording covers this event yet.');return}
     zoom(t);play(i,t-clips[i].at);
   }
   function play(index,offset=0,start=true,rate=1){
@@ -1695,10 +1695,10 @@ const Eagle=(()=>{
     current=index;
     const url=recordingUrl(query.camera,{...c,volume:c.volume||query.volume});
     el('pbExport').href=recordingUrl(query.camera,{...c,volume:c.volume||query.volume})+'&download=1';
-    el('pbExport').textContent='Export recording';el('pbExport').hidden=false;
-    hint.textContent='Opening original recording…';hint.hidden=!start;v.hidden=false;
+    el('pbExport').textContent=(globalThis.EagleI18n?.t('Export recording')??'Export recording');el('pbExport').hidden=false;
+    hint.textContent=(globalThis.EagleI18n?.t('Opening original recording…')??'Opening original recording…');hint.hidden=!start;v.hidden=false;
     v.onplaying=()=>{hint.hidden=true};
-    v.onerror=()=>{if(!v.hasAttribute('src'))return;hint.hidden=false;hint.textContent='Playback unavailable in this browser. Download the MP4 to view it locally.'};
+    v.onerror=()=>{if(!v.hasAttribute('src'))return;hint.hidden=false;hint.textContent=(globalThis.EagleI18n?.t('Playback unavailable in this browser. Download the MP4 to view it locally.')??'Playback unavailable in this browser. Download the MP4 to view it locally.')};
     startEventVideo(v,url,err=>{hint.hidden=false;hint.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Playback unavailable.'},offset,start,rate);
     el('pbTime').textContent=clock(c.at+offset);mark(c.at+offset);
   }
@@ -1750,7 +1750,7 @@ const Eagle=(()=>{
   async function opsAlerts(){
     if(currentRole!=='admin'||page!=='health'||el('opsJournalType').value!=='alerts')return;
     const id=++opsAlertRequest,limit=journalLimit('opsAlertLimit'),rows=el('opsAlertRows'),status=el('opsAlertStatus');
-    status.textContent='Loading alerts…';
+    status.textContent=(globalThis.EagleI18n?.t('Loading alerts…')??'Loading alerts…');
     try{
       const d=await api('/api/eagle/alert-history?'+new URLSearchParams({limit}));
       if(id!==opsAlertRequest||page!=='health'||currentRole!=='admin'||el('opsJournalType').value!=='alerts')return;
@@ -1759,13 +1759,13 @@ const Eagle=(()=>{
       for(const a of alerts){
         const tr=node('tr');tr.append(journalDate(a.at));for(const v of [a.level,a.source,a.event,a.detail])tr.append(node('td',v??'—'));
         const stateCell=node('td');stateCell.dataset.filterValue=a.read?'Read':'Unread';
-        if(a.read)stateCell.textContent='Read';else{
-          const read=node('button','Unread');read.type='button';read.title='Mark alert as read';read.setAttribute('aria-label','Mark alert as read');
+        if(a.read)stateCell.textContent=(globalThis.EagleI18n?.t('Read')??'Read');else{
+          const read=node('button',(globalThis.EagleI18n?.t('Unread')??'Unread'));read.type='button';read.title=(globalThis.EagleI18n?.t('Mark alert as read')??'Mark alert as read');read.setAttribute('aria-label',(globalThis.EagleI18n?.t('Mark alert as read')??'Mark alert as read'));
           read.onclick=async()=>{if(opsDismissBusy)return;opsDismissBusy=true;read.disabled=true;try{const result=await api('/api/eagle/alert-read',{id:a.id,at:a.at});EagleWorkspaces.alertDismissed?.(a,result);if(page==='health'&&el('opsJournalType').value==='alerts')await opsAlerts()}catch(e){status.textContent=e.message;read.disabled=false}finally{opsDismissBusy=false}};
           stateCell.append(read);
         }
         tr.append(stateCell);
-        const action=node('td'),dismiss=node('button','Delete');dismiss.type='button';dismiss.title='Dismiss from your alerts; keep the system log';dismiss.setAttribute('aria-label','Dismiss alert '+String(a.event||'Alert')+' from '+String(a.source||'System'));
+        const action=node('td'),dismiss=node('button',(globalThis.EagleI18n?.t('Delete')??'Delete'));dismiss.type='button';dismiss.title='Dismiss from your alerts; keep the system log';dismiss.setAttribute('aria-label','Dismiss alert '+String(a.event||'Alert')+' from '+String(a.source||'System'));
         dismiss.onclick=async()=>{
           if(opsDismissBusy)return;opsDismissBusy=true;dismiss.disabled=true;
           try{
@@ -1780,7 +1780,7 @@ const Eagle=(()=>{
       }
       el('opsAlertCount').textContent=journalCount(alerts.length,d.total,'alerts')+(Number.isInteger(d.unread)?' · '+d.unread+' unread':'');
       status.textContent='';
-    }catch(e){if(id===opsAlertRequest&&page==='health'){rows.replaceChildren();el('opsAlertCount').textContent='0 loaded alerts';status.textContent=e.message}}
+    }catch(e){if(id===opsAlertRequest&&page==='health'){rows.replaceChildren();el('opsAlertCount').textContent=(globalThis.EagleI18n?.t('0 loaded alerts')??'0 loaded alerts');status.textContent=e.message}}
   }
   const diagNames={all:'All',system:'System',network:'Network',ai:'AI & Recognition'};
   function selectLogCategory(category,refresh=true) {
@@ -1788,7 +1788,7 @@ const Eagle=(()=>{
     diagCategory=category;
     el('diagCategory').value=category;
     try{localStorage.setItem('eagle.logs.category',category)}catch{}
-    if(refresh){diagEvents=[];el('diagRows').replaceChildren();el('diagCount').textContent='0 loaded logs';diagnostics()}
+    if(refresh){diagEvents=[];el('diagRows').replaceChildren();el('diagCount').textContent=(globalThis.EagleI18n?.t('0 loaded logs')??'0 loaded logs');diagnostics()}
   }
   async function diagnostics(reset=false){
     el('diagAdmin').hidden=currentRole!=='admin';if(currentRole!=='admin')return;
@@ -1804,7 +1804,7 @@ const Eagle=(()=>{
       diagEvents=Array.isArray(d.events)?d.events.slice(0,limit):[];const rows=el('diagRows');rows.replaceChildren();
       for(const x of diagEvents){const tr=node('tr');tr.append(journalDate(x.at));for(const v of [x.level,x.source,x.event,x.detail])tr.append(node('td',v));logRowData.set(tr,x);rows.append(tr)}
       el('diagCount').textContent=journalCount(diagEvents.length,d.total,'logs');el('diagStatus').textContent='';
-    }catch(e){if(id===diagRequest){diagEvents=[];el('diagRows').replaceChildren();el('diagCount').textContent='0 loaded logs';el('diagStatus').textContent=e.message}}finally{if(id===diagRequest)el('diagExport').disabled=false}
+    }catch(e){if(id===diagRequest){diagEvents=[];el('diagRows').replaceChildren();el('diagCount').textContent=(globalThis.EagleI18n?.t('0 loaded logs')??'0 loaded logs');el('diagStatus').textContent=e.message}}finally{if(id===diagRequest)el('diagExport').disabled=false}
   }
   let storageDestinations=null,mountRequest=0;
   function clearStorageDestinations(){mountRequest++;el('mountRows').replaceChildren();el('mountInfo').textContent=''}

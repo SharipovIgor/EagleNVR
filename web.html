@@ -297,7 +297,7 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
   <div class="panel" data-system-admin><div class="panel-head"><h3>Region &amp; Time</h3></div><div class="panel-body"><form id="regionalSettings"><div class="fields"><label>Region<select id="recRegion"><option value="universal">Universal</option><option value="north_america">North America</option><option value="europe">Europe</option><option value="china">China</option></select></label><label>Time zone<select id="recTimezone" required></select></label><label>Regional format<select id="recLocale"><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option><option value="es-US">Spanish (US)</option><option value="es-ES">Spanish (Spain)</option><option value="fr-FR">French</option><option value="de-DE">German</option><option value="it-IT">Italian</option><option value="pt-PT">Portuguese</option><option value="ru-RU">Russian</option><option value="uk-UA">Ukrainian</option><option value="zh-CN">Chinese</option></select></label><label>Date format<select id="recDateFormat"><option value="locale">Regional default</option><option value="ymd">YYYY-MM-DD</option><option value="mdy">MM/DD/YYYY</option><option value="dmy">DD/MM/YYYY</option></select></label><label>Time format<select id="recTimeFormat"><option value="24h">24-hour</option><option value="12h">12-hour</option></select></label><label>Recorder date and time<output id="recCurrentTime">—</output></label></div><p class="e-note">The selected region is automatically used by local AI license plate recognition to select plate geometry, character set and OCR language. Time zone applies to recording and alarm schedules, event search and display. The host manages the real clock (including Proxmox LXC); Eagle does not set the host time. UTC recordings are unchanged.</p><button class="primary" type="submit">Save date, time &amp; region</button><p id="regionalStatus" class="note-row" role="status"></p></form></div></div>
   <div class="panel" data-system-admin><div class="panel-head"><h3>NTP synchronization</h3></div><div class="panel-body"><div id="recorderNtpStatus" class="e-note" role="status">Checking recorder NTP…</div><form id="panelSettings"><label>Recorder upstream NTP server<input id="defaultNtp" placeholder="IP or DNS name" required></label><label>Linux administrator password<input id="ntpAdminConfirm" type="password" autocomplete="current-password" required></label><button class="primary">Save upstream NTP</button><p id="ntpGlobalStatus" class="note-row" style="white-space:pre-wrap" role="status"></p></form></div></div>
  </div>
- <div id="systemLanguageMount"></div>
+ <div class="panel"><div class="panel-head"><h3>Language</h3></div><div class="panel-body" id="systemLanguageMount"></div></div>
 </section>
 <section id="page-system" class="page" hidden><div class="page-head"><h2>Network</h2></div>
 <section id="networkConfig" aria-labelledby="networkHeading">
@@ -384,6 +384,7 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs><filter id="eaglePortraitSharpen"><feConvolveMatrix order="3" kernelMatrix="0 -.18 0 -.18 1.72 -.18 0 -.18 0" edgeMode="duplicate"/></filter></defs></svg>
 <div id="datePopover" role="dialog" aria-label="Choose date" class="date-popover" hidden><div class="date-popover-head"><button id="calendarPrevMonth" type="button" aria-label="Previous month">‹</button><strong id="calendarMonth"></strong><button id="calendarNextMonth" type="button" aria-label="Next month">›</button></div><div class="calendar-week" aria-hidden="true"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div><div id="calendarDays" class="calendar-days"></div><button id="calendarToday" type="button" class="calendar-today">Today</button></div>
 <script src="/eagle/regional.js"></script>
+<script src="/eagle/i18n.js"></script>
 <script src="/eagle/app.js"></script>
 <script src="/eagle/display.js"></script>
 <script src="/eagle/workspaces.js"></script>
@@ -470,7 +471,7 @@ function ethernetIcon(showValue){
   icon.append(path);wrap.append(icon);if(showValue)wrap.append('Ethernet');return wrap
 }
 function signalLabel(alarm){if(!alarm)return '';if(alarm.state==='partial'){const streams=(alarm.streams||[]).map(s=>s==='main'?'Main':s==='sub'?'Sub':s);return streams.join(' / ')+' signal lost'}return 'Signal lost'}
-function signal(n,showValue=false,compact=false){if(stats[n]?.paused){const b=document.createElement('span');b.className='signal';b.textContent='Disabled';return b}if(!compact&&(stats[n]?.signal_alarm||stats[n]?.tamper_alarm)){const b=document.createElement('span');b.className='signal';b.style.color='#f08364';b.textContent=stats[n].signal_alarm?signalLabel(stats[n].signal_alarm):'Lens alert';return b}if(stats[n]?.medium==='ethernet')return ethernetIcon(showValue);const d=stats[n]||{},level=d.bars,known=Number.isInteger(level)&&level>=1&&level<=4;const wrap=document.createElement('span'),bars=document.createElement('span');wrap.className='signal';bars.className='signal-bars';bars.dataset.level=known?level:'unknown';let title=known?d.rssi+' dBm · '+level+'/4 bars':(d.station_signal_raw!=null?'Camera reports signal '+d.station_signal_raw+' (scale unconfirmed)':signalReasons[d.signal_state]||'Checking Wi-Fi signal');wrap.title=title;wrap.setAttribute('aria-label',title);wrap.setAttribute('role','img');for(let i=1;i<=4;i++){let bar=document.createElement('i');if(known&&i<=level)bar.className='on';bars.append(bar)}wrap.append(bars);if((!known&&!compact)||showValue){let label=document.createElement('span');label.className=known?'signal-value':'signal-unknown';label.textContent=known?d.rssi+' dBm':'?';wrap.append(label)}return wrap}
+function signal(n,showValue=false,compact=false){if(stats[n]?.paused){const b=document.createElement('span');b.className='signal';b.textContent=(globalThis.EagleI18n?.t('Disabled')??'Disabled');return b}if(!compact&&(stats[n]?.signal_alarm||stats[n]?.tamper_alarm)){const b=document.createElement('span');b.className='signal';b.style.color='#f08364';b.textContent=stats[n].signal_alarm?signalLabel(stats[n].signal_alarm):'Lens alert';return b}if(stats[n]?.medium==='ethernet')return ethernetIcon(showValue);const d=stats[n]||{},level=d.bars,known=Number.isInteger(level)&&level>=1&&level<=4;const wrap=document.createElement('span'),bars=document.createElement('span');wrap.className='signal';bars.className='signal-bars';bars.dataset.level=known?level:'unknown';let title=known?d.rssi+' dBm · '+level+'/4 bars':(d.station_signal_raw!=null?'Camera reports signal '+d.station_signal_raw+' (scale unconfirmed)':signalReasons[d.signal_state]||'Checking Wi-Fi signal');wrap.title=title;wrap.setAttribute('aria-label',title);wrap.setAttribute('role','img');for(let i=1;i<=4;i++){let bar=document.createElement('i');if(known&&i<=level)bar.className='on';bars.append(bar)}wrap.append(bars);if((!known&&!compact)||showValue){let label=document.createElement('span');label.className=known?'signal-value':'signal-unknown';label.textContent=known?d.rssi+' dBm':'?';wrap.append(label)}return wrap}
 function rate(n,mode){const d=stats[n]?.[mode];return d?.kbps!=null?(d.kbps>=1000?(d.kbps/1000).toFixed(2)+' Mbps':Math.round(d.kbps)+' kbps')+(d.fps!=null?' · '+d.fps+' fps':d.measurement==='transport'?' · transport':''):d?.fps?d.fps+' fps':'—'}
 function latency(n){const d=stats[n];return d?.paused?'Camera disabled':!d?'Checking…':d.ping_ms==null?'No ping reply':d.ping_ms+' ms'}
 function previewStats(n,img){
@@ -493,7 +494,7 @@ function render(){
     row.className='cam'+(checked.has(n)?' active':'')+(n===selected?' focused':'');check.type='checkbox';check.checked=checked.has(n);check.disabled=busy;check.setAttribute('aria-label','Select '+n);check.onchange=()=>toggle(n,check.checked);
     body.className='cam-body';head.className='cam-head';t.textContent=channelName(n);t.title=channelName(n);head.append(t,monitorSignal(n));body.append(head);row.append(check,body);$('list').append(row);
   }
-  if(!enabled.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='No enabled cameras. Enable a camera in Device Manager.';$('list').append(empty)}
+  if(!enabled.length){const empty=document.createElement('p');empty.className='muted';empty.textContent=(globalThis.EagleI18n?.t('No enabled cameras. Enable a camera in Device Manager.')??'No enabled cameras. Enable a camera in Device Manager.');$('list').append(empty)}
   $('list').scrollTop=channelScroll;
   $('checkedCount').textContent=chosenNames().length+' selected';$('selectAll').disabled=busy||!enabled.length;$('clearAll').disabled=busy||!chosenNames().length;
   for(const [n,t] of tiles){t.sig.replaceChildren(signal(n));t.el.classList.toggle('focused',n===selected);if(t.rate)t.rate.textContent=previewStats(n,t.img)}
@@ -560,7 +561,7 @@ function ptzEnd(){
 }
 function ptzDeactivate(){
  ptzEnd();ptzPointer=null;ptzSector=null;ptzTarget='';ptzCaps=null;ptzRefresh.loading='';++ptzRequestId;
- if(page==='live'){$('ptzStatus').textContent='Select a camera.';ptzDraw()}
+ if(page==='live'){$('ptzStatus').textContent=(globalThis.EagleI18n?.t('Select a camera.')??'Select a camera.');ptzDraw()}
 }
 async function ptzRefresh(force=false){
  if(page!=='live'||currentRole==='viewer'||document.querySelector('.shell').classList.contains('closedChannels')){
@@ -773,7 +774,7 @@ let audioChannel='';
 function stopAudio(){
   for(const t of tiles.values())if(t.rtc)t.rtc.video.muted=true;
   audioChannel='';liveAudio.pause();liveAudio.removeAttribute('src');liveAudio.load();
-  for(const t of tiles.values())if(t.audioBtn){t.audioBtn.textContent='🔇';t.audioBtn.title='Unmute';t.audioBtn.setAttribute('aria-label','Unmute')}
+  for(const t of tiles.values())if(t.audioBtn){t.audioBtn.textContent='🔇';t.audioBtn.title=(globalThis.EagleI18n?.t('Unmute')??'Unmute');t.audioBtn.setAttribute('aria-label',(globalThis.EagleI18n?.t('Unmute')??'Unmute'))}
 }
 liveAudio.addEventListener('error',()=>{if(audioChannel){const t=tiles.get(audioChannel);stopAudio();if(t?.audioBtn)t.audioBtn.title='Audio unavailable'}});
 let rtcEnabled=false;
@@ -908,7 +909,7 @@ function makeTile(name){
   };
   modeBtn.ondblclick=e=>e.stopPropagation();
   const audioBtn=document.createElement('button');
-  audioBtn.textContent='🔇';audioBtn.title='Unmute';audioBtn.setAttribute('aria-label','Unmute');audioBtn.disabled=!live||!!stats[name]?.paused;
+  audioBtn.textContent='🔇';audioBtn.title=(globalThis.EagleI18n?.t('Unmute')??'Unmute');audioBtn.setAttribute('aria-label',(globalThis.EagleI18n?.t('Unmute')??'Unmute'));audioBtn.disabled=!live||!!stats[name]?.paused;
   audioBtn.onclick=e=>{
     e.stopPropagation();const was=audioChannel===name;stopAudio();if(was)return;
     if(rtcEnabled){
@@ -916,7 +917,7 @@ function makeTile(name){
       if(!current?.srcObject?.getAudioTracks().length){audioBtn.title='No WebRTC-compatible audio on this stream';return}
       current.volume=EagleWorkspaces.volume();current.muted=false;
     }
-    audioChannel=name;audioBtn.textContent='🔊';audioBtn.title='Mute';audioBtn.setAttribute('aria-label','Mute');
+    audioChannel=name;audioBtn.textContent='🔊';audioBtn.title=(globalThis.EagleI18n?.t('Mute')??'Mute');audioBtn.setAttribute('aria-label',(globalThis.EagleI18n?.t('Mute')??'Mute'));
     if(rtcEnabled)return;
     liveAudio.volume=EagleWorkspaces.volume();liveAudio.src='/api/'+name+'/audio-'+modeFor(name);
     liveAudio.play().catch(()=>{if(audioChannel===name){stopAudio();audioBtn.title='Audio unavailable'}});
@@ -980,10 +981,10 @@ function buildGrid(anchor){
   grid.classList.toggle('zoomed',!!zoomed);$('restoreGrid').hidden=!zoomed;
   updatePager(total,gridFirst);
   const variants=new Set((zoomed?[zoomed]:names).map(desiredRtc));
-  $('liveLabel').textContent=live?(variants.size>1?'Mixed streams':(modeFor(zoomed||names[0])==='main'?'Main stream':'Sub stream')):'Paused';
+  $('liveLabel').textContent=(globalThis.EagleI18n?.t(live?(variants.size>1?'Mixed streams':(modeFor(zoomed||names[0])==='main'?'Main stream':'Sub stream')):'Paused')??(live?(variants.size>1?'Mixed streams':(modeFor(zoomed||names[0])==='main'?'Main stream':'Sub stream')):'Paused'));
   if(!total){
     const p=document.createElement('p');p.className='grid-empty';
-    p.textContent=monitorNames(cameras,stats).length?'Select a camera in Device channels':'No enabled cameras. Enable a camera in Device Manager.';grid.append(p);return;
+    p.textContent=(globalThis.EagleI18n?.t(monitorNames(cameras,stats).length?'Select a camera in Device channels':'No enabled cameras. Enable a camera in Device Manager.')??(monitorNames(cameras,stats).length?'Select a camera in Device channels':'No enabled cameras. Enable a camera in Device Manager.'));grid.append(p);return;
   }
   if(live&&rtcEnabled)applyRtcZoom();
   else if(live&&!reuse)startGrid(zoomed?[zoomed]:names,gridEpoch);
@@ -1040,14 +1041,14 @@ document.addEventListener('fullscreenchange',syncFullscreen);
 async function startGrid(names,epoch){names=names.filter(n=>!stats[n]?.paused);if(epoch!==gridEpoch||!live||!names.length||document.hidden)return;const controller=new AbortController();gridController=controller;const mode=live;
   try{const r=await fetch('/api/grid?cams='+encodeURIComponent(names.join(','))+'&modes='+encodeURIComponent(names.map(modeFor).join(',')),{signal:controller.signal,cache:'no-store'});if(!r.ok)throw Error(r.status===503?'Preview busy':'Preview unavailable');if(!r.body)throw Error('Streaming preview not supported');const reader=r.body.getReader();let buf=new Uint8Array(0);
     while(epoch===gridEpoch){const {value,done}=await reader.read();if(done)break;const joined=new Uint8Array(buf.length+value.length);joined.set(buf);joined.set(value,buf.length);buf=joined;let offset=0;
-      while(buf.length-offset>=5){const i=buf[offset],len=new DataView(buf.buffer,buf.byteOffset+offset+1,4).getUint32(0);if(len>12*1024*1024)throw Error('Invalid preview frame');if(buf.length-offset<5+len)break;if(i!==255&&i<names.length&&len){const t=tiles.get(names[i]);if(t&&epoch===gridEpoch){const blob=new Blob([buf.slice(offset+5,offset+5+len)],{type:'image/jpeg'}),url=URL.createObjectURL(blob),old=t.url;t.url=url;t.img.src=url;if(old)URL.revokeObjectURL(old);t.last=Date.now();t.status.textContent='Live';t.status.classList.add('live')}}offset+=5+len}
-      buf=buf.slice(offset);for(const t of tiles.values())if(!t.rtc&&t.last&&Date.now()-t.last>6000){t.status.textContent='Reconnecting…';t.status.classList.remove('live')}
+      while(buf.length-offset>=5){const i=buf[offset],len=new DataView(buf.buffer,buf.byteOffset+offset+1,4).getUint32(0);if(len>12*1024*1024)throw Error('Invalid preview frame');if(buf.length-offset<5+len)break;if(i!==255&&i<names.length&&len){const t=tiles.get(names[i]);if(t&&epoch===gridEpoch){const blob=new Blob([buf.slice(offset+5,offset+5+len)],{type:'image/jpeg'}),url=URL.createObjectURL(blob),old=t.url;t.url=url;t.img.src=url;if(old)URL.revokeObjectURL(old);t.last=Date.now();t.status.textContent=(globalThis.EagleI18n?.t('Live')??'Live');t.status.classList.add('live')}}offset+=5+len}
+      buf=buf.slice(offset);for(const t of tiles.values())if(!t.rtc&&t.last&&Date.now()-t.last>6000){t.status.textContent=(globalThis.EagleI18n?.t('Reconnecting…')??'Reconnecting…');t.status.classList.remove('live')}
     }
   }catch(e){if(e.name==='AbortError'||epoch!==gridEpoch)return;for(const n of names){const t=tiles.get(n);if(!t||t.rtc)continue;t.status.textContent=e.message==='Preview busy'?'Preview busy':'Reconnecting…';t.status.classList.remove('live')}}finally{controller.abort();if(gridController===controller&&epoch===gridEpoch&&live&&page==='live'&&!document.hidden){gridTimer=setTimeout(()=>startGrid(names,epoch),1500)}}
 }
 function preview(mode){live=mode;streamModes.clear();adaptiveModes.clear();adaptiveCooldown.clear();$('liveAuto').classList.toggle('active',mode==='auto');$('liveLabel').textContent=mode?'Live · '+mode.toUpperCase():'Preview stopped';$('liveSub').classList.toggle('active',mode==='sub');$('liveMain').classList.toggle('active',mode==='main');buildGrid()}
 function copy(s){const t=document.createElement('textarea');t.value=s;document.body.append(t);t.select();document.execCommand('copy');t.remove()}
-async function settings(){if(!selected)return;const g=++seq,n=selected,s=stream;$('fields').replaceChildren();$('codec').textContent='';$('error').textContent='';$('notice').textContent='Reading settings…';$('mainTab').classList.toggle('active',s==='main');$('subTab').classList.toggle('active',s==='sub');try{let d=await api('/api/'+n+'/'+s);if(g!==seq)return;$('codec').textContent=d.settings.codecType+' · '+d.settings.resolution+' · '+s.toUpperCase();for(const k of ['frameRate','constantBitRate','keyFrameInterval','bitRateControlType','resolution']){let p=d.properties[k+'Property'];if(!p||p.mode!=='rw')continue;let l=document.createElement('label'),i=document.createElement(p.opt?'select':'input');l.textContent=({frameRate:'FPS',constantBitRate:'Bitrate (kbps)',keyFrameInterval:'Keyframe interval',bitRateControlType:'Bitrate mode',resolution:'Resolution'})[k];i.name=k;i.dataset.original=String(d.settings[k]);i.dataset.kind=typeof d.settings[k];if(p.opt){for(const v of p.opt){let o=document.createElement('option');o.value=v;o.textContent=v;i.append(o)}}else{i.type='number';i.min=p.min;i.max=p.max;i.required=true}i.value=d.settings[k];l.append(i);$('fields').append(l)}$('notice').textContent=''}catch(e){if(g===seq){error(e);$('notice').textContent=''}}}
+async function settings(){if(!selected)return;const g=++seq,n=selected,s=stream;$('fields').replaceChildren();$('codec').textContent='';$('error').textContent='';$('notice').textContent=(globalThis.EagleI18n?.t('Reading settings…')??'Reading settings…');$('mainTab').classList.toggle('active',s==='main');$('subTab').classList.toggle('active',s==='sub');try{let d=await api('/api/'+n+'/'+s);if(g!==seq)return;$('codec').textContent=d.settings.codecType+' · '+d.settings.resolution+' · '+s.toUpperCase();for(const k of ['frameRate','constantBitRate','keyFrameInterval','bitRateControlType','resolution']){let p=d.properties[k+'Property'];if(!p||p.mode!=='rw')continue;let l=document.createElement('label'),i=document.createElement(p.opt?'select':'input');l.textContent=({frameRate:'FPS',constantBitRate:'Bitrate (kbps)',keyFrameInterval:'Keyframe interval',bitRateControlType:'Bitrate mode',resolution:'Resolution'})[k];i.name=k;i.dataset.original=String(d.settings[k]);i.dataset.kind=typeof d.settings[k];if(p.opt){for(const v of p.opt){let o=document.createElement('option');o.value=v;o.textContent=v;i.append(o)}}else{i.type='number';i.min=p.min;i.max=p.max;i.required=true}i.value=d.settings[k];l.append(i);$('fields').append(l)}$('notice').textContent=''}catch(e){if(g===seq){error(e);$('notice').textContent=''}}}
 async function apply(action,data){const names=selected?[selected]:[];if(!names.length||busy)return;if(!confirm('Apply '+action+' to '+names.map(n=>n.toUpperCase()).join(', ')+'?'))return;busy=true;render();const buttons=[...$('detail').querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);$('results').textContent='Applying…';try{let d=await api('/api/'+names[0]+'/'+action,data);$('results').textContent=Object.entries(d).map(([n,r])=>n.toUpperCase()+': '+(r.ok?'OK — '+(typeof r.result==='object'?JSON.stringify(r.result):r.result):'FAILED — '+r.error)).join('\n')}catch(e){$('results').textContent=e.message}finally{busy=false;buttons.forEach(b=>b.disabled=false);render()}}
 $('mainTab').onclick=()=>{stream='main';settings()};$('subTab').onclick=()=>{stream='sub';settings()};$('liveAuto').onclick=()=>preview('auto');$('liveSub').onclick=()=>preview('sub');$('liveMain').onclick=()=>preview('main');$('stopLive').onclick=()=>preview('');
 $('settings').onsubmit=async e=>{e.preventDefault();let d={};for(const i of $('fields').querySelectorAll('input,select'))if(i.value!==i.dataset.original)d[i.name]=i.dataset.kind==='number'?Number(i.value):i.value;if(Object.keys(d).length){await apply(stream,d);settings()}};
@@ -1080,11 +1081,11 @@ if(role!=='admin'){
   $('config-discover').style.display='none';$('addCamera').hidden=true;
 
 }
-Eagle.role(role);EagleWorkspaces.role(role);for(const b of document.querySelectorAll('#page-settings [data-admin],#nvrSettings .settings-group-label'))b.hidden=role!=='admin';$('settingsDescription').textContent=role==='admin'?'Region, language, network, recording, AI and security':'Language and app installation';$('eSettings').querySelector('h3').textContent=role==='admin'?'Administration':'Settings';for(const b of document.querySelectorAll('[data-home]')){const n=b.dataset.home;if(role==='admin'&&n==='camera'&&!b.hasAttribute('data-pro-admin'))b.hidden=true;if(role!=='admin'&&(n==='system'||n==='account'||n==='security'||(role==='viewer'&&n==='camera')))b.style.display='none';}}
+Eagle.role(role);EagleWorkspaces.role(role);for(const b of document.querySelectorAll('#page-settings [data-admin],#nvrSettings .settings-group-label'))b.hidden=role!=='admin';$('settingsDescription').textContent=(globalThis.EagleI18n?.t(role==='admin'?'Region, language, network, recording, AI and security':'Language and app installation')??(role==='admin'?'Region, language, network, recording, AI and security':'Language and app installation'));$('eSettings').querySelector('h3').textContent=(globalThis.EagleI18n?.t(role==='admin'?'Administration':'Settings')??(role==='admin'?'Administration':'Settings'));for(const b of document.querySelectorAll('[data-home]')){const n=b.dataset.home;if(role==='admin'&&n==='camera'&&!b.hasAttribute('data-pro-admin'))b.hidden=true;if(role!=='admin'&&(n==='system'||n==='account'||n==='security'||(role==='viewer'&&n==='camera')))b.style.display='none';}}
 let editingUser=null;
 function closeUserEditor(){
   $('userForm').reset();$('userForm').hidden=true;editingUser=null;
-  for(const b of $('userRows').querySelectorAll('button[data-edit]')){b.textContent='Edit';b.setAttribute('aria-expanded','false')}
+  for(const b of $('userRows').querySelectorAll('button[data-edit]')){b.textContent=(globalThis.EagleI18n?.t('Edit')??'Edit');b.setAttribute('aria-expanded','false')}
 }
 function editUser(u){
   if(editingUser&&u&&editingUser.username===u.username&&!$('userForm').hidden){closeUserEditor();return}
@@ -1115,7 +1116,7 @@ async function loadUsers(){
      const td=document.createElement('td');td.textContent=v;tr.append(td)
    }
    const td=document.createElement('td'),edit=document.createElement('button'),del=document.createElement('button');
-   edit.textContent='Edit';edit.dataset.edit=u.username;edit.setAttribute('aria-expanded','false');edit.onclick=()=>editUser(u);del.textContent='Delete';
+   edit.textContent=(globalThis.EagleI18n?.t('Edit')??'Edit');edit.dataset.edit=u.username;edit.setAttribute('aria-expanded','false');edit.onclick=()=>editUser(u);del.textContent=(globalThis.EagleI18n?.t('Delete')??'Delete');
    del.onclick=()=>{$('deleteName').textContent=u.username;$('deleteConfirm').value='';$('deleteMsg').textContent='';$('deleteDialog').showModal()};
    td.append(edit);if(u.username!==$('signedName').textContent&&(!u.linux||u.managed))td.append(del);
    tr.append(td);rows.append(tr)
@@ -1175,7 +1176,7 @@ function renderSecuritySummary(d){
   $('securityFeedMatches').textContent=c.checked_at?c.potential_matches.toLocaleString():'—';
   $('securityFeedNote').textContent=c.error||'Potential matches require review against Debian backports. They are not confirmed vulnerabilities.';
 }
-async function loadSecurity(){const b=$('securityRefresh');b.disabled=true;$('securityStatus').textContent='Checking…';try{const d=await api('/api/security');renderSecuritySummary(d);$('securityRows').replaceChildren();for(const c of d.checks){const tr=document.createElement('tr');for(const [i,v] of [c.name,c.state.toUpperCase(),c.detail,c.recommendation].entries()){const td=document.createElement('td');if(i>=2){const d=document.createElement('div');d.className='security-short';d.textContent=v;d.title=v;td.append(d);if(i===2){const more=document.createElement('button');more.type='button';more.className='security-more';more.textContent='Details';more.onclick=()=>showSecurityReview(c);td.append(more)}}else if(i===1){const x=document.createElement('span');x.className='security-status-chip';x.dataset.state=c.state;x.textContent=v;td.append(x)}else td.textContent=v;tr.append(td)}const td=document.createElement('td');if(c.action){const b=document.createElement('button');b.textContent=c.button;b.onclick=()=>securityAction(c);td.append(b)}tr.append(td);for(const [i,cell] of [...tr.cells].entries())cell.dataset.col=['Check','Status','Details','Recommendation','Action'][i];$('securityRows').append(tr)}$('securityStatus').textContent='Last checked: '+new Date(d.checked_at).toLocaleString()}catch(e){$('securityStatus').textContent=e.message}finally{b.disabled=false}}
+async function loadSecurity(){const b=$('securityRefresh');b.disabled=true;$('securityStatus').textContent=(globalThis.EagleI18n?.t('Checking…')??'Checking…');try{const d=await api('/api/security');renderSecuritySummary(d);$('securityRows').replaceChildren();for(const c of d.checks){const tr=document.createElement('tr');for(const [i,v] of [c.name,c.state.toUpperCase(),c.detail,c.recommendation].entries()){const td=document.createElement('td');if(i>=2){const d=document.createElement('div');d.className='security-short';d.textContent=v;d.title=v;td.append(d);if(i===2){const more=document.createElement('button');more.type='button';more.className='security-more';more.textContent=(globalThis.EagleI18n?.t('Details')??'Details');more.onclick=()=>showSecurityReview(c);td.append(more)}}else if(i===1){const x=document.createElement('span');x.className='security-status-chip';x.dataset.state=c.state;x.textContent=v;td.append(x)}else td.textContent=v;tr.append(td)}const td=document.createElement('td');if(c.action){const b=document.createElement('button');b.textContent=c.button;b.onclick=()=>securityAction(c);td.append(b)}tr.append(td);for(const [i,cell] of [...tr.cells].entries())cell.dataset.col=['Check','Status','Details','Recommendation','Action'][i];$('securityRows').append(tr)}$('securityStatus').textContent='Last checked: '+new Date(d.checked_at).toLocaleString()}catch(e){$('securityStatus').textContent=e.message}finally{b.disabled=false}}
 $('securityRefresh').onclick=loadSecurity;
 let maintenanceView='checks';
 function maintenance(view,scan=false){
@@ -1327,7 +1328,7 @@ function showPage(name,view){
     GatewaySSH.leave();GatewayUpdates.leave();maintenanceView='checks';
   }
   if(name==='storage'||name==='ai'){
-    $('storageTitle').textContent=name==='ai'?'AI Settings':'Recording';
+    $('storageTitle').textContent=(globalThis.EagleI18n?.t(name==='ai'?'AI Settings':'Recording')??(name==='ai'?'AI Settings':'Recording'));
     $('storageDesc').textContent=name==='ai'?'Object detection on substreams; faces and plates use the main stream':'Main stream recording';
     $('page-storage').hidden=false;
   }
@@ -1388,7 +1389,7 @@ async function readImage(){
     }$('notice').textContent='';
   }catch(e){if(g===imageSeq){error(e);$('notice').textContent=''}}
 }
-async function readDevice(){if(!selected)return;const n=selected;$('deviceInfo').textContent='Reading…';try{const d=await api('/api/'+n+'/device');if(n===selected)$('deviceInfo').textContent=Object.entries(d).map(([k,v])=>k+': '+v).join(' · ')||'No device details reported'}catch(e){if(n===selected)$('deviceInfo').textContent=e.message}}
+async function readDevice(){if(!selected)return;const n=selected;$('deviceInfo').textContent=(globalThis.EagleI18n?.t('Reading…')??'Reading…');try{const d=await api('/api/'+n+'/device');if(n===selected)$('deviceInfo').textContent=Object.entries(d).map(([k,v])=>k+': '+v).join(' · ')||'No device details reported'}catch(e){if(n===selected)$('deviceInfo').textContent=e.message}}
 /* Consistent, small inline vector symbols for all primary navigation surfaces. */
 function menuSymbol(name){
  const symbols={
@@ -1680,14 +1681,14 @@ $('changeWarning').onclick=async()=>{
 function setProfile(info){
   channelNames=info.channelNames||{};
   $('changeWarning').hidden=!info.initialPassword;
-  const role=roleLabels[info.role]||info.role;
+  const role=globalThis.EagleI18n?.t(roleLabels[info.role]||info.role)??(roleLabels[info.role]||info.role);
   $('signedName').textContent=$('menuName').textContent=info.username;
   $('signedRole').textContent=$('menuRole').textContent=role;
   profileButton.setAttribute('aria-label','User Center · '+info.username+' · '+role);
   profileButton.title=info.username+' · '+role;
   $('manageAccounts').hidden=info.role!=='admin';
   $('accessNote').hidden=info.role==='admin';
-  $('accessNote').textContent=info.role==='operator'?'Live view, playback and camera controls':'Live view access';
+  $('accessNote').textContent=(globalThis.EagleI18n?.t(info.role==='operator'?'Live view, playback and camera controls':'Live view access')??(info.role==='operator'?'Live view, playback and camera controls':'Live view access'));
   profileButton.disabled=false;
 }
 function userMenuVisible(show){
