@@ -12,10 +12,28 @@ const GatewaySSH = (() => {
     el('sshState').textContent=message;
     el('sshState').dataset.state=kind;
   };
+  // Keep the terminal, its header, controls and footer inside the active
+  // viewport. The terminal remains manually resizable up to this limit.
+  function fitTerminalWindow(){
+    const pane=el('terminalPane'), consoleBox=el('sshConsole');
+    if(!pane||pane.hidden||!consoleBox||!consoleBox.getClientRects().length)return;
+    const footer=pane.querySelector('.ssh-footer');
+    const css=el=>el?getComputedStyle(el):null;
+    const px=(v)=>parseFloat(v)||0;
+    const footStyle=css(footer), paneStyle=css(pane), workspaceStyle=css(pane.closest('.workspace'));
+    const reserved=(footer?.getBoundingClientRect().height||0)+px(footStyle?.marginTop)+px(footStyle?.marginBottom)+px(paneStyle?.paddingBottom)+px(workspaceStyle?.paddingBottom)+6;
+    const viewport=Math.min(window.innerHeight,window.visualViewport?.height||window.innerHeight);
+    const top=consoleBox.getBoundingClientRect().top+window.scrollY;
+    const available=Math.max(100,Math.floor(viewport-top-reserved));
+    consoleBox.style.setProperty('--ssh-available-height',available+'px');
+  }
+  window.addEventListener('resize',fitTerminalWindow,{passive:true});
+  window.visualViewport?.addEventListener('resize',fitTerminalWindow,{passive:true});
   function buttons(busy){
     el('sshConnect').disabled=busy||!urlState||!urlState.key_matches||!!urlState.issue;
     el('sshMode').disabled=busy;
     el('sshDisconnect').disabled=!busy;
+    requestAnimationFrame(fitTerminalWindow);
   }
   const loadScript=src=>new Promise((resolve,reject)=>{
     const s=document.createElement('script');s.src='/webssh/'+src;

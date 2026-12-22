@@ -13,7 +13,7 @@
 #sshState::before {content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#859ebe;margin-right:9px}
 #sshState[data-state=connected]::before {background:#6cff82}
 #sshState[data-state=error]::before {background:#fb947f}
-#sshConsole {height:clamp(290px,56vh,820px);min-height:180px;max-height:85vh;padding:12px;overflow:hidden;position:relative;resize:vertical}
+#sshConsole {height:var(--ssh-available-height,clamp(120px,calc(100dvh - 350px),820px));min-height:100px;max-height:var(--ssh-available-height,clamp(120px,calc(100dvh - 350px),820px));padding:12px;overflow:hidden;position:relative;resize:vertical}
 #sshPlaceholder {color:var(--linux-terminal-fg);padding:12px;font-family:var(--linux-terminal-font)}
 #sshConsole .xterm {height:100%;background:transparent}
 #sshConsole .xterm-viewport {background:transparent!important}
@@ -24,8 +24,6 @@
 .ssh-card {min-width:0}
 .ssh-card p {margin:10px 0;color:#485f7b}
 .ssh-card output {padding:8px 9px;background:#eff4fa;border-radius:4px;overflow-wrap:anywhere;color:#233e62}
-#sshPublic {display:block;width:50%;max-width:100%;min-width:min(260px,100%);padding:12px 14px;color:var(--linux-terminal-key)!important;caret-color:var(--linux-terminal-key);resize:vertical}
+#sshPublic {display:block;width:100%;height:47px;min-height:42px;max-width:100%;padding:8px 14px;color:var(--linux-terminal-key)!important;caret-color:var(--linux-terminal-key);resize:vertical}
 #sshPublic::selection{background:#367bf0;color:#ffffff}
 @media(max-width:920px){.system-grid.system-general-grid{grid-template-columns:minmax(0,1fr)}}
-
-@media(max-width:760px){#sshPublic{width:100%;min-width:0}}
