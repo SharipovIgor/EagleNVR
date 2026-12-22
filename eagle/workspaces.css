@@ -340,3 +340,10 @@ dialog .form-actions,dialog .bar{flex-wrap:wrap}
 .smart-search-note,.smart-search-form .pro-status{font-size:12px;line-height:1.45;margin:0;color:var(--muted)}
 .smart-search-form .bar{justify-content:flex-end;margin:0}
 @media(max-width:700px){.smart-search-dialog{padding:15px}}
+
+/* Keep the count on the same center line as both AI navigation buttons. */
+@media(min-width:701px){
+ #page-events .event-overview-toolbar{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr);align-items:center}
+ #page-events .event-overview-tabs{align-items:center;align-self:center}
+ #page-events #evStatus{display:flex;align-items:center;justify-content:flex-end;align-self:center;min-height:48px;line-height:1.2;margin:0}
+}
