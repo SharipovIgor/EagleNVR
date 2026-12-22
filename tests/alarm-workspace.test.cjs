@@ -43,7 +43,7 @@ function fake(ruleCount){
  const rule={id:'r1',name:'Gate',camera:'cam1',enabled:true,kind:'line',classes:['person'],points:[[.5,.1],[.5,.9]],direction:'both',confidence:60,min_area:.002,cooldown:30,dwell:5,schedule:Array(7).fill('1'.repeat(24)),browser_sound:false};
  const alarm={id:'a',at:Date.now()/1000,camera:'cam1',rule_name:'Gate',kind:'line',label:'person',score:91,acknowledged:false};
  const document={hidden:false,getElementById:id=>root.id===id?root:root.querySelector('#'+id),createElement:t=>new E(t),createElementNS:(_ns,t)=>{const e=new E(t);e.namespaceURI=_ns;return e}};
- const context={document,cameras:{cam1:'test'},stats:{},channelName:n=>n,monitorNames:()=>['cam1'],currentRole:'admin',page:'alarm',URLSearchParams,clearInterval(){},setInterval(){return 1},
+ const context={EagleRegional:require("../eagle/regional.js"),document,cameras:{cam1:'test'},stats:{},channelName:n=>n,monitorNames:()=>['cam1'],currentRole:'admin',page:'alarm',URLSearchParams,clearInterval(){},setInterval(){return 1},
    api:async(path,data)=>{calls.push({path,data});if(path==='/api/eagle/alarm-settings')return{armed:true,rules:ruleCount?[rule]:[]};if(path==='/api/eagle/system-alarms')return[{at:1,source:'storage',event:'storage_smart_warning',level:'warning',detail:'test'}];if(path.startsWith('/api/eagle/alarms?'))return[alarm];return{ok:true};},
    EagleDisplay:{Audio:class{constructor(){this.settings={alarmEnabled:false}}}},confirm:()=>true};
  const workspaces=vm.runInNewContext(source+';EagleWorkspaces',context);

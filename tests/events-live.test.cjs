@@ -93,7 +93,7 @@ test('camera appearances split into separate time-bounded chains',()=>{
 
 test('date navigation uses local calendar days, including month/year boundaries',()=>{
  const a=source.indexOf('  function localDay('),b=source.indexOf('  function prepareDate(',a);
- const {shiftDay}=vm.runInNewContext(source.slice(a,b)+';({shiftDay});',{});
+ const {shiftDay}=vm.runInNewContext(source.slice(a,b)+';({shiftDay});',{EagleRegional:require('../eagle/regional.js')});
  assert.equal(shiftDay('2026-12-22',-1),'2026-12-21');
  assert.equal(shiftDay('2027-01-01',-1),'2026-12-31');
  assert.equal(shiftDay('2026-12-31',1),'2027-01-01');
@@ -111,7 +111,7 @@ test('portrait card offers explicit profile creation and library recognition del
 test('controlled calendar builds correct days, marks future dates and closes on select',()=>{
  const a=source.indexOf('  function localDay('),b=source.indexOf('  function prepareDate(',a);
  const x=source.indexOf('  function calendarCells('),y=source.indexOf('  function closeDatePopover(',x);
- const cells=vm.runInNewContext(source.slice(a,b)+source.slice(x,y)+';calendarCells;',{});
+ const cells=vm.runInNewContext(source.slice(a,b)+source.slice(x,y)+';calendarCells;',{EagleRegional:require('../eagle/regional.js')});
  const feb=cells(2028,1,'2028-02-15').filter(Boolean);
  assert.equal(feb.length,29);assert.equal(feb[14].future,false);assert.equal(feb[15].future,true);
  assert.ok(source.includes("field.value=value;closeDatePopover(true);field.dispatchEvent"));
