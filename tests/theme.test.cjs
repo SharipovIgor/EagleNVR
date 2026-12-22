@@ -60,3 +60,9 @@ test('The American bald eagle mark is shared by header and app icon, and overvie
  for(const label of ['PERSON','CAR','PET'])assert.ok(html.includes('>'+label+'</text>'));
  assert.match(css,/\[data-theme=liquid\] \.e-city\{[^}]*--det-outline:/);
 });
+
+test('Overview depicts a fictional number plate with its own detection corners',()=>{
+ const html=fs.readFileSync('web.html','utf8');
+ assert.match(html,/EGL 01<\/text>/);
+ assert.match(html,/class="hero-plate-box"[^>]*stroke="#ffdc65"/);
+});

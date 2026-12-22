@@ -128,3 +128,6 @@ html[data-theme=liquid]{
 .e-city .hero-label{fill:var(--det-label)}
 :root[data-theme=dark] .e-city{--cam-body-top:#e7edf5;--cam-body-mid:#acbfd2;--cam-body-bottom:#7288a1;--det-outline:#80c4d7;--det-object:#9fb4c9}
 :root[data-theme=liquid] .e-city{--cam-body-top:#fff;--cam-body-mid:#e2edf8;--cam-body-bottom:#96acc6;--det-outline:#3482a7;--det-object:#6687aa;--det-label-bg:#d2e5f6;--det-label:#204e73;--optic-lens-top:#51789d;--optic-lens-mid:#274663;--optic-lens-bottom:#162d45}
+
+:root[data-theme=liquid] .hero-plate-box{stroke:#ad700a}
+:root[data-theme=dark] .hero-plate-box{stroke:#ffe18a}
