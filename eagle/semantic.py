@@ -47,7 +47,7 @@ Q=queue.Queue(maxsize=2)
 last={}
 def submit(cam,volume,at):
     c=config()
-    if not c['enabled'] or cam not in c['channels'] or at-last.get(cam,0)<c['interval']:return
+    if not c['enabled'] or cam in state.policy()['paused'] or cam not in c['channels'] or at-last.get(cam,0)<c['interval']:return
     try:Q.put_nowait((cam,volume,at));last[cam]=at
     except queue.Full:pass
 def worker(log):
@@ -55,7 +55,7 @@ def worker(log):
         cam,volume,at=Q.get()
         try:
             c=config()
-            if not c['enabled'] or cam not in c['channels']:continue
+            if not c['enabled'] or cam in state.policy()['paused'] or cam not in c['channels']:continue
             day=time.strftime('%Y-%m-%d',time.gmtime());usage=db.read('eagle-semantic-usage.json',{})
             n=usage.get('count',0) if usage.get('day')==day else 0
             if n>=c['limit']:continue
@@ -65,7 +65,7 @@ def worker(log):
                 if result.returncode==0 and result.stdout:frames.append(base64.b64encode(result.stdout).decode())
                 if i<2:time.sleep(2)
             if not frames:continue
-            if config()!=c:continue
+            if config()!=c or cam in state.policy()['paused']:continue
             db.save('eagle-semantic-usage.json',dict(day=day,count=n+1))
             description=request(c,frames)
             log(volume,cam,dict(label='semantic',score=0,description=description),at)

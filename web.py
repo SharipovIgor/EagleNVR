@@ -295,8 +295,8 @@ def onvif_network(name,action,data):
             if actual['gateway']!=entry['gw']:client.gateway(entry['gw'])
             if client.network()['gateway']!=entry['gw']:raise ValueError('Gateway not confirmed.')
             streams=universal.urls(target,dict(username=auth[0],password=auth[1],**client.streams()))
-            for url in set(streams.values()):universal.probe(url)
-            universal.store(name,streams)
+            info=universal.verify_streams(streams)
+            universal.store(name,streams,info)
             doc['cameras'][name]=target
             identity['endpoint']=entry['device']
             save('cameras.json',doc)
@@ -542,8 +542,13 @@ def legacy_medium(ip,mac):
 def status():
     external=read('stream-sources.json',{})
     identities=read('cameras.json',{}).get('identities',{})
+    from eagle import state
+    policy=state.policy();health=state.status()
+    paused=set(policy['paused']);alerts=health.get('signal_alerts',{});tamper=health.get('tamper_alerts',{})
     def one(item):
         n,ip=item
+        if n in paused:
+            return n,{'protocol':identities.get(n,{}).get('protocol','rtsp' if n in external else 'netsdk'),'ip':ip,'paused':True,'signal_state':'paused','main':{'state':'paused'},'sub':{'state':'paused'}}
         try:
             p=subprocess.run(['ping','-n','-c','1','-W','2',ip],capture_output=True,text=True,timeout=3)
             m=re.search(r'time[=<]([\d.]+)',p.stdout);lat=float(m.group(1)) if m else None
@@ -561,7 +566,7 @@ def status():
             medium=legacy_medium(ip,mac)
         if medium=='ethernet':wireless.update(ssid=None,rssi=None,bars=None,signal_state='ok')
         wireless['medium']=medium
-        return n,{'protocol':info.get('protocol','rtsp' if n in external else 'netsdk'),'ip':ip,'ping_ms':lat,'mac':mac,**wireless,'main':stream_status(n+'_main'),'sub':stream_status(n+'_sub')}
+        return n,{'protocol':info.get('protocol','rtsp' if n in external else 'netsdk'),'ip':ip,'ping_ms':lat,'mac':mac,**wireless,'main':stream_status(n+'_main'),'sub':stream_status(n+'_sub'),'paused':False,'signal_alarm':alerts.get(n),'tamper_alarm':tamper.get(n)}
     with ThreadPoolExecutor(max_workers=8) as ex:return dict(ex.map(one,cams().items()))
 def add(ip,user,password,options=None):
     ip=camera_address(ip)
@@ -598,7 +603,7 @@ def add(ip,user,password,options=None):
             if 'frameRate' not in commission.sdk(conn,'/NetSDK/Video/encode/channel/'+ch,(user,password),timeout=8):
                 raise ValueError('NetSDK video settings unavailable.')
     else:
-        from universal import urls,probe
+        from universal import urls,verify_streams
         spec={**options,'protocol':protocol,'username':user,'password':password}
         if protocol=='onvif':
             if not mac:raise ValueError('Camera MAC unavailable. Search again.')
@@ -613,7 +618,7 @@ def add(ip,user,password,options=None):
                 except (ValueError,OSError):pass
             spec={**spec,'main':'','sub':'',**client.streams()}
         streams=urls(ip,spec)
-        for url in set(streams.values()):probe(url)
+        info=verify_streams(streams)
     if mac:link.verify(dev,ip,mac)
     doc=read('cameras.json',{'cameras':{}})
     channels=doc['cameras']
@@ -623,7 +628,7 @@ def add(ip,user,password,options=None):
     name='cam'+str(max([int(k[3:]) for k in set(channels)|set(doc.get('retired',{})) if re.fullmatch(r'cam[0-9]+',k)]+[0])+1)
     if streams:
         from universal import store
-        store(name,streams)
+        store(name,streams,info)
     else:save_camera_auth(ip,user,password)
     channels[name]=ip
     existing[name]={'medium':medium,'mac':mac,'protocol':protocol,'serial':serial}
@@ -643,16 +648,16 @@ def remove_camera(data):
     # Stop recording/detection before unregistering the path. Reserve the old
     # channel ID so an unrelated new camera cannot inherit the archived footage.
     cfg=state.policy()
-    for field in ('record','detect','disabled'):
+    for field in ('record','detect','disabled','paused'):
         cfg[field]=[n for n in cfg[field] if n!=name]
-    for field in ('recording_modes','schedules'):cfg[field].pop(name,None)
+    for field in ('recording_modes','schedules','motion_masks'):cfg[field].pop(name,None)
     state.validate(cfg,channels)
     save('eagle.json',cfg)
     doc.setdefault('retired',{})[name]={'ip':ip,'removed':int(time.time())}
     channels.pop(name)
     doc.setdefault('identities',{}).pop(name,None)
     save('cameras.json',doc)
-    for filename in ('stream-sources.json','network-pending.json'):
+    for filename in ('stream-sources.json','stream-source-info.json','network-pending.json'):
         records=read(filename,{})
         if name in records:records.pop(name);save(filename,records)
     if ip not in channels.values():
@@ -798,6 +803,8 @@ class Handler(BaseHTTPRequestHandler):
                 start,count=AUTH_FAILURES.get(key,(now,0));AUTH_FAILURES[key]=(start,count+1)
         self.send_response(401);self.send_header('WWW-Authenticate','Basic realm="Eagle AI NVR"');self.send_header('Content-Length','0');self.end_headers();return False
     def live(self,name,stream):
+        from eagle import state
+        if name in state.policy()['paused']:return self.reply({'error':'Camera paused'},409)
         if not reserve_previews(1):return self.reply({'error':'Preview limit reached'},503)
         p=upstream=None
         try:
@@ -816,6 +823,8 @@ class Handler(BaseHTTPRequestHandler):
             stop_preview_process(p);stop_preview_process(upstream)
             release_previews(1)
     def live_audio(self,name,stream):
+        from eagle import state
+        if name in state.policy()['paused']:return self.reply({'error':'Camera paused'},409)
         if name not in cams():return self.reply({'error':'Unknown camera'},404)
         if not reserve_previews(1):return self.reply({'error':'Preview limit reached'},503)
         p=None
@@ -844,8 +853,10 @@ class Handler(BaseHTTPRequestHandler):
         size=len(names)
         fps=8 if size<=2 else 5 if size<=4 else 3 if size<=16 else 1
         def worker(i,name):
+            from eagle import state
+            if name in state.policy()['paused']:return
             if stop.wait(i*min(.15,4/size)):return
-            while not stop.is_set():
+            while not stop.is_set() and name not in state.policy()['paused']:
                 p=upstream=None
                 try:
                     p,upstream=preview_process(name,modes[i],fps)
@@ -1004,7 +1015,8 @@ class Handler(BaseHTTPRequestHandler):
             try:webssh.origin(self,required=True)
             except webssh.Problem:return self.reply({'error':'Invalid origin'},403)
         if self.path.startswith('/api/whep/'):
-            return whep.handle(self,cams(),webssh.origin,webssh.Problem)
+            from eagle import state
+            return whep.handle(self,{k:v for k,v in cams().items() if k not in state.policy()['paused']},webssh.origin,webssh.Problem)
         if self.path=='/logout':
             try:webssh.origin(self,required=True)
             except webssh.Problem:return self.reply({'error':'Invalid origin'},403)
@@ -1145,8 +1157,8 @@ class Handler(BaseHTTPRequestHandler):
                             client=registered_onvif(name,ip,(u,p))
                             client.info()
                             streams=universal.urls(ip,dict(username=u,password=p,**client.streams()))
-                            for url in set(streams.values()):universal.probe(url)
-                            universal.store(name,streams)
+                            info=universal.verify_streams(streams)
+                            universal.store(name,streams,info)
                             return 'Verified. Saved for next stream connection.'
                         client=registered_onvif(name,ip)
                         if action=='image':return client.imaging(data)

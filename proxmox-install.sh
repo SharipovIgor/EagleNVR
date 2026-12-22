@@ -3,10 +3,10 @@ set -euo pipefail
 [[ $EUID == 0 ]] || { echo 'Run as root on Proxmox VE'; exit 1; }
 for cmd in pct pvesm pveam pvesh; do command -v "$cmd" >/dev/null; done
 base=$(cd "$(dirname "$0")" && pwd)
-archive="$base/eagle-ai-nvr-1.0.1-lxc.tar.gz"
+archive="$base/eagle-ai-nvr-1.0.2-lxc.tar.gz"
 checksum="$archive.sha256"
 [[ -f $archive && -f $checksum ]] || { echo "Place the matching archive and SHA-256 file beside this script."; exit 1; }
-[[ "$(<"$checksum")" =~ ^([0-9a-f]{64})[[:space:]]+eagle-ai-nvr-1\.0\.1-lxc\.tar\.gz$ ]] || { echo 'Invalid checksum file'; exit 1; }
+[[ "$(<"$checksum")" =~ ^([0-9a-f]{64})[[:space:]]+eagle-ai-nvr-1\.0\.2-lxc\.tar\.gz$ ]] || { echo 'Invalid checksum file'; exit 1; }
 expected=${BASH_REMATCH[1]}
 actual=$(sha256sum "$archive")
 [[ "${actual%% *}" == "$expected" ]] || { echo 'Archive checksum mismatch'; exit 1; }
@@ -51,7 +51,7 @@ pct create "$ctid" "$templates:vztmpl/$template" "${args[@]}"
 pct start "$ctid"
 pct push "$ctid" "$archive" /root/eagle-release.tar.gz
 pct exec "$ctid" -- tar -xzf /root/eagle-release.tar.gz -C /root
-pct exec "$ctid" -- env EAGLE_CORAL_TEST_RUNTIME="$test_runtime" bash /root/eagle-ai-nvr-1.0.1-lxc/install-lxc.sh
+pct exec "$ctid" -- env EAGLE_CORAL_TEST_RUNTIME="$test_runtime" bash /root/eagle-ai-nvr-1.0.2-lxc/install-lxc.sh
 if [[ -n $coral_node ]];then
     uid=$(pct exec "$ctid" -- id -u eagle-nvr)
     gid=$(pct exec "$ctid" -- id -g eagle-nvr)

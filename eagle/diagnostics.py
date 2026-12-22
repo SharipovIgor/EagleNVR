@@ -1,5 +1,5 @@
 """Bounded, structured recorder diagnostics. Never log credentials or raw URLs."""
-import contextlib, datetime, ipaddress, json, os, socket, sqlite3, time
+import contextlib, datetime, ipaddress, json, os, re, socket, sqlite3, time
 from pathlib import Path
 import credentials as db
 
@@ -38,6 +38,8 @@ def log(source,event,detail='',level='info'):
     """Call only with curated, non-secret messages; failures must not stop recording."""
     source=str(source)[:80]; event=str(event)[:80];detail=' '.join(str(detail).split())[:240]
     try:
+        channel=re.match(r'^(cam[1-9][0-9]*)(?:_|$)',source)
+        if channel and channel[1] in db.read('eagle.json',{}).get('paused',[]):return
         cfg=settings(); now=time.time()
         with connection() as con:
             con.execute('INSERT INTO events(at,level,source,event,detail) VALUES(?,?,?,?,?)',(now,level,source,event,detail))
@@ -76,7 +78,7 @@ def resources():
             args=(p/'cmdline').read_bytes().split(b'\0')
             if not args:continue
             exe=Path(os.fsdecode(args[0])).name
-            label=next((v for marker,v in [(b'bridge.py','Camera bridges'),(b'eagle.ai','AI worker'),(b'web.py','Web service'),(b'eaglectl.py','Recorder controller')] if marker in args),None)
+            label=next((v for marker,v in [(b'bridge.py','Camera bridges'),(b'eagle.ai','AI worker'),(b'eagle.deferred','Archive recognition'),(b'web.py','Web service'),(b'eaglectl.py','Recorder controller')] if marker in args),None)
             if not label and exe in ('ffmpeg','ffprobe','mediamtx'):label=exe
             if not label:continue
             rss=int((p/'statm').read_text().split()[1])*os.sysconf('SC_PAGE_SIZE')

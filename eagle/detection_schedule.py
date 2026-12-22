@@ -14,13 +14,27 @@ def enrichment_labels(labels, objects):
     return {kind for kind in set(labels) & ENRICHMENTS if present.intersection(HELPERS[kind])}
 
 
-def motion_regions(np, frame, previous, sensitivity):
+def motion_mask(np, rectangles):
+    """Boolean 60x60 inclusion grid; rectangles are x0,y0,x1,y1 percentages."""
+    included=np.ones((60,60),dtype=bool)
+    for x0,y0,x1,y1 in rectangles:
+        included[y0*60//100:(y1*60+99)//100,x0*60//100:(x1*60+99)//100]=False
+    return included
+
+
+def motion_delta(np,frame,previous,sensitivity,included=None):
+    delta=frame-previous
+    active=delta if included is None else delta[included]
+    if not active.size:return np.zeros(frame.shape,dtype=bool)
+    changed=np.abs(delta-np.median(active))>max(7,32-sensitivity*.22)
+    return changed if included is None else changed&included
+
+
+def motion_regions(np, frame, previous, sensitivity, included=None):
     """Small local changes also matter; ignore uniform exposure shifts."""
     if previous is None:
         return False
-    delta = frame - previous
-    delta -= np.median(delta)
-    changed = np.abs(delta) > max(7, 32 - sensitivity * .22)
+    changed = motion_delta(np,frame,previous,sensitivity,included)
     # Overlapping windows avoid losing small targets at the edges of a tile.
     # A local 2.5% change corresponds to 4 cells in a 12x12 window.
     limit = max(3, round(9 - sensitivity * .1))

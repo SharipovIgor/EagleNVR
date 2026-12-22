@@ -368,6 +368,9 @@ def dispatch(h,web):
                     if not isinstance(h.connection,ssl.SSLSocket):return h.reply({'error':'Use HTTPS.'},403)
                     return h.reply(identities.change(data))
                 if path=='/api/eagle/backup':return archive(h,data,web)
+                if path=='/api/eagle/settings' and data.get('action')=='verify-native-rtsp':
+                    import universal
+                    return h.reply(universal.verify_registered(data.get('camera'),state.cameras()))
                 if path=='/api/eagle/settings' and data.get('action')=='osd':return h.reply(overlay(data))
                 if path=='/api/eagle/settings' and data.get('action')=='channel-name':return h.reply(channel_name(data))
                 if path=='/api/eagle/settings' and data.get('action')=='mount-device':return h.reply(mount_device(data))

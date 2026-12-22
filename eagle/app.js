@@ -16,6 +16,65 @@ const Eagle=(()=>{
   let run=0,timer,lock=false,verified='',installPrompt;
   const secretFields=['eAdmin','ePhrase','eRepeat'];
   const wipe=()=>{for(const key of secretFields)el(key).value=''};
+  async function maskStill(cam,dest){
+    if(!window.RTCPeerConnection)throw Error('WebRTC is unavailable.');
+    const pc=new RTCPeerConnection({iceServers:[]}),abort=new AbortController();
+    const video=node('video');video.muted=true;video.defaultMuted=true;video.autoplay=true;video.playsInline=true;
+    video.style.position='fixed';video.style.left='-10000px';document.body.append(video);
+    let loc='',deadline=setTimeout(()=>abort.abort(),12000),timer;
+    try{
+      const stream=new MediaStream();video.srcObject=stream;
+      pc.addEventListener('track',e=>stream.addTrack(e.track));
+      pc.addTransceiver('video',{direction:'recvonly'});
+      await pc.setLocalDescription(await pc.createOffer());
+      await iceReady(pc);
+      const r=await fetch('/api/whep/'+cam+'/sub',{method:'POST',headers:{'Content-Type':'application/sdp','X-Camera-Panel':'1'},body:pc.localDescription.sdp,signal:abort.signal});
+      if(!r.ok)throw Error('Substream is unavailable.');
+      loc=r.headers.get('Location')||'';
+      if(!/^\/api\/whep\/stop\/[A-Za-z0-9_-]{32}$/.test(loc)){loc='';throw Error('Invalid preview session.')}
+      await pc.setRemoteDescription({type:'answer',sdp:await r.text()});
+      await Promise.race([(async()=>{await video.play();while(!abort.signal.aborted&&(!video.videoWidth||video.readyState<2))await new Promise(resolve=>setTimeout(resolve,100));if(abort.signal.aborted)throw Error('Preview stopped')})(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('No video frame.')),6500)})]);
+      dest.getContext('2d').drawImage(video,0,0,dest.width,dest.height);
+    }finally{
+      clearTimeout(timer);clearTimeout(deadline);abort.abort();pc.close();video.srcObject=null;video.remove();
+      if(loc)fetch(loc,{method:'POST',headers:{'X-Camera-Panel':'1'},keepalive:true}).catch(()=>{});
+    }
+  }
+  function motionEditor(cam,initial){
+    const details=node('details','','motion-editor'),summary=node('summary','Motion masks');
+    const still=node('canvas'),canvas=node('canvas');let ctx=null;
+    const ensure=()=>{if(!ctx){still.width=canvas.width=640;still.height=canvas.height=360;ctx=canvas.getContext('2d')}};
+    canvas.style.width='100%';canvas.style.maxWidth='640px';canvas.style.touchAction='none';canvas.style.border='1px solid #536170';
+    canvas.setAttribute('aria-label','Draw up to eight motion exclusion rectangles');
+    let masks=(initial||[]).map(r=>r.slice()),begin=null,pending=null,hasStill=false;
+    const info=node('small'),load=node('button','Capture Sub frame'),undo=node('button','Undo'),clear=node('button','Clear masks');
+    const coords=node('input');coords.type='text';coords.placeholder='x0,y0,x1,y1 (0–100)';coords.setAttribute('aria-label','Motion mask coordinates');
+    const add=node('button','Add coordinates');
+    for(const b of [load,undo,clear,add])b.type='button';
+    const draw=()=>{
+      ensure();
+      if(hasStill)ctx.drawImage(still,0,0);else{ctx.fillStyle='#202b35';ctx.fillRect(0,0,640,360);ctx.fillStyle='#b8c7d4';ctx.font='18px sans-serif';ctx.fillText('Capture a frame to align motion masks',18,28);}
+      for(const [x,y,X,Y] of [...masks,...(pending?[pending]:[])]){
+        ctx.fillStyle='rgba(220,55,45,.36)';ctx.strokeStyle='#ef6555';ctx.lineWidth=2;
+        ctx.fillRect(x*6.4,y*3.6,(X-x)*6.4,(Y-y)*3.6);ctx.strokeRect(x*6.4,y*3.6,(X-x)*6.4,(Y-y)*3.6);
+      }
+      info.textContent=masks.length+' / 8 exclusion masks';undo.disabled=!masks.length;clear.disabled=!masks.length;add.disabled=masks.length>=8;
+    };
+    const point=e=>{const b=canvas.getBoundingClientRect();return [Math.max(0,Math.min(100,Math.round((e.clientX-b.left)*100/b.width))),Math.max(0,Math.min(100,Math.round((e.clientY-b.top)*100/b.height)))]};
+    const rect=(a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];
+    const valid=r=>r.length===4&&r.every(v=>Number.isInteger(v)&&v>=0&&v<=100)&&r[0]<r[2]&&r[1]<r[3];
+    canvas.onpointerdown=e=>{if(masks.length>=8)return;begin=point(e);canvas.setPointerCapture(e.pointerId);e.preventDefault()};
+    canvas.onpointermove=e=>{if(begin){pending=rect(begin,point(e));draw()}};
+    canvas.onpointerup=e=>{if(begin){const r=rect(begin,point(e));if(valid(r)&&masks.length<8)masks.push(r);begin=pending=null;draw()}};
+    canvas.onpointercancel=()=>{begin=pending=null;draw()};
+    undo.onclick=()=>{masks.pop();draw()};clear.onclick=()=>{masks=[];draw()};
+    add.onclick=()=>{const r=coords.value.trim().split(',').map(x=>Number(x.trim()));if(valid(r)&&masks.length<8){masks.push(r);coords.value='';draw()}else info.textContent='Enter four integer coordinates, x0 < x1 and y0 < y1.'};
+    load.onclick=async()=>{ensure();load.disabled=true;load.textContent='Connecting…';try{await maskStill(cam,still);hasStill=true;draw();load.textContent='Refresh Sub frame'}catch(e){load.textContent='Capture Sub frame';info.textContent=e.message}finally{load.disabled=false}};
+    const bar=node('div','','bar');bar.append(load,undo,clear);
+    const inputbar=node('div','','bar');inputbar.append(coords,add);
+    details.append(summary,node('p','Drag red rectangles over motion to ignore. Objects in masked regions can still appear in a periodic or other motion-triggered AI scan. Masks also affect motion recording.','e-note'),bar,canvas,inputbar,info);details.ontoggle=()=>{if(details.open)draw()};
+    return {element:details,value:()=>masks.map(r=>r.slice())};
+  }
   function role(r){
     const hide=selector=>document.querySelectorAll(selector).forEach(n=>n.hidden=true);
     if(r!=='admin')hide('#eSettings,#eRecBox,#eAiBox,[data-config=streams]');
@@ -70,7 +129,15 @@ const Eagle=(()=>{
       const title=node('div','','e-row');title.append(node('strong',channelName(cam)+'  ·  '+cameras[cam]));
       const sw=toggle(title,'Main + Sub',enabled,box=>switchStream(box,cam));
       sw.setAttribute('aria-label',cam+' RTSP');
-      row.append(title,node('small',!live.online?'Service unavailable':published.has(cam)?'Published':!enabled?'Disabled for this channel':!cfg.rtsp?'Server off · channel selection saved':'Not published'));
+      row.append(title,node('small',cfg.paused?.includes(cam)?'Paused · no stream, recording or AI':!live.online?'Service unavailable':published.has(cam)?'Published':!enabled?'Disabled for this channel':!cfg.rtsp?'Server off · channel selection saved':'Not published'));
+      if(cfg.paused?.includes(cam))sw.disabled=true;
+      const native=(live.direct_ingest||[]).filter(path=>path.startsWith(cam+'_'));
+      const fallback=(live.native_fallback||[]).filter(path=>path.startsWith(cam+'_'));
+      if(native.length)row.append(node('small','Native RTSP: '+native.map(x=>x.split('_').pop().toUpperCase()).join(', ')+' · no bridge process'));
+      if(fallback.length)row.append(node('small','Compatibility bridge: '+fallback.map(x=>x.split('_').pop().toUpperCase()).join(', ')));
+      if(['rtsp','onvif','hikvision','dahua','samsung','axis','reolink','xiongmai'].includes(stats[cam]?.protocol)){
+        const verify=node('button','Verify native RTSP');verify.type='button';verify.onclick=async()=>{verify.disabled=true;try{const r=await setting({action:'verify-native-rtsp',camera:cam});verify.textContent=r.native.length?'Verified · applying':'Compatibility bridge required';}catch(e){verify.textContent='Retry verification';el('rtspInfo').textContent=e.message}finally{verify.disabled=false}};row.append(verify);
+      }
       for(const mode of ['main','sub']){
         const line=node('div','','e-link'),link=node('code','rtsp://'+(d.outputIP||location.hostname)+':8554/'+cam+'_'+mode),btn=node('button','Copy');
         btn.disabled=!published.has(cam);btn.onclick=async()=>{
@@ -202,7 +269,7 @@ const Eagle=(()=>{
       };renderModels().catch(e=>el('aiModelStatus').textContent=e.message);
     }
     el('recChannels').replaceChildren();
-    const channelConfig={};
+    const channelConfig={},maskConfig={};
     for(const name of names()){
       const row=node('div','','e-row e-channel');
       row.append(node('strong',channelName(name)+'  ·  '+cameras[name]));
@@ -212,6 +279,7 @@ const Eagle=(()=>{
         box.setAttribute('aria-label',name+' '+label);
       }
       row.append(switches);
+      if(ai){maskConfig[name]=motionEditor(name,cfg.motion_masks?.[name]);row.append(maskConfig[name].element)}
       if(!ai){
         const fields=node('div','','record-channel-fields');
         const mode=node('select');for(const [label,v] of [['Continuous','continuous'],['Weekly schedule','schedule'],['Motion','motion'],['AI event','ai']])mode.add(new Option(label,v));
@@ -245,7 +313,7 @@ const Eagle=(()=>{
       if(!ai&&days>0&&(days!==cfg.days||poolChanged)&&!confirm('Automatically delete video recordings older than '+days+' days on active recording paths?'))return;
       el('recSave').disabled=true;
       try{
-        const next=await setting(ai?{action:'recording',detect:values('#recChannels input[name=detect]'),labels:values('#recClasses input'),threshold:Number(el('recConfidence').value),engine:el('recEngine').value}:{action:'recording',record:values('#recChannels input[name=record]'),storage_pool:pool,days,segment:Number(el('recSegment').value),
+        const next=await setting(ai?{action:'recording',detect:values('#recChannels input[name=detect]'),labels:values('#recClasses input'),threshold:Number(el('recConfidence').value),engine:el('recEngine').value,motion_masks:Object.fromEntries(Object.entries(maskConfig).map(([n,m])=>[n,m.value()]))}:{action:'recording',record:values('#recChannels input[name=record]'),storage_pool:pool,days,segment:Number(el('recSegment').value),
           event_hold:Number(el('recHold').value),motion_sensitivity:Number(el('recMotion').value),overwrite:el('recOverwrite').value==='overwrite',
           recording_modes:Object.fromEntries(Object.entries(channelConfig).map(([n,c])=>[n,c.mode.value])),
           schedules:Object.fromEntries(Object.entries(channelConfig).map(([n,c])=>[n,c.cells.map(row=>row.map(box=>box.checked?'1':'0').join(''))]))});

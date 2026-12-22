@@ -150,7 +150,7 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <section id="page-camera" class="page" hidden><div class="page-head"><div><h2>Camera configuration</h2><p>Manage registered channels and camera parameters</p></div></div>
 <div class="panel">
 <div id="config-discover" class="config-block" hidden><h3>Discovered devices</h3><p id="searchStatus" class="muted">Run a search to discover cameras on the network.</p><div class="table-scroll"><table class="device-table"><thead><tr><th>Select</th><th>IP address</th><th>MAC address</th><th>Model / Serial</th><th>Protocol / Status</th><th>Action</th></tr></thead><tbody id="foundRows"></tbody></table></div><div class="bar"><button id="searchCameras" class="primary">Search cameras</button><button id="addFound" disabled>Add selected</button></div></div>
-<div id="config-registration" class="config-block"><h3>Registered devices</h3><div class="table-scroll"><table class="device-table"><thead><tr><th>Channel</th><th>Status</th><th>IP address</th><th>MAC address</th><th>Connection</th><th>Operation</th></tr></thead><tbody id="registeredRows"></tbody></table></div><p class="note-row" id="registeredCount"></p><div class="bar"><button id="addCamera">Manual Add</button><button id="refreshRegistered">Refresh status</button></div></div>
+<div id="config-registration" class="config-block"><h3>Registered devices</h3><div class="table-scroll"><table class="device-table"><thead><tr><th>Channel</th><th>Enabled</th><th>Status</th><th>IP address</th><th>MAC address</th><th>Connection</th><th>Operation</th></tr></thead><tbody id="registeredRows"></tbody></table></div><p class="note-row" id="registeredCount"></p><div class="bar"><button id="addCamera">Manual Add</button><button id="refreshRegistered">Refresh status</button></div></div>
 <div id="detail" hidden><div class="panel-body" id="referenceBar"><div class="bar"><button id="deviceBack">‹ Device Manager</button><strong id="configCameraName"></strong></div><div class="selection-note" id="selectionNote"></div><form id="channelNameForm" class="channel-name-form"><label>Channel name<input id="channelNameInput" maxlength="48" placeholder="Camera name"></label><button type="submit" class="primary">Save name</button><span id="channelNameStatus" role="status"></span></form><nav class="camera-settings-tabs" aria-label="Camera settings"><button type="button" data-config="connection">Username &amp; Password</button><button type="button" data-config="network">Network</button><button type="button" data-config="encode">Video Settings</button><button type="button" data-config="image">Image Settings</button><button type="button" data-config="time">Date &amp; Time</button><button type="button" data-config="osd">OSD</button></nav></div>
 <div class="config-block" id="config-osd" hidden><h3>Live View OSD</h3><p class="e-note">Overlay on this recorder only. Recordings and camera firmware stay unchanged.</p>
 <form id="osdForm"><div class="fields"><label>Channel label<input id="osdTitle" maxlength="48" placeholder="Camera name"></label><label>Position<select id="osdPosition"><option value="left">Top left</option><option value="center">Top center</option></select></label></div>
@@ -372,9 +372,9 @@ function ethernetIcon(showValue){
   path.setAttribute('d','M3 4h18v12h-4v4H7v-4H3z M7 4v5m3-5v5m4-5v5m3-5v5 M10 16h4');
   icon.append(path);wrap.append(icon);if(showValue)wrap.append('Ethernet');return wrap
 }
-function signal(n,showValue=false){if(stats[n]?.medium==='ethernet')return ethernetIcon(showValue);const d=stats[n]||{},level=d.bars,known=Number.isInteger(level)&&level>=1&&level<=4;const wrap=document.createElement('span'),bars=document.createElement('span');wrap.className='signal';bars.className='signal-bars';bars.dataset.level=known?level:'unknown';let title=known?d.rssi+' dBm · '+level+'/4 bars':(d.station_signal_raw!=null?'Camera reports signal '+d.station_signal_raw+' (scale unconfirmed)':signalReasons[d.signal_state]||'Checking Wi-Fi signal');wrap.title=title;wrap.setAttribute('aria-label',title);wrap.setAttribute('role','img');for(let i=1;i<=4;i++){let bar=document.createElement('i');if(known&&i<=level)bar.className='on';bars.append(bar)}wrap.append(bars);if(!known||showValue){let label=document.createElement('span');label.className=known?'signal-value':'signal-unknown';label.textContent=known?d.rssi+' dBm':'?';wrap.append(label)}return wrap}
-function rate(n,mode){const d=stats[n]?.[mode];return d?.kbps!=null?(d.kbps>=1000?(d.kbps/1000).toFixed(2)+' Mbps':Math.round(d.kbps)+' kbps')+' · '+d.fps+' fps':d?.fps?d.fps+' fps':'—'}
-function latency(n){const d=stats[n];return !d?'Checking…':d.ping_ms==null?'No ping reply':d.ping_ms+' ms'}
+function signal(n,showValue=false){if(stats[n]?.paused){const b=document.createElement('span');b.className='signal';b.textContent='Paused';return b}if(stats[n]?.signal_alarm||stats[n]?.tamper_alarm){const b=document.createElement('span');b.className='signal';b.style.color='#f08364';b.textContent=stats[n].signal_alarm?'Signal lost':'Lens alert';return b}if(stats[n]?.medium==='ethernet')return ethernetIcon(showValue);const d=stats[n]||{},level=d.bars,known=Number.isInteger(level)&&level>=1&&level<=4;const wrap=document.createElement('span'),bars=document.createElement('span');wrap.className='signal';bars.className='signal-bars';bars.dataset.level=known?level:'unknown';let title=known?d.rssi+' dBm · '+level+'/4 bars':(d.station_signal_raw!=null?'Camera reports signal '+d.station_signal_raw+' (scale unconfirmed)':signalReasons[d.signal_state]||'Checking Wi-Fi signal');wrap.title=title;wrap.setAttribute('aria-label',title);wrap.setAttribute('role','img');for(let i=1;i<=4;i++){let bar=document.createElement('i');if(known&&i<=level)bar.className='on';bars.append(bar)}wrap.append(bars);if(!known||showValue){let label=document.createElement('span');label.className=known?'signal-value':'signal-unknown';label.textContent=known?d.rssi+' dBm':'?';wrap.append(label)}return wrap}
+function rate(n,mode){const d=stats[n]?.[mode];return d?.kbps!=null?(d.kbps>=1000?(d.kbps/1000).toFixed(2)+' Mbps':Math.round(d.kbps)+' kbps')+(d.fps!=null?' · '+d.fps+' fps':d.measurement==='transport'?' · transport':''):d?.fps?d.fps+' fps':'—'}
+function latency(n){const d=stats[n];return d?.paused?'Camera paused':!d?'Checking…':d.ping_ms==null?'No ping reply':d.ping_ms+' ms'}
 function previewStats(n,img){
   const size=img.naturalWidth?img.naturalWidth+'×'+img.naturalHeight+' · ':'';
   return size+rate(n,modeFor(n));
@@ -392,7 +392,7 @@ function render(){
   renderTables();renderReference();
   const reason=Object.values(stats).find(d=>d.signal_state&&d.signal_state!=='ok')?.signal_state,help=$('signalHelp');help.hidden=!reason;help.textContent=reason?signalReasons[reason]||'Wi-Fi measurements unavailable':'';
 }
-async function refreshStatus(){try{stats=await api('/api/status');render()}catch(e){error(e)}}
+async function refreshStatus(){try{const before=JSON.stringify(Object.keys(stats).filter(n=>stats[n]?.paused));stats=await api('/api/status');render();const after=JSON.stringify(Object.keys(stats).filter(n=>stats[n]?.paused));if(before!==after&&page==='live'){if(!rtcEnabled)activeGridKey='';buildGrid()}}catch(e){error(e)}}
 function focus(n){if(!checked.has(n)||busy||n===selected)return;selected=n;++seq;++imageSeq;$('clock').textContent='';$('camPass').value='';render();if(page==='camera')loadConfig()}
 const wall=$('videoWall'),grid=$('videoGrid');
 const chosenNames=()=>Object.keys(cameras).filter(n=>checked.has(n)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
@@ -580,6 +580,8 @@ function applyRtcZoom(){
   }
   const epoch=gridEpoch;
   for(const [name,t] of tiles){
+    if(stats[name]?.paused){stopRtc(t.pendingRtc);stopRtc(t.rtc);t.pendingRtc=t.rtc=null;failedRtc.delete(name);t.status.textContent='Camera paused';t.status.classList.remove('live');t.modeBtn.disabled=t.audioBtn.disabled=true;continue}
+    t.modeBtn.disabled=t.audioBtn.disabled=false;
     if(live==='auto'&&mobilePreview()&&zoomed&&zoomed!==name){
       stopRtc(t.pendingRtc);stopRtc(t.rtc);t.pendingRtc=t.rtc=null;
       continue;
@@ -620,13 +622,13 @@ function makeTile(name){
   head.className='tile-head';label.textContent=channelName(name);sig.append(signal(name));
   const actions=document.createElement('span'),modeBtn=document.createElement('button');
   actions.className='tile-actions';modeBtn.textContent=modeFor(name)==='main'?'M':'S';
-  modeBtn.title='Switch stream · '+name.toUpperCase();modeBtn.setAttribute('aria-label',modeBtn.title);modeBtn.disabled=!live;
+  modeBtn.title='Switch stream · '+name.toUpperCase();modeBtn.setAttribute('aria-label',modeBtn.title);modeBtn.disabled=!live||!!stats[name]?.paused;
   modeBtn.onclick=e=>{
     e.stopPropagation();if(live==='auto'&&streamModes.has(name)){streamModes.delete(name);adaptiveModes.delete(name)}else streamModes.set(name,modeFor(name)==='main'?'sub':'main');buildGrid();
   };
   modeBtn.ondblclick=e=>e.stopPropagation();
   const audioBtn=document.createElement('button');
-  audioBtn.textContent='🔇';audioBtn.title='Unmute';audioBtn.setAttribute('aria-label','Unmute');audioBtn.disabled=!live;
+  audioBtn.textContent='🔇';audioBtn.title='Unmute';audioBtn.setAttribute('aria-label','Unmute');audioBtn.disabled=!live||!!stats[name]?.paused;
   audioBtn.onclick=e=>{
     e.stopPropagation();const was=audioChannel===name;stopAudio();if(was)return;
     if(rtcEnabled){
@@ -647,7 +649,7 @@ function makeTile(name){
     modeBtn.title=(modeFor(name)==='main'?'Main':'Sub')+' · '+img.naturalWidth+'×'+img.naturalHeight+' · Switch stream';
   };
   flow.className='tile-rate';flow.textContent=rate(name,modeFor(name));
-  status.className='tile-status';status.textContent=live?'Connecting…':'Stopped';
+  status.className='tile-status';status.textContent=stats[name]?.paused?'Camera paused':live?'Connecting…':'Stopped';
   el.append(img,head,status,flow);paintOverlay(name,label);
   el.onclick=()=>focus(name);
   el.ondblclick=e=>{e.preventDefault();toggleZoom(name)};
@@ -755,7 +757,7 @@ $('fullScreen').onclick=async()=>{
   try{await wall.requestFullscreen()}catch{setExpanded(true)}
 };
 document.addEventListener('fullscreenchange',syncFullscreen);
-async function startGrid(names,epoch){if(epoch!==gridEpoch||!live)return;const controller=new AbortController();gridController=controller;const mode=live;
+async function startGrid(names,epoch){names=names.filter(n=>!stats[n]?.paused);if(epoch!==gridEpoch||!live||!names.length)return;const controller=new AbortController();gridController=controller;const mode=live;
   try{const r=await fetch('/api/grid?cams='+encodeURIComponent(names.join(','))+'&modes='+encodeURIComponent(names.map(modeFor).join(',')),{signal:controller.signal,cache:'no-store'});if(!r.ok)throw Error(r.status===503?'Preview busy':'Preview unavailable');if(!r.body)throw Error('Streaming preview not supported');const reader=r.body.getReader();let buf=new Uint8Array(0);
     while(epoch===gridEpoch){const {value,done}=await reader.read();if(done)break;const joined=new Uint8Array(buf.length+value.length);joined.set(buf);joined.set(value,buf.length);buf=joined;let offset=0;
       while(buf.length-offset>=5){const i=buf[offset],len=new DataView(buf.buffer,buf.byteOffset+offset+1,4).getUint32(0);if(len>12*1024*1024)throw Error('Invalid preview frame');if(buf.length-offset<5+len)break;if(i!==255&&i<names.length&&len){const t=tiles.get(names[i]);if(t&&epoch===gridEpoch){const blob=new Blob([buf.slice(offset+5,offset+5+len)],{type:'image/jpeg'}),url=URL.createObjectURL(blob),old=t.url;t.url=url;t.img.src=url;if(old)URL.revokeObjectURL(old);t.last=Date.now();t.status.textContent='Live';t.status.classList.add('live')}}offset+=5+len}
@@ -910,6 +912,7 @@ function renderReference(){
   $('detail').hidden=['registration','discover'].includes(configTab)||!selected;$('referenceBar').hidden=false;$('noSelection').hidden=['registration','discover'].includes(configTab)||!!selected;
 }
 const receiving=d=>d?.kbps>0||d?.state==="receiving"&&d?.fps>0;
+const cameraEnablePending=new Set();
 function renderTables(){
   let online=0,streams=0,total=0;const reg=$('registeredRows'),health=$('healthRows');reg.replaceChildren();health.replaceChildren();
   function cell(row,value){let c=document.createElement('td');if(typeof value==='object'&&value!==null)c.append(value);else c.textContent=value??'—';row.append(c)}
@@ -935,7 +938,22 @@ function renderTables(){
       };
       btn.append(del);
     }
-    for(const v of [channelName(n),a||b?'Receiving':stats[n]?'No video':'Checking…',ip,d.mac||'—',signal(n,true),btn])cell(r,v);reg.append(r);
+    const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=!!stats[n]&&!d.paused;
+    enabled.disabled=currentRole!=='admin'||busy||!stats[n]||cameraEnablePending.has(n);
+    enabled.setAttribute('aria-label','Enabled '+channelName(n));enabled.title='Control camera streaming, recording and AI';
+    enabled.onchange=async()=>{
+      if(cameraEnablePending.has(n))return;
+      const desired=enabled.checked;cameraEnablePending.add(n);enabled.disabled=true;
+      try{
+        const c=await api('/api/eagle/settings',{action:'camera-active',camera:n,enabled:desired});
+        if(stats[n]){stats[n].paused=(c.paused||[]).includes(n);if(stats[n].paused){stats[n].main={state:'paused'};stats[n].sub={state:'paused'};stats[n].signal_alarm=null;stats[n].tamper_alarm=null}}
+        await refreshStatus();
+      }catch(err){alert(err.message)}finally{cameraEnablePending.delete(n);renderTables()}
+    };
+    const stateText=d.paused?'Paused':d.signal_alarm?'Signal lost':a||b?'Receiving':stats[n]?'No video':'Checking…';
+    const values=[channelName(n),enabled,stateText,ip,d.mac||'—',signal(n,true),btn];
+    const labels=['Channel','Enabled','Status','IP address','MAC address','Connection','Operation'];
+    values.forEach((v,i)=>{cell(r,v);r.lastElementChild.dataset.col=labels[i]});reg.append(r);
     const gaps=[d.main?.max_gap_ms,d.sub?.max_gap_ms].filter(Number.isFinite);
     for(const v of [channelName(n),d.ssid||'—',signal(n,true),latency(n),rate(n,'main'),rate(n,'sub'),gaps.length?Math.round(Math.max(...gaps))+' ms':'—'])cell(h,v);health.append(h);
   }

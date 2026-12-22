@@ -26,6 +26,9 @@ def run():
     child=None
     archive_worker=None
     archive_restart=0
+    archive_notices={}
+    archive_notice_check=0
+    archive_queue={}
     prev=None
     last_active=set()
     last_storage=None
@@ -50,7 +53,7 @@ def run():
                 cfg=state.policy()
                 names=state.cameras()
                 state.validate(cfg,names)
-                ai={k:cfg[k] for k in ('detect','threshold','volume','labels','engine','record','recording_modes','storage_pool','motion_sensitivity','event_hold')}
+                ai={k:cfg[k] for k in ('detect','threshold','volume','labels','engine','record','recording_modes','storage_pool','motion_sensitivity','event_hold','motion_masks','paused')}
                 if cfg['engine']=='auto' and state.worker_channels(cfg):
                     now_mono=time.monotonic()
                     if now_mono>=next_coral_scan:
@@ -94,10 +97,15 @@ def run():
                 report['recognition']={}
                 report['enrichment_queue']={}
                 if kinds and set(state.worker_channels(cfg)).intersection(cfg['record']):
+                    if time.monotonic()>=archive_notice_check:
+                        archive_notice_check=time.monotonic()+3
+                        deferred.apply_notices(cfg['record'],archive_notices,time.time())
+                        try:archive_queue=deferred.queue_stats(time.time())
+                        except (OSError,sqlite3.Error,state.Error):archive_queue={}
                     if (archive_worker is None or archive_worker.poll() is not None) and time.monotonic()>=archive_restart:
                         archive_restart=time.monotonic()+6
                         # A busy index must not interrupt recording or restart MediaMTX.
-                        try:pending=deferred.has_pending()
+                        try:pending=deferred.has_due(time.time())
                         except (OSError,sqlite3.Error,state.Error):pending=False
                         if pending:
                             exe=db.ROOT/'.ai-venv/bin/python3'
@@ -110,12 +118,15 @@ def run():
                     if archive_worker and archive_worker.poll() is None and 0<=time.time()-archive.get('at',0)<60:
                         report['recognition']=archive.get('recognition',{})
                         report['enrichment_queue']=archive.get('queue',{})
-                    else:report['recognition']={k:'Waiting for recorded events' for k in kinds}
+                    else:
+                        report['enrichment_queue']=archive_queue
+                        report['recognition']={k:('Waiting for recording segment' if archive_queue.get('pending') else 'Waiting for recorded events') for k in kinds}
                 else:
                     media.stop(archive_worker)
                     archive_worker=None
                     archive_restart=0
                     report['recognition']={k:'Recording required' for k in kinds} if cfg['detect'] else {}
+                report['tamper_alerts']={}
                 report['ai_pipeline']={}
                 report['ai_decode']={}
                 report['ai_engine_note']=''
@@ -141,6 +152,7 @@ def run():
                         if time.time()-ai_status.get('at',0)<10:
                             report['ai_pipeline']=ai_status.get('pipeline',{})
                             report['ai_decode']=ai_status.get('decode',{})
+                            report['tamper_alerts']=ai_status.get('tamper',{})
                     else:report['ai']='AI offline · check runtime, device and volume'
                 db.save('eagle-status.json',{**report,'at':time.time()})
             except Exception:

@@ -20,7 +20,8 @@ LOOKBACK = 900              # Covers the longest supported recording segment.
 MIN_DELAY = 12
 JOB_TTL = 900
 MAX_PENDING = 256
-IDLE_EXIT = 180
+IDLE_EXIT = 60
+MODEL_IDLE = 45
 FRAME_OFFSETS = (.15, 1.25, 2.5, 3.85, 5.15)
 ACTIONS = {'face':recognition.Faces,'license_plate':recognition.Plates}
 gpu_retry = 0
@@ -39,7 +40,7 @@ class Job:
 
 
 def accepts(cfg,cam,at):
-    if cam not in cfg['record'] or cam in cfg['disabled']:
+    if cam not in cfg['record'] or cam in cfg['paused']:
         return False
     return state.mode(cfg,cam) != 'schedule' or state.scheduled(cfg,cam,at)
 
@@ -48,7 +49,7 @@ def submit(cfg,cam,volume,event,at):
     kind=next((kind for kind,labels in HELPERS.items()
                if event['label'] in labels and kind in cfg['labels']),None)
     event_id=event.get('event_id')
-    if not kind or not accepts(cfg,cam,at) or not identities.valid_id(event_id):
+    if not kind or not accepts(cfg,cam,at) or cam in state.policy()['paused'] or not identities.valid_id(event_id):
         return False
     with identities.index(timeout=.08) as c:
         # Bound persisted work even across repeated starts; preserve base events.
@@ -66,6 +67,33 @@ def has_pending():
             "select 1 from enrichment_jobs where status='pending' limit 1").fetchone())
 
 
+def has_due(now):
+    """A sleeping worker is only restarted once some persisted job needs work."""
+    with identities.index(False,timeout=.08) as c:
+        return c is not None and bool(c.execute(
+            "select 1 from enrichment_jobs where status='pending' and (next_try<=? or deadline<=?) limit 1",(now,now)).fetchone())
+
+
+def apply_notices(channels,seen,now):
+    """Wake relevant retry slots once the corresponding segment has been closed."""
+    for cam in channels:
+        if not state.CHANNEL.fullmatch(cam):continue
+        marker=db.ROOT/('.eagle-archive-ready-'+cam)
+        try:
+            st=marker.lstat()
+            if not stat.S_ISREG(st.st_mode) or st.st_size>1024 or seen.get(cam)==st.st_mtime_ns:continue
+            event=json.loads(marker.read_text())
+            start,closed=float(event['start']),float(event['closed'])
+            if not 0<=closed-start<=1200 or closed>now+5:continue
+            with identities.index(False,timeout=.08) as c:
+                if c is not None:
+                    c.execute("""update enrichment_jobs set next_try=min(next_try,max(captured+?,?))
+                                 where status='pending' and camera=? and captured>=? and captured<=?""",
+                              (MIN_DELAY,closed+5,cam,start-6,closed))
+            seen[cam]=st.st_mtime_ns
+        except (OSError,ValueError,KeyError,TypeError,sqlite3.Error,state.Error):continue
+
+
 def ready(now):
     with identities.index() as c:
         c.execute("""update enrichment_jobs set status='no_footage'
@@ -80,6 +108,8 @@ def ready(now):
 
 
 def finish(job,status,result=None,crop=b'',vector=None):
+    if job.camera in state.policy()['paused']:
+        status,result='disabled',None
     with identities.index() as c:
         c.execute('begin immediate')
         if not c.execute("select 1 from enrichment_jobs where id=? and status='pending'",(job.id,)).fetchone():
@@ -93,10 +123,10 @@ def finish(job,status,result=None,crop=b'',vector=None):
         c.execute('update enrichment_jobs set status=? where id=?',(status,job.id))
 
 
-def retry(job,now):
+def retry(job,now,waiting_for_segment=False):
     with identities.index() as c:
         c.execute("""update enrichment_jobs set next_try=?
-                     where id=? and status='pending'""",(now+max(12,min(30,(now-job.captured)/4)),job.id))
+                     where id=? and status='pending'""",(now+(max(30,min(60,(now-job.captured)/4)) if waiting_for_segment else max(12,min(30,(now-job.captured)/4))),job.id))
 
 
 def events(cam,volume,begin,end):
@@ -203,7 +233,7 @@ def analyze(job,cfg,load,now):
     choices=[(target,sources(job.camera,[job.volume,*state.pool(cfg)],target,now))
              for target in (job.captured+offset for offset in FRAME_OFFSETS)]
     if sum(candidate is not None for _,candidate in choices)<2:
-        retry(job,now)
+        retry(job,now,waiting_for_segment=True)
         return
     engine=load(job.kind)
     if engine is None:
@@ -238,6 +268,7 @@ def run():
     engines={}
     status={}
     cooldown={}
+    last_use={}
     last_cleanup=0
     last_job=time.monotonic()
 
@@ -250,6 +281,7 @@ def run():
                 cooldown[kind]=time.monotonic()+90
                 status[kind]='Unavailable: check recognition model or dependencies'
                 diagnostics.log('ai','archive_recognition_unavailable',kind+' · '+type(exc).__name__,'warning')
+        if kind in engines:last_use[kind]=time.monotonic()
         return engines.get(kind)
 
     # The runtime is the single supervisor; a lock also prevents a manual duplicate.
@@ -264,16 +296,19 @@ def run():
             try:
                 cfg=state.policy()
                 kinds=set(cfg['labels'])&set(ACTIONS)
-                for kind in set(engines)-kinds:engines.pop(kind,None)
+                for kind in tuple(engines):
+                    if kind not in kinds or started-last_use.get(kind,started)>=MODEL_IDLE:
+                        engines.pop(kind,None);last_use.pop(kind,None)
+                        status[kind]='Waiting for recorded events'
                 # Avoid an SQLite write every idle poll if no database has ever been created.
                 job=ready(now) if (db.ROOT/'recognition-index.sqlite3').exists() else None
                 if job is not None:
                     last_job=started
                     if (job.kind not in kinds or job.camera not in state.cameras()
-                            or job.camera in cfg['disabled']):
+                            or job.camera in cfg['paused']):
                         finish(job,'disabled')
                     else:analyze(job,cfg,load,now)
-                elif started-last_job>=IDLE_EXIT and not has_pending():
+                elif started-last_job>=IDLE_EXIT and not has_due(now):
                     return  # Process exit releases model pools and working memory.
                 if started-last_cleanup>5:
                     last_cleanup=started

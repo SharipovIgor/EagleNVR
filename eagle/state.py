@@ -17,7 +17,8 @@ RECORD_MODES=('continuous','schedule','motion','ai')
 CLASSES=('person','car','truck','bus','bicycle','motorcycle','pet','face','license_plate')
 DEFAULT = dict(rtsp=True, disabled=[], volume='', record=[], detect=[], engine='auto',
                threshold=60, labels=['person','car','truck','pet','face','license_plate'], days=0, segment=60,
-               recording_modes={},storage_pool=[],schedules={},event_hold=30,motion_sensitivity=50,overwrite=False)
+               recording_modes={},storage_pool=[],schedules={},event_hold=30,motion_sensitivity=50,overwrite=False,
+               motion_masks={},recognition_configured=False,paused=[])
 RUNTIME_VARS=('WEB_BIND','WEB_PORT','WEB_HTTPS_PORT','WEB_ALLOWED_NET','CAMERA_NET',
               'CAMERA_DISCOVERY_NETS','EAGLE_MEDIA_MODE','EAGLE_WEBRTC','WEBSSH_HOST','WEBSSH_USER','WEBSSH_PORT',
               'WEBSSH_HOST_KEY_FILE','WEBSSH_ENABLED')
@@ -96,7 +97,7 @@ def scheduled(c,cam,now=None):
 
 
 def worker_channels(c):
-    return sorted(set(c['detect'])|{cam for cam in c['record'] if mode(c,cam) in ('ai','motion')})
+    return sorted((set(c['detect'])|{cam for cam in c['record'] if mode(c,cam) in ('ai','motion')})-set(c['paused']))
 
 
 def active_channels(c,signals=None,now=None):
@@ -105,6 +106,7 @@ def active_channels(c,signals=None,now=None):
     fresh=0<=now-signals.get('at',0)<10
     out=[]
     for cam in c['record']:
+        if cam in c['paused']:continue
         m=mode(c,cam)
         if m=='continuous' or (m=='schedule' and scheduled(c,cam,now)):
             out.append(cam)
@@ -122,14 +124,21 @@ def validate(c,channels):
     if type(c['segment'])!=int or c['segment'] not in (60,300,600):raise Error('Select a 1, 5 or 10 minute recording segment.')
     if type(c['days'])!=int or not 0<=c['days']<=365 or type(c['threshold'])!=int or not 25<=c['threshold']<=99:
         raise Error('Check retention and AI confidence.')
-    for key in ('disabled','record','detect','labels'):
+    for key in ('disabled','paused','record','detect','labels'):
         values=c[key]
         if (not isinstance(values,list) or any(not isinstance(n,str) for n in values)
                 or len(values)!=len(set(values)) or not set(values)<=set(CLASSES if key=='labels' else channels)):
             raise Error('Invalid channel or object class.')
-    for field in ('recording_modes','schedules'):
+    for field in ('recording_modes','schedules','motion_masks'):
         d=c[field]
         if not isinstance(d,dict) or not set(d)<=set(channels):raise Error('Invalid channel settings.')
+    if type(c['recognition_configured'])!=bool:raise Error('Invalid recognition settings.')
+    for rectangles in c['motion_masks'].values():
+        if not isinstance(rectangles,list) or len(rectangles)>8:raise Error('Use at most eight motion masks per camera.')
+        for box in rectangles:
+            if (not isinstance(box,list) or len(box)!=4 or any(type(x)!=int or not 0<=x<=100 for x in box)
+                    or box[0]>=box[2] or box[1]>=box[3]):
+                raise Error('Motion masks must be rectangles in 0–100 percent coordinates.')
     if any(v not in RECORD_MODES for v in c['recording_modes'].values()):raise Error('Choose a recording mode.')
     volumes=c['storage_pool']
     if not isinstance(volumes,list) or any(not isinstance(v,str) or not VOLUME.fullmatch(v) for v in volumes) or len(set(volumes))!=len(volumes):raise Error('Choose valid recording pool disks.')
@@ -224,8 +233,15 @@ def change(data):
             else:blocked.add(name)
             c['disabled']=sorted(blocked)
         else:raise Error('Unknown channel.')
+    elif data.get('action')=='camera-active':
+        name=data.get('camera');enabled=data.get('enabled')
+        if name not in cameras() or type(enabled)!=bool:raise Error('Choose a registered camera and active state.')
+        paused=set(c['paused'])
+        if enabled:paused.discard(name)
+        else:paused.add(name)
+        c['paused']=sorted(paused)
     elif data.get('action')=='recording':
-        for k in ('record','detect','volume','days','threshold','engine','labels','segment','recording_modes','storage_pool','schedules','event_hold','motion_sensitivity','overwrite'):
+        for k in ('record','detect','volume','days','threshold','engine','labels','segment','recording_modes','storage_pool','schedules','event_hold','motion_sensitivity','overwrite','motion_masks'):
             if k in data:c[k]=data[k]
         if 'labels' in data:c['recognition_configured']=True
         if 'storage_pool' in data:

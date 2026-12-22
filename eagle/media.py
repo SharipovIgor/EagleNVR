@@ -17,6 +17,7 @@ import yaml
 
 import credentials as db
 from . import state
+from .signal_health import SignalGate
 from .transport import WHEP_PORT,webrtc_enabled
 
 PRIVATE=18554
@@ -31,16 +32,21 @@ def paths(names):
     return [n+'_'+s for n in names for s in ('main','sub')]
 
 
-def private_config(names,policy,prefix=None,bridge=True,*,warm_main=()):
+def private_config(names,policy,prefix=None,bridge=True,*,warm_main=(),native=None):
     cfg=dict(COMMON,rtspAddress='127.0.0.1:'+str(PRIVATE),paths={},authInternalUsers=[
         dict(user='any',ips=LOCAL,permissions=[dict(action='publish'),dict(action='read')])])
     main_on=set(policy['record']) | set(warm_main)
     sub_on=set(state.worker_channels(policy))
     for name in names:
+        if name in policy.get('paused',[]):continue
         for mode in ('main','sub'):
             tag=name+'_'+mode
             item={}
-            if bridge and name in (main_on if mode=='main' else sub_on):
+            warm=name in (main_on if mode=='main' else sub_on)
+            if bridge and tag in (native or {}):
+                item.update(source=native[tag],rtspTransport='tcp',sourceOnDemand=not warm,
+                            sourceOnDemandStartTimeout='35s',sourceOnDemandCloseAfter='15s')
+            elif bridge and warm:
                 item.update(runOnInit='python3 bridge.py',runOnInitRestart=True)
             elif bridge:
                 # Don't repeatedly connect to an unarmed/unanalysed source with no viewers.
@@ -51,13 +57,14 @@ def private_config(names,policy,prefix=None,bridge=True,*,warm_main=()):
                 days=policy['days']
                 item.update(record=True,recordFormat='fmp4',recordPath=destination+'/%path/%Y%m%d/%s-%f',
                             recordPartDuration='1s',recordSegmentDuration=str(policy['segment'])+'s',
-                            recordDeleteAfter=str(days*24)+'h' if days else '0s')
+                            recordDeleteAfter=str(days*24)+'h' if days else '0s',
+                            runOnRecordSegmentComplete='python3 -m eagle.archive_notice')
             cfg['paths'][tag]=item
     return cfg
 
 
 def event_record_sources(policy):
-    return {c for c in policy['record'] if state.mode(policy,c) in ('ai','motion')}
+    return {c for c in policy['record'] if c not in policy.get('paused',[]) and state.mode(policy,c) in ('ai','motion')}
 
 
 def public_config(names,policy,token):
@@ -83,7 +90,7 @@ def public_config(names,policy,token):
         with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
             result=fcntl.ioctl(sock.fileno(),0x8915,struct.pack('256s',roles['output'].encode()[:15]))
             if socket.inet_ntoa(result[20:24])!=roles['outputIP']:raise state.Error('Check the primary RTSP interface address.')
-    enabled=set(names)-set(policy['disabled'])
+    enabled=set(names)-set(policy['disabled'])-set(policy.get('paused',[]))
     feeds={tag:dict(source=f'rtsp://127.0.0.1:{PRIVATE}/'+tag,sourceOnDemand=True,rtspTransport='tcp')
            for tag in paths(sorted(enabled))}
     return dict(COMMON,rtspAddress=address,authInternalUsers=readers,paths=feeds,
@@ -205,8 +212,9 @@ class Media:
     def tick(self,names,policy,active=None):
         info={'problem':'','storage_error':'','published':[],'public':False}
         # Existing policy remains intact; only the active subset is recorded.
-        selected=policy['record'] if active is None else active
-        live_policy={**policy,'record':selected,'detect':list(set(policy['detect'])|set(state.worker_channels(policy)))}
+        paused=set(policy.get('paused',[]));names=[n for n in names if n not in paused]
+        selected=[n for n in (policy['record'] if active is None else active) if n not in paused]
+        live_policy={**policy,'record':selected,'detect':list(state.worker_channels(policy))}
         prefix,errors=self.storage(live_policy)
         if errors:info['storage_error']='; '.join(name+': '+error for name,error in sorted(errors.items()))
         self.private.sync(private_config(names,live_policy,prefix,self.bridge,warm_main=event_record_sources(policy)))
@@ -236,9 +244,9 @@ class Media:
         return info
 
 
-def unified_config(names,policy,token,prefix=None,bridge=True,*,address=':8554',api_port=API,warm_main=()):
+def unified_config(names,policy,token,prefix=None,bridge=True,*,address=':8554',api_port=API,warm_main=(),native=None):
     """Stable ingest paths; independently filter the external reader grants."""
-    cfg=private_config(names,policy,prefix,bridge,warm_main=warm_main)
+    cfg=private_config(names,policy,prefix,bridge,warm_main=warm_main,native=native)
     inner={}
     for tag, settings in cfg['paths'].items():
         inner['ingest/'+tag]=settings
@@ -285,12 +293,21 @@ def unified_config(names,policy,token,prefix=None,bridge=True,*,address=':8554',
     return cfg,allowed,warning
 
 
+def native_observed(token):
+    req=urllib.request.Request(f'http://127.0.0.1:{API}/v3/paths/list?itemsPerPage=1000')
+    req.add_header('Authorization','Basic '+base64.b64encode(('eagle-control:'+token).encode()).decode())
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req,timeout=.8) as resp:
+        return {e['name']:e for e in json.load(resp)['items']}
+
+
 class UnifiedMedia(Media):
     """One MediaMTX process; local ingest continues with LAN export disabled."""
     def __init__(self,bridge=True):
         super().__init__(bridge)
         self.private=Server('unified')
         self.safe_config=None
+        self.native_state={};self.native_failed={};self.native_counters={};self.native_checked=0
+        self.signal_gate=SignalGate();self.signal_bytes={}
 
     def fail_closed(self):
         if self.safe_config is not None:
@@ -301,8 +318,9 @@ class UnifiedMedia(Media):
         super().close()
 
     def tick(self,names,policy,active=None):
-        selected=policy['record'] if active is None else active
-        live={**policy,'record':selected,'detect':list(set(policy['detect'])|set(state.worker_channels(policy)))}
+        paused=set(policy.get('paused',[]));names=[n for n in names if n not in paused]
+        selected=[n for n in (policy['record'] if active is None else active) if n not in paused]
+        live={**policy,'record':selected,'detect':list(state.worker_channels(policy))}
         prefix,errors=self.storage(live)
         # If the administrator selected an explicit RTSP interface, do not
         # listen on additional interfaces in unified mode.
@@ -311,10 +329,59 @@ class UnifiedMedia(Media):
                           not db.read('panel-settings.json',{}).get('interfaces'))
         address=':8554' if default_listener else '127.0.0.1:8554'
         warm_main=event_record_sources(policy)
-        cfg,allowed,warning=unified_config(names,live,self.token,prefix,self.bridge,address=address,warm_main=warm_main)
+        import universal
+        sources=universal.native_sources({n:ip for n,ip in state.cameras().items() if n in names},with_revision=True) if self.bridge else {}
+        # Only a changed verified source or service restart clears a compatibility fallback.
+        self.native_failed={k:v for k,v in self.native_failed.items() if sources.get(k)==v}
+        direct={k:v[0] for k,v in sources.items() if k not in self.native_failed}
+        cfg,allowed,warning=unified_config(names,live,self.token,prefix,self.bridge,address=address,warm_main=warm_main,native=direct)
         self.safe_config,_,_=unified_config(names,{**live,'rtsp':False},self.token,prefix,self.bridge,
-                                            address=address,warm_main=warm_main)
+                                            address=address,warm_main=warm_main,native=direct)
         self.private.sync(cfg)
+        now=time.monotonic()
+        if self.private.running() and now-self.native_checked>=4:
+            self.native_checked=now
+            try:
+                actual_native=native_observed(self.token)
+                expected={}
+                next_bytes={}
+                for tag,item in cfg['paths'].items():
+                    if not tag.startswith('ingest/'):continue
+                    cam,mode=tag.split('/')[1].rsplit('_',1)
+                    row=actual_native.get(tag,{})
+                    warm=bool(item.get('runOnInit')) or ('source' in item and not item.get('sourceOnDemand',False))
+                    requested=bool(row.get('readers'))
+                    if not warm and not requested:continue
+                    receiving=bool(row.get('ready'))
+                    received=row.get('bytesReceived')
+                    if type(received)==int:
+                        previous=self.signal_bytes.get(tag);next_bytes[tag]=received
+                        if previous is not None and received==previous:receiving=False
+                    expected.setdefault(cam,{})[mode]=receiving
+                self.signal_bytes=next_bytes
+                from . import diagnostics
+                for cam,event,detail in self.signal_gate.update(expected,now):
+                    diagnostics.log(cam,event,detail,'warning' if event=='signal_lost' else 'info')
+                self.native_state={k:v for k,v in self.native_state.items() if k in direct}
+                self.native_counters={k:v for k,v in self.native_counters.items() if k in direct}
+                for tag,url in direct.items():
+                    item=cfg['paths']['ingest/'+tag];row=actual_native.get('ingest/'+tag,{})
+                    if row.get('ready'):
+                        self.native_state.pop(tag,None)
+                        received=row.get('bytesReceived')
+                        if type(received)==int:
+                            prev=self.native_counters.get(tag);self.native_counters[tag]=(now,received)
+                            if prev and received>=prev[1] and now>prev[0]:
+                                db.save(tag+'.metrics.json',dict(at=time.time(),kbps=round((received-prev[1])*8/(now-prev[0])/1000,1),fps=None,measurement='transport'))
+                    elif not item.get('sourceOnDemand',False):
+                        first=self.native_state.setdefault(tag,now)
+                        if now-first>=45:
+                            self.native_failed[tag]=sources[tag];self.native_state.pop(tag,None)
+                            self.native_counters.pop(tag,None)
+                            (db.ROOT/(tag+'.metrics.json')).unlink(missing_ok=True)
+                            from . import diagnostics
+                            diagnostics.log(tag,'native_rtsp_fallback','Native source did not become ready; using compatibility bridge','warning')
+            except (OSError,KeyError,ValueError,TypeError):pass
         ready=False
         if self.private.running():
             try:
@@ -330,6 +397,10 @@ class UnifiedMedia(Media):
             armed=sorted(prefix) if ready else [],
             recording_modes=policy['recording_modes'],
             record_volume=self.current,
+            direct_ingest=sorted(k for k in direct if k not in self.native_failed),
+            native_fallback=sorted(self.native_failed),
+            signal_alerts={k:v for k,v in self.signal_gate.alarms().items() if k not in paused},
+            paused=sorted(paused),
             public=ready and bool(allowed),
             published=sorted(n for n in names if n+'_main' in allowed and n+'_sub' in allowed) if ready else [],
         )

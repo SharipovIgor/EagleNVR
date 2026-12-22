@@ -12,8 +12,9 @@ import sqlite3
 import credentials as db
 from . import state,diagnostics,identities,coral
 from .transport import local_url
-from .video_decode import vaapi_args
-from .detection_schedule import MotionGate, model_labels, enrichment_labels, motion_regions
+from .video_decode import vaapi_args,frame_format,frame_bytes,motion_grid,rgb_bytes
+from .signal_health import TamperGate
+from .detection_schedule import MotionGate, model_labels, enrichment_labels, motion_regions, motion_mask, motion_delta
 
 MODELS=Path(__file__).resolve().parent/'models'
 SIZE=300*300*3
@@ -121,6 +122,7 @@ class ObjectTracker:
 
 
 def log_event(volume,cam,event,now):
+    if cam in state.policy()['paused']:return
     diagnostics.log(cam,'motion_detected' if event['label']=='motion' else 'ai_detection',event['label']+' · '+str(event['score'])+'%')
     day=time.strftime('%Y%m%d',time.gmtime(now))
     folder=state.directory(volume,'events',cam,create=True)
@@ -129,14 +131,13 @@ def log_event(volume,cam,event,now):
         f.write(line)
 
 
-def motion_score(np,buffer,previous,sensitivity):
+def motion_score(np,buffer,previous,sensitivity,included=None,fmt="rgb24"):
     # Sample a small grayscale grid; remove uniform exposure changes before thresholding.
-    frame=np.frombuffer(buffer,dtype=np.uint8).reshape(300,300,3)[::5,::5].astype(np.int16).mean(axis=2)
+    frame=motion_grid(np,buffer,fmt)
     if previous is None:return frame,0
-    delta=frame-previous
-    delta-=np.median(delta)
-    changed=float(np.mean(np.abs(delta)>max(7,32-sensitivity*.22)))
-    return frame,round(changed*100)
+    changed=motion_delta(np,frame,previous,sensitivity,included)
+    # Scale against the full image so a tiny unmasked region cannot dominate.
+    return frame,round(float(np.mean(changed))*100)
 
 
 def run():
@@ -144,12 +145,15 @@ def run():
     semantic.start(log_event)
     cfg=state.policy()
     import numpy as np
+    fmt=frame_format();size=frame_bytes(fmt)
     channels=state.worker_channels(cfg)
-    detect=set(cfg['detect'])|{c for c in cfg['record'] if state.mode(cfg,c)=='ai'}
-    motion={c for c in cfg['record'] if state.mode(cfg,c)=='motion'}
+    detect=(set(cfg['detect'])|{c for c in cfg['record'] if state.mode(cfg,c)=='ai'})-set(cfg['paused'])
+    motion={c for c in cfg['record'] if state.mode(cfg,c)=='motion' and c not in cfg['paused']}
     visible=set(cfg['labels'])-{'face','license_plate'}
     labels=model_labels(cfg['labels'])
     gates={c:MotionGate(cfg['event_hold']) for c in detect}
+    tamper={c:TamperGate() for c in channels}
+    masks={c:motion_mask(np,values) for c,values in cfg['motion_masks'].items() if values}
     stats={'motion_frames':0,'idle_refreshes':0,'inferences':0,'inferences_skipped':0}
     model,engine,engine_note=coral.select(cfg['engine'],Detector) if detect and labels else (None,'cpu','')
     pipes={};last={};recent={};next_try={};last_report=0
@@ -200,24 +204,27 @@ def run():
                         if hw:using_gpu.add(cam)
                         cmd=['ffmpeg','-nostdin','-loglevel','error','-rtsp_transport','tcp',
                              '-threads','1',*hw,'-i',local_url(cam+'_sub'),'-an','-filter_threads','1',
-                             '-vf','fps=1,scale=300:300','-pix_fmt','rgb24','-f','rawvideo','pipe:1']
+                             '-vf','fps=1,scale=300:300','-pix_fmt',fmt,'-f','rawvideo','pipe:1']
                         p=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
                         pipes[cam]=[p,bytearray(),now]
                         sel.register(p.stdout,selectors.EVENT_READ,cam)
                 for key,_ in sel.select(.5):
                     cam=key.data
                     proc,buf,_=pipes[cam]
-                    data=os.read(proc.stdout.fileno(),SIZE-len(buf))
+                    data=os.read(proc.stdout.fileno(),size-len(buf))
                     if not data:
                         drop(cam)
                         continue
                     buf.extend(data)
-                    if len(buf)==SIZE:
+                    if len(buf)==size:
                         now=time.time()
                         pipes[cam][2]=recent[cam]=now
                         received.add(cam)
                         before=previous.get(cam)
-                        previous[cam],score=motion_score(np,buf,before,cfg['motion_sensitivity'])
+                        previous[cam],score=motion_score(np,buf,before,cfg['motion_sensitivity'],masks.get(cam),fmt)
+                        change=tamper[cam].update(np,previous[cam],time.monotonic())
+                        if change:
+                            diagnostics.log(cam,change,'Possible lens occlusion or sudden darkness' if change=='lens_obstructed' else 'Normal image texture restored','warning' if change=='lens_obstructed' else 'info')
                         if cam in motion:
                             if score>=max(1,round(12-cfg['motion_sensitivity']*.11)):
                                 motion_counts[cam]=motion_counts.get(cam,0)+1
@@ -226,7 +233,7 @@ def run():
                                     event(cam,dict(label='motion',score=score),now)
                             else:motion_counts[cam]=0
                         if cam in detect and model:
-                            moving=motion_regions(np,previous[cam],before,cfg['motion_sensitivity'])
+                            moving=motion_regions(np,previous[cam],before,cfg['motion_sensitivity'],masks.get(cam))
                             due,active=gates[cam].step(time.monotonic(),moving)
                             if moving:stats['motion_frames']+=1
                             if not due:
@@ -235,20 +242,21 @@ def run():
                                 continue
                             stats['inferences']+=1
                             if not active:stats['idle_refreshes']+=1
-                            try:found=model.infer(bytes(buf),labels,cfg['threshold'])
+                            rgb=rgb_bytes(np,buf,fmt)
+                            try:found=model.infer(rgb,labels,cfg['threshold'])
                             except (OSError,RuntimeError):
                                 if cfg['engine']!='auto' or engine=='cpu':raise
                                 previous_engine=engine
                                 model,engine=Detector('cpu'),'cpu'
                                 engine_note='Fallback to CPU: '+previous_engine+' became unavailable'
                                 diagnostics.log(cam,'ai_backend_fallback',engine_note,'warning')
-                                found=model.infer(bytes(buf),labels,cfg['threshold'])
+                                found=model.infer(rgb,labels,cfg['threshold'])
                             shown=[e for e in found if e['label'] in visible]
                             boxes[cam]=dict(at=now,objects=shown)
                             # Archive-only enrichment cannot arm recording retrospectively.
                             if shown or (state.mode(cfg,cam)=='ai' and enrichment_labels(kinds,found)):
                                 observe(cam,now)
-                            tracked=tracker.update(cam,found,now,np.frombuffer(buf,dtype=np.uint8).reshape(300,300,3))
+                            tracked=tracker.update(cam,found,now,np.frombuffer(rgb,dtype=np.uint8).reshape(300,300,3))
                             new=[e for e in tracked if e['label'] in visible]
                             for e in tracked:
                                 eligible=bool(enrichment_labels(kinds,[e])) and deferred.accepts(cfg,cam,now)
@@ -269,7 +277,7 @@ def run():
                         buf.clear()
                 if now-last_report>=3:
                     db.save('eagle-ai-status.json',dict(at=now,engine=engine,requested_engine=cfg['engine'],engine_note=engine_note,
-                        active=sorted(c for c,t in recent.items() if now-t<10),triggers=triggers,boxes=boxes,pipeline=dict(stats),decode={c:('vaapi' if c in using_gpu else 'cpu') for c in received}))
+                        active=sorted(c for c,t in recent.items() if now-t<10),triggers=triggers,boxes=boxes,tamper={c:'suspected' for c,t in tamper.items() if t.alarm},pipeline={**stats,'frame_format':fmt},decode={c:('vaapi' if c in using_gpu else 'cpu') for c in received}))
                     last_report=now
         finally:
             received.update(pipes)  # Normal shutdown is not a device failure.

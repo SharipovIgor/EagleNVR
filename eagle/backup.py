@@ -19,7 +19,7 @@ import credentials as db
 from .state import CHANNEL, VOLUME, RUNTIME_VARS, Error, atomic, directory, validate, DEFAULT
 
 FILES=('panel-auth.json','users.json','panel-settings.json','cameras.json','camera-auth.json',
-       'camera-vault.key','stream-secret.key','stream-sources.json','mediamtx.yml','tls/server.crt',
+       'camera-vault.key','stream-secret.key','stream-sources.json','stream-source-info.json','mediamtx.yml','tls/server.crt',
        'tls/server.key','webssh-targets.json','webssh-vault.key','eagle.json','volumes.json',
        'eagle-env.json','eagle-schedule.json')
 MAGIC=b'EAGLE-NVR-1\0'
