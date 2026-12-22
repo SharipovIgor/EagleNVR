@@ -29,3 +29,13 @@ test('operator responses without identifiers still differentiate boxes',()=>{
  const e={camera:'cam2',volume:'SSD',at:123,label:'person',box:[0,0,.5,.5]};
  assert.notEqual(eventKey(e),eventKey({...e,box:[.5,.5,1,1]}));
 });
+
+test('no match does not imply a missing face on vehicle or person rows',()=>{
+ const a=source.indexOf('  function eventResult('),b=source.indexOf('  function recognitionRow(',a);
+ const result=vm.runInNewContext(source.slice(a,b)+';eventResult;',{});
+ assert.equal(result({label:'car',recognition_status:'no_match'}),'');
+ assert.equal(result({label:'person',recognition_status:'no_match'}),'');
+ assert.equal(result({label:'car',recognition_status:'pending'}),'Recognition pending');
+ assert.equal(result({label:'person',nearby:{label:'face',description:'Unknown face'}}),'Unknown face');
+ assert.equal(result({label:'car',nearby:{label:'license_plate',plate:'ABC123',display_name:'Car'}}),'ABC123 · Car');
+});

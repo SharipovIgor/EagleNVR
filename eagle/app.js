@@ -468,7 +468,7 @@ const Eagle=(()=>{
   function eventResult(e){
     if(e.label==='license_plate'&&e.plate)return e.display_name?e.plate+' · '+e.display_name:e.plate;
     if(e.nearby)return eventResult(e.nearby);
-    const state={pending:'Recognition pending',no_footage:'No saved frames',no_match:'No clear confirmed face',no_improvement:'No clearer portrait found',candidate:'Face candidate · review',disabled:'Recognition disabled'};
+    const state={pending:'Recognition pending',no_footage:'No saved frames',candidate:'Face candidate · review'};
     return e.display_name||e.description||state[e.recognition_status]||'';
   }
   function recognitionRow(e){
