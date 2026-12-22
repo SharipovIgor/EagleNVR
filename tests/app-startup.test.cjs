@@ -240,3 +240,11 @@ test('Security and Backup & Restore remain independent Administration destinatio
  const ws=readFileSync(new URL('../eagle/workspaces.js','file://'+__filename),'utf8');
  assert.match(ws,/\['camera','storage','health','backup','security'\]/);
 });
+
+test('Monitor uses a left camera sidebar and AI preview dominates desktop layout',()=>{
+ const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.match(css,/body\[data-screen=live\] \.monitor-body\{grid-template-columns:210px minmax\(0,1fr\)\}/);
+ assert.match(css,/\.monitor-body #channelsPane\{grid-column:1;grid-row:1\}/);
+ assert.match(css,/\.monitor-body #videoWall\{grid-column:2;grid-row:1\}/);
+ assert.match(css,/#page-events \.ev-layout\{grid-template-columns:minmax\(0,2fr\) minmax\(0,3fr\)/);
+});
