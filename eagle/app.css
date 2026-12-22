@@ -307,7 +307,6 @@ body[data-screen=live] .shell:not(.closedChannels) #channelsPane{position:fixed;
 .nvr-nav button{border:0;background:transparent;color:#c7d5df;padding:9px 12px;min-height:36px;border-radius:4px;font-size:13px;white-space:nowrap}
 .nvr-nav button.active{background:#087e79!important;color:#fff!important}
 .nvr-nav button:hover{background:#294c60;color:#fff}
-.pb-zoom{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-bottom:10px}.pb-zoom label{display:flex;flex-direction:column;gap:4px}.pb-zoom button{min-width:36px}
 #pbLine{height:55px;background:#172b3b}.pb-ticks{font-variant-numeric:tabular-nums;gap:5px}
 #diagProcesses{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px;margin:10px 0}#diagProcesses p{padding:8px;background:#edf3f7;border-radius:5px}
 @media(max-width:760px){.nvr-nav{flex-wrap:nowrap;overflow-x:auto}.nvr-nav button{flex:none}.pb-ticks{font-size:9px}}
@@ -871,3 +870,11 @@ tr[data-table-filter-hidden=true]{display:none!important}
 .player-keyboard-hint+.playback-speed-controls .playback-balance{padding-top:0}
 @media(hover:hover) and (pointer:fine){.player-keyboard-hint+.playback-speed-controls .playback-speed-slider{height:32px}}
 @media(hover:none) and (pointer:coarse){.player-keyboard-hint{display:none}}
+
+/* Compact Playback: fader, then timeline, then its navigation. */
+.pb-left>.playback-speed-controls{margin-bottom:2px}
+.pb-axis{padding-top:0;padding-bottom:0}
+.pb-toolbar{padding-top:5px;gap:8px}
+.pb-window-nav{display:flex;gap:5px;align-items:center}
+.pb-window-nav button{min-width:35px;min-height:30px;padding:4px 10px;font-size:18px;line-height:1}
+@media(max-width:760px){.pb-window-nav button{min-height:38px}}

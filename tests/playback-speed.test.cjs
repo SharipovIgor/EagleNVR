@@ -53,8 +53,8 @@ test('adjacent recording boundary allows same day contiguous files only',()=>{
   const prev=adjacentPlaybackClip(list,1,-1,100,200);assert.equal(prev.index,0);assert.equal(prev.offset,9.95);
   assert.equal(adjacentPlaybackClip(list,2,-1,100,200),null);
   assert.equal(adjacentPlaybackClip(list,1,-1,105,200),null);
-  assert.equal(adjacentPlaybackClip(list,2,1,100,200),null);
-  assert.equal(adjacentPlaybackClip(list,1,1,100,200).index,2); // preserve original <3 s forward rollover
+  assert.equal(adjacentPlaybackClip(list,2,1,100,200).index,3); // next available clip, gap remains represented on timeline
+  assert.equal(adjacentPlaybackClip(list,1,1,100,200).index,2);
 });
 test('both players bind speed controls and hidden/page close cleanup',()=>{
  for(const id of ['pb','ev'])assert.ok(source.includes("bindSpeedControls(el('"+id+"Video'),el('"+id+"SpeedControls')"));

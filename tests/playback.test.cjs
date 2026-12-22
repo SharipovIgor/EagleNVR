@@ -108,3 +108,13 @@ test('passive timeline selection seeks without playing',()=>{
   startEventVideo(v,'/clip',assert.fail,12,false);v.onloadedmetadata();v.onseeked();
   assert.equal(v.currentTime,12);assert.equal(v.calls.length,0);
 });
+
+test('timeline follows speed fader directly, no redundant scale/time or clip navigation buttons',()=>{
+ const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
+ const slider=html.indexOf('id="pbSpeedControls"'),axis=html.indexOf('class="pb-axis"',slider),toolbar=html.indexOf('class="pb-toolbar"',axis);
+ assert.ok(slider>=0&&axis>slider&&toolbar>axis);
+ for(const id of ['pbZoom','pbGoTime','pbGo','pbPrev','pbNext'])assert.doesNotMatch(html,new RegExp('id="'+id+'"'));
+ assert.match(source,/archiveWheelSpan\(span,amount\)/);
+ assert.match(source,/zoom\(pinch.at,g.fraction,pinch.span\*pinch.distance\/g.distance\)/);
+ assert.match(source,/el\('pbVideo'\)\.onended=\(\)=>advancePlayback/);
+});

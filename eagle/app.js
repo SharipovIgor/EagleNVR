@@ -694,7 +694,7 @@ const Eagle=(()=>{
       return {index:index-1,offset:Math.max(0,Math.min(other.end,current.at)-other.at-.05)};
     }
     if(direction===1){
-      if(other.at<=current.at||other.at-current.end>=3)return null;
+      if(other.at<=current.at)return null;
       return {index:index+1,offset:0};
     }
     return null;
@@ -1648,21 +1648,6 @@ const Eagle=(()=>{
   function archiveTickLabel(t,step){
     return new Date(t*1000).toLocaleTimeString([], {hour12:false,hour:'2-digit',minute:'2-digit',...(step<60?{second:'2-digit'}:{})});
   }
-  function archiveSpanLabel(span){
-    const seconds=Math.round(span),hours=Math.floor(seconds/3600),minutes=Math.floor(seconds%3600/60);
-    return [hours?hours+'h':'',minutes?minutes+'m':'',seconds%60?seconds%60+'s':''].filter(Boolean).join(' ')||'1s';
-  }
-  function chooseArchiveSpan(span){
-    const select=el('pbZoom');
-    const custom=select.querySelector('[data-wheel-scale]');
-    const preset=Array.from(select.options).find(option=>option!==custom&&
-      (Number(option.value)===86400?Math.abs(span-(dayEnd-dayStart))<.01:Math.abs(span-Number(option.value))<.01));
-    if(preset){if(custom)custom.remove();select.value=preset.value;return}
-    const option=custom||new Option();
-    option.dataset.wheelScale='1';option.value=String(span);option.textContent='Custom · '+archiveSpanLabel(span);
-    if(!custom)select.add(option);
-    select.value=option.value;
-  }
   function mark(at){
     cursor=at;const line=el('pbMarker');if(line)line.setAttribute('x',at<viewStart||at>viewEnd?-10:Math.min(1197,Math.max(0,1200*(at-viewStart)/(viewEnd-viewStart))));
   }
@@ -1694,9 +1679,9 @@ const Eagle=(()=>{
     drawCoverage();
   }
   function zoom(center=cursor||dayStart,anchor=.5,requested){
-    if(requested===undefined){const selected=Number(el('pbZoom').value)||86400;requested=selected===86400?dayEnd-dayStart:selected}
+    if(requested===undefined)requested=Number.isFinite(viewEnd-viewStart)&&viewEnd>viewStart?viewEnd-viewStart:dayEnd-dayStart;
     const window=fitArchiveWindow(dayStart,dayEnd,center,anchor,requested);if(!window)return;
-    viewStart=window.start;viewEnd=window.end;chooseArchiveSpan(window.span);timeline();
+    viewStart=window.start;viewEnd=window.end;timeline();
   }
   function playEvent(t){
     const v=el('pbVideo');v.defaultMuted=true;v.muted=true;
@@ -1717,7 +1702,6 @@ const Eagle=(()=>{
     v.onerror=()=>{if(!v.hasAttribute('src'))return;hint.hidden=false;hint.textContent='Playback unavailable in this browser. Download the MP4 to view it locally.'};
     startEventVideo(v,url,err=>{hint.hidden=false;hint.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Playback unavailable.'},offset,start,rate);
     el('pbTime').textContent=clock(c.at+offset);mark(c.at+offset);
-    el('pbPrev').disabled=!index;el('pbNext').disabled=index>=clips.length-1;
   }
   function jump(t){
     const index=archiveClipAt(t);
@@ -1745,7 +1729,6 @@ const Eagle=(()=>{
     compareChoices();
     clearVideo();clips=[];events=[];archiveClipAt=()=>-1;el('pbItems').replaceChildren();el('pbLine').replaceChildren();
     el('pbHint').textContent=query.volume?'Select a channel and day.':'Set the storage destination in Recording.';el('archiveStatus').textContent='';
-    el('pbPrev').disabled=el('pbNext').disabled=true;
     if(query.volume&&query.camera&&Number.isFinite(dayStart)){
       try{
         const result=await api('/api/eagle/day?'+new URLSearchParams({...query,begin:dayStart,end:dayEnd}));
@@ -1916,8 +1899,6 @@ const Eagle=(()=>{
     el('pbList').onclick=()=>{byEvent=false;listing()};el('pbEvents').onclick=()=>{byEvent=true;listing()};el('pbFilter').onchange=listing;
     el('pbCam').onchange=search;
     el('pbCompareBox').ontoggle=()=>loadCoverage();
-    el('pbPrev').onclick=()=>{zoom();play(current-1)};el('pbNext').onclick=()=>{zoom();play(current+1)};
-    el('pbZoom').onchange=()=>zoom();
     const axis=el('pbLine');
     let wheelPending=0,wheelFrame=0,wheelFraction=.5;
     axis.addEventListener('wheel',e=>{
@@ -1936,12 +1917,33 @@ const Eagle=(()=>{
         zoom(at,wheelFraction,archiveWheelSpan(span,amount));
       });
     },{passive:false});
-    let drag=null,suppressClick=false;
+    let drag=null,suppressClick=false,pinch=null;
+    const touches=new Map();
+    const touchGeometry=()=>{
+      const [a,b]=[...touches.values()];if(!a||!b)return null;
+      const box=axis.getBoundingClientRect(),distance=Math.hypot(a.x-b.x,a.y-b.y);
+      if(!box.width||distance<1)return null;
+      return {distance,fraction:Math.max(0,Math.min(1,((a.x+b.x)/2-box.left)/box.width))};
+    };
     axis.addEventListener('pointerdown',e=>{
       if(e.button!==0||!Number.isFinite(viewStart))return;
+      if(e.pointerType==='touch'){
+        touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+        if(touches.size>=2){
+          if(!pinch){const g=touchGeometry();if(g){pinch={distance:g.distance,span:viewEnd-viewStart,at:viewStart+g.fraction*(viewEnd-viewStart)};drag=null;suppressClick=true;
+            for(const id of touches.keys())try{axis.setPointerCapture(id)}catch{}
+          }}
+          return;
+        }
+      }
       drag={id:e.pointerId,x:e.clientX,start:viewStart,span:viewEnd-viewStart,moved:false};suppressClick=false;
     });
     axis.addEventListener('pointermove',e=>{
+      if(touches.has(e.pointerId))touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(pinch){
+        const g=touchGeometry();if(g)zoom(pinch.at,g.fraction,pinch.span*pinch.distance/g.distance);
+        return;
+      }
       if(!drag||drag.id!==e.pointerId)return;
       const dx=e.clientX-drag.x;
       if(!drag.moved&&Math.abs(dx)<5)return;
@@ -1949,12 +1951,16 @@ const Eagle=(()=>{
       viewStart=Math.max(dayStart,Math.min(dayEnd-drag.span,drag.start-dx/axis.clientWidth*drag.span));
       viewEnd=viewStart+drag.span;timeline();
     });
-    const endDrag=e=>{if(!drag||drag.id!==e.pointerId)return;suppressClick=drag.moved;drag=null;axis.classList.remove('dragging')};
+    const endDrag=e=>{
+      touches.delete(e.pointerId);
+      if(pinch){suppressClick=true;if(!touches.size){pinch=null;axis.classList.remove('dragging')}return}
+      if(!drag||drag.id!==e.pointerId)return;
+      suppressClick=drag.moved;drag=null;axis.classList.remove('dragging')
+    };
     axis.addEventListener('pointerup',endDrag);axis.addEventListener('pointercancel',endDrag);axis.addEventListener('lostpointercapture',endDrag);
     axis.addEventListener('click',e=>{if(suppressClick){e.preventDefault();e.stopImmediatePropagation();suppressClick=false}},true);
     el('pbBack').onclick=()=>zoom((viewStart+viewEnd)/2-(viewEnd-viewStart));
     el('pbForward').onclick=()=>zoom((viewStart+viewEnd)/2+(viewEnd-viewStart));
-    el('pbGo').onclick=()=>{const value=el('pbGoTime').value;if(value){const t=new Date(el('pbDate').value+'T'+value)/1000;zoom(t);jump(t)}};
     el('pbVideo').ontimeupdate=e=>{const at=clips[current]?clips[current].at+e.target.currentTime:NaN;if(Number.isFinite(at)){mark(at);el('pbTime').textContent=clock(at)}};
     el('pbVideo').onended=()=>advancePlayback(speedControllers.get(el('pbVideo'))?.rate||1);
     el('pbLine').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();jump(viewStart+(e.clientX-r.left)/r.width*(viewEnd-viewStart))};
