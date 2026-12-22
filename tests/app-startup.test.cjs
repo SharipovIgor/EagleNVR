@@ -257,3 +257,11 @@ test('Event preview has no redundant clear button or idle hint and aligns with l
  assert.match(css,/#page-events #evError:empty\{display:none\}/);
  assert.match(css,/#page-events \.ev-preview>\.page-head\{min-height:30px;margin:0 0 10px/);
 });
+
+test('AI event table uses proportional fixed columns and may shrink with its parent',()=>{
+ const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.match(css,/#page-events \.ev-table table\{width:100%;max-width:100%;min-width:0;table-layout:fixed\}/);
+ const widths=[...css.matchAll(/#page-events \.ev-table th:nth-child\(\d\)\{width:(\d+)%\}/g)].map(x=>Number(x[1]));
+ assert.equal(widths.length,6);assert.equal(widths.reduce((a,b)=>a+b,0),100);
+ assert.match(css,/#page-events \.ev-table :is\(th,td\)\{[^}]*overflow-wrap:anywhere/);
+});

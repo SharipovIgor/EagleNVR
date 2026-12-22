@@ -922,3 +922,18 @@ tr[data-table-filter-hidden=true]{display:none!important}
 /* Tighten the row under the event speed slider without overlap. */
 #page-events #evSpeedControls{margin-bottom:0}
 #page-events #evSpeedControls+.bar{margin-top:0}
+
+/* The event table scales as a whole with the preview layout; column ratios
+   stay stable rather than expanding to fit individual header/content strings. */
+#page-events .event-table-column,#page-events .ev-table{width:100%;min-width:0;max-width:100%}
+#page-events .ev-table table{width:100%;max-width:100%;min-width:0;table-layout:fixed}
+#page-events .ev-table th:nth-child(1){width:18%}
+#page-events .ev-table th:nth-child(2){width:15%}
+#page-events .ev-table th:nth-child(3){width:13%}
+#page-events .ev-table th:nth-child(4){width:16%}
+#page-events .ev-table th:nth-child(5){width:22%}
+#page-events .ev-table th:nth-child(6){width:16%}
+#page-events .ev-table :is(th,td){min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:normal;padding-inline:6px}
+#page-events .ev-table .table-head-trigger{max-width:100%;min-width:0;padding-inline:2px;gap:3px}
+#page-events .ev-table .table-head-trigger>span:first-child{min-width:0;overflow-wrap:anywhere}
+#page-events .ev-table .table-head-indicator{flex:none}
