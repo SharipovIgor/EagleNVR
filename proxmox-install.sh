@@ -3,10 +3,10 @@ set -euo pipefail
 [[ $EUID == 0 ]] || { echo 'Run as root on Proxmox VE'; exit 1; }
 for cmd in pct pvesm pveam pvesh; do command -v "$cmd" >/dev/null; done
 base=$(cd "$(dirname "$0")" && pwd)
-archive="$base/eagle-ai-nvr-1.0.2-lxc.tar.gz"
+archive="$base/eagle-ai-nvr-1.0.3-lxc.tar.gz"
 checksum="$archive.sha256"
 [[ -f $archive && -f $checksum ]] || { echo "Place the matching archive and SHA-256 file beside this script."; exit 1; }
-[[ "$(<"$checksum")" =~ ^([0-9a-f]{64})[[:space:]]+eagle-ai-nvr-1\.0\.2-lxc\.tar\.gz$ ]] || { echo 'Invalid checksum file'; exit 1; }
+[[ "$(<"$checksum")" =~ ^([0-9a-f]{64})[[:space:]]+eagle-ai-nvr-1\.0\.3-lxc\.tar\.gz$ ]] || { echo 'Invalid checksum file'; exit 1; }
 expected=${BASH_REMATCH[1]}
 actual=$(sha256sum "$archive")
 [[ "${actual%% *}" == "$expected" ]] || { echo 'Archive checksum mismatch'; exit 1; }
@@ -24,11 +24,19 @@ bridge=${bridge:-vmbr0}
 read -rp 'Camera bridge (optional, blank to skip): ' camera
 read -rp 'Camera IPv4/CIDR (blank to use DHCP): ' cameraip
 cameraip=${cameraip:-dhcp}
+read -rp 'CPU cores [2]: ' cores
+cores=${cores:-2}
+read -rp 'Memory MiB [4096]: ' memory
+memory=${memory:-4096}
+read -rp 'Root disk GiB [8]: ' rootsize
+rootsize=${rootsize:-8}
+[[ $cores =~ ^[1-9][0-9]*$ && $memory =~ ^[1-9][0-9]*$ && $rootsize =~ ^[1-9][0-9]*$ ]] || { echo 'Enter positive integer container resources.'; exit 1; }
+(( cores>=1 && memory>=2048 && rootsize>=8 )) || { echo 'Use at least 2 GiB RAM and 8 GiB root disk.'; exit 1; }
 pveam update
 template=$(pveam available --section system | awk '$2 ~ /^debian-13-standard_.*_amd64.tar/ {print $2}' | sort -V | tail -1)
 [[ -n $template ]] || { echo 'Debian 13 template unavailable'; exit 1; }
 if ! pveam list "$templates" | grep -Fq "$template"; then pveam download "$templates" "$template"; fi
-args=(--hostname eagle-nvr --unprivileged 1 --cores 4 --memory 8192 --swap 2048 --rootfs "$storage:16" --net0 "name=eth0,bridge=$bridge,ip=dhcp" --onboot 1)
+args=(--hostname eagle-nvr --unprivileged 1 --cores "$cores" --memory "$memory" --swap 512 --rootfs "$storage:$rootsize" --net0 "name=eth0,bridge=$bridge,ip=dhcp" --onboot 1)
 if [[ -n $camera ]]; then args+=(--net1 "name=eth1,bridge=$camera,ip=$cameraip"); fi
 coral_node=''
 test_runtime=0
@@ -44,14 +52,15 @@ if [[ -x $base/proxmox-coral-device.sh ]]; then
         [[ $accept != y && $accept != Y ]] || test_runtime=1
     fi
 fi
-echo "Creating CT $ctid with 4 cores, 8 GiB RAM and 16 GiB root disk." 
+echo "Creating CT $ctid with $cores cores, $memory MiB RAM and $rootsize GiB root disk." 
 read -rp 'Continue? [y/N]: ' confirm
 [[ $confirm == y || $confirm == Y ]] || exit 0
 pct create "$ctid" "$templates:vztmpl/$template" "${args[@]}"
 pct start "$ctid"
 pct push "$ctid" "$archive" /root/eagle-release.tar.gz
 pct exec "$ctid" -- tar -xzf /root/eagle-release.tar.gz -C /root
-pct exec "$ctid" -- env EAGLE_CORAL_TEST_RUNTIME="$test_runtime" bash /root/eagle-ai-nvr-1.0.2-lxc/install-lxc.sh
+pct exec "$ctid" -- env EAGLE_CORAL_TEST_RUNTIME="$test_runtime" bash /root/eagle-ai-nvr-1.0.3-lxc/install-lxc.sh
+pct exec "$ctid" -- rm -f /root/eagle-release.tar.gz
 if [[ -n $coral_node ]];then
     uid=$(pct exec "$ctid" -- id -u eagle-nvr)
     gid=$(pct exec "$ctid" -- id -g eagle-nvr)

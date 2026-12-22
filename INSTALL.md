@@ -6,7 +6,7 @@ management, WebSSH, or WebRTC to the public internet by default.
 
 Once the GitHub release is published, on the intended Proxmox host run:
 ```sh
-curl -fL https://github.com/SharipovIgor/EagleNVR/releases/download/v1.0.2/install-from-github.sh -o eagle-install.sh
+curl -fL https://github.com/SharipovIgor/EagleNVR/releases/download/v1.0.3/install-from-github.sh -o eagle-install.sh
 bash eagle-install.sh
 ```
 The script checks the downloaded files and asks before creating a container.
@@ -18,3 +18,5 @@ run this installer over the active recorder.
 
 See README-LXC.txt, NOTICE-RELEASE.md and coral/README.md. Use CPU fallback
 if you have not installed a licensed Coral runtime or validated the device.
+
+Starting resources: 2 vCPU, 4 GiB RAM, 8 GiB root disk. Add a separate data disk for recording and SQLite; see [SMALL-LXC.md](SMALL-LXC.md).

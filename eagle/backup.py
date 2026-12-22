@@ -20,7 +20,7 @@ from .state import CHANNEL, VOLUME, RUNTIME_VARS, Error, atomic, directory, vali
 
 FILES=('panel-auth.json','users.json','panel-settings.json','cameras.json','camera-auth.json',
        'camera-vault.key','stream-secret.key','stream-sources.json','stream-source-info.json','mediamtx.yml','tls/server.crt',
-       'tls/server.key','webssh-targets.json','webssh-vault.key','eagle.json','volumes.json',
+       'tls/server.key','webssh-targets.json','webssh-vault.key','eagle.json','volumes.json','eagle-data-store.json',
        'eagle-env.json','eagle-schedule.json')
 MAGIC=b'EAGLE-NVR-1\0'
 LIMIT=8*1024*1024
@@ -84,6 +84,9 @@ def inspect_files(files):
     for name,v in d.get('volumes.json',{}).items():
         if not VOLUME.fullmatch(name) or not re.fullmatch('[0-9a-f]{32}',v['id']) or not Path(v['path']).is_absolute():
             raise Error('Invalid storage profile.')
+    store=d.get('eagle-data-store.json',{})
+    if store and (not isinstance(store,dict) or store.get('volume') not in d.get('volumes.json',{}) or not re.fullmatch('[a-f0-9]{32}',str(store.get('id','')))):
+        raise Error('Invalid dedicated SQLite storage settings.')
     validate({**DEFAULT,**d.get('eagle.json',{})},cameras)
     return dict(cameras=len(cameras),users=len(users),volumes=len(d.get('volumes.json',{})),files=len(files))
 
@@ -117,6 +120,11 @@ def unpack(blob,passphrase):
 def restore(files,*,online=False):
     summary=inspect_files(files)
     root=db.ROOT
+    current_store=root/'eagle-data-store.json'
+    if current_store.exists() and current_store.read_bytes()!=files.get('eagle-data-store.json'):
+        raise Error('Restore the dedicated SQLite data store separately before changing its location.')
+    if online and not current_store.exists() and 'eagle-data-store.json' in files:
+        raise Error('Stop Eagle and restore the dedicated SQLite data store locally.')
     if root.is_symlink() or (root/'tls').is_symlink():raise Error('Invalid destination.')
     root.mkdir(parents=True,exist_ok=True)
     (root/'tls').mkdir(mode=0o700,exist_ok=True)

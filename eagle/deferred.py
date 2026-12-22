@@ -12,7 +12,7 @@ import subprocess
 import time
 
 import credentials as db
-from . import diagnostics, identities, recognition, state
+from . import diagnostics, identities, recognition, state, data_store
 from .detection_schedule import HELPERS
 from .video_decode import vaapi_args
 
@@ -301,7 +301,7 @@ def run():
                         engines.pop(kind,None);last_use.pop(kind,None)
                         status[kind]='Waiting for recorded events'
                 # Avoid an SQLite write every idle poll if no database has ever been created.
-                job=ready(now) if (db.ROOT/'recognition-index.sqlite3').exists() else None
+                job=ready(now) if data_store.database_path('recognition-index.sqlite3').exists() else None
                 if job is not None:
                     last_job=started
                     if (job.kind not in kinds or job.camera not in state.cameras()

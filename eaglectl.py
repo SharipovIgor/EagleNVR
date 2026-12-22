@@ -17,6 +17,8 @@ def main():
     for k in ('run','init','container'):commands.add_parser(k)
     cmd=commands.add_parser('volume')
     cmd.add_argument('name');cmd.add_argument('path',type=Path)
+    store=commands.add_parser('data-store',help='Use a registered local Linux disk for diagnostic logs and recognition DB')
+    store.add_argument('volume',nargs='?',help='Volume ID (omit to show current state storage)')
     for k in ('export','verify','restore'):
         cmd=commands.add_parser(k);cmd.add_argument('path',type=Path)
         if k=='restore':cmd.add_argument('--replace',action='store_true')
@@ -27,6 +29,10 @@ def main():
         return getattr(runtime,args.command)()
     if args.command=='volume':
         print('Volume registered:',state.register(args.name,args.path))
+        return
+    if args.command=='data-store':
+        from eagle import data_store
+        print(json.dumps(data_store.configure(args.volume) if args.volume else data_store.status(),indent=2))
         return
     if args.command=='init':
         from deploy import ensure_tls

@@ -2,6 +2,7 @@
 import contextlib, datetime, ipaddress, json, os, re, socket, sqlite3, time
 from pathlib import Path
 import credentials as db
+from . import data_store
 
 DEFAULT=dict(days=30, enabled=False, host='', port=514)
 def settings():
@@ -20,15 +21,17 @@ def configure(data):
     return cfg
 @contextlib.contextmanager
 def connection():
-    # Database is not published by any web route.
-    path=db.ROOT/'diagnostics.sqlite'
-    fd=os.open(path,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600);os.close(fd)
-    with contextlib.closing(sqlite3.connect(path,timeout=3)) as con:
-        con.execute('PRAGMA journal_mode=WAL')
-        con.execute('CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, at REAL, level TEXT, source TEXT, event TEXT, detail TEXT)')
-        con.execute('CREATE INDEX IF NOT EXISTS events_at ON events(at)')
-        con.execute('CREATE TABLE IF NOT EXISTS housekeeping(key TEXT PRIMARY KEY, at REAL)')
-        with con:yield con
+    with data_store.lock():
+        # Database is not published by any web route.
+        path=data_store.database_path('diagnostics.sqlite')
+        fd=os.open(path,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600);os.close(fd)
+        with contextlib.closing(sqlite3.connect(path,timeout=3)) as con:
+            con.execute('PRAGMA journal_mode=WAL')
+            con.execute('CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, at REAL, level TEXT, source TEXT, event TEXT, detail TEXT)')
+            con.execute('CREATE INDEX IF NOT EXISTS events_at ON events(at)')
+            con.execute('CREATE TABLE IF NOT EXISTS housekeeping(key TEXT PRIMARY KEY, at REAL)')
+            with con:yield con
+
 def prune(con,cfg):
     con.execute('DELETE FROM events WHERE at<?',(time.time()-cfg['days']*86400,))
     # Bound disk usage even during storms.

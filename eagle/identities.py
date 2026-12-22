@@ -11,7 +11,7 @@ import stat
 import time
 
 import credentials as db
-from . import state
+from . import state,data_store
 
 KEY=re.compile(r'[a-f0-9]{32}')
 PLATE=re.compile(r'(?=[A-Z0-9]*[0-9])[A-Z0-9]{4,8}')
@@ -63,23 +63,24 @@ def checked_note(value):
 
 @contextlib.contextmanager
 def index(create=True,timeout=2):
-    path=db.ROOT/'recognition-index.sqlite3'
-    flags=os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK
-    try:fd=os.open(path,flags|(os.O_CREAT if create else 0),0o600)
-    except FileNotFoundError:
-        if create:raise
-        yield None;return
-    try:
-        info=os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_mode&0o077 or info.st_uid!=os.getuid():
-            raise state.Error('Recognition database must be private to the recorder service.')
-    finally:os.close(fd)
-    c=sqlite3.connect(path,timeout=timeout)
-    try:
-        c.execute('pragma secure_delete=on')
-        c.executescript(_SCHEMA)
-        with c:yield c
-    finally:c.close()
+    with data_store.lock():
+        path=data_store.database_path('recognition-index.sqlite3')
+        flags=os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK
+        try:fd=os.open(path,flags|(os.O_CREAT if create else 0),0o600)
+        except FileNotFoundError:
+            if create:raise
+            yield None;return
+        try:
+            info=os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_mode&0o077 or info.st_uid!=os.getuid():
+                raise state.Error('Recognition database must be private to the recorder service.')
+        finally:os.close(fd)
+        c=sqlite3.connect(path,timeout=timeout)
+        try:
+            c.execute('pragma secure_delete=on')
+            c.executescript(_SCHEMA)
+            with c:yield c
+        finally:c.close()
 
 
 def vector_ok(v):

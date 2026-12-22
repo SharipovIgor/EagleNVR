@@ -329,7 +329,8 @@ def dispatch(h,web):
             if path=='/api/eagle/status':
                 drives=state.volumes()
                 if h.role=='operator':return h.reply(dict(volumes=[dict(name=r['name'],available=r['available']) for r in drives],policy={'volume':state.policy()['volume']}))
-                return h.reply(dict(policy=state.policy(),status=state.status(),outputIP=db.read("panel-settings.json",{}).get("interfaces",{}).get("outputIP"),gpt=bool(os.getenv("OPENAI_API_KEY")),volumes=drives,backup=backup.schedule()))
+                from . import data_store
+                return h.reply(dict(policy=state.policy(),status=state.status(),data_store=data_store.status(),outputIP=db.read("panel-settings.json",{}).get("interfaces",{}).get("outputIP"),gpt=bool(os.getenv("OPENAI_API_KEY")),volumes=drives,backup=backup.schedule()))
             if path=='/api/eagle/day':
                 result=playback(q)
                 if h.role!='admin':

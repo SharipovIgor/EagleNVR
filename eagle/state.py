@@ -173,6 +173,7 @@ def register(name,folder):
 def unregister(name):
     cfg=db.read('volumes.json',{})
     if name not in cfg:raise Error('Unknown storage volume.')
+    if db.read('eagle-data-store.json',{}).get('volume')==name:raise Error('Move the SQLite state store to another local volume before unregistering this disk.')
     active=policy()
     if name in pool(active) and (active['record'] or active['detect']):raise Error('Remove this disk from the recording pool and save before unregistering it.')
     if db.read('eagle-schedule.json',{}).get('volume')==name:raise Error('Disable or change the scheduled backup first.')

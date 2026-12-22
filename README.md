@@ -17,10 +17,14 @@ Eagle AI NVR is a self-hosted Linux network video recorder for IP cameras, with 
 Run on the intended Proxmox host as root. The script verifies SHA-256 checksums and prompts before creating a Debian 13 LXC.
 
 ```bash
-curl -fL https://github.com/SharipovIgor/EagleNVR/releases/download/v1.0.2/install-from-github.sh -o eagle-install.sh
+curl -fL https://github.com/SharipovIgor/EagleNVR/releases/download/v1.0.3/install-from-github.sh -o eagle-install.sh
 bash eagle-install.sh
 ```
 
 See [installation instructions](INSTALL.md), [release validation and limitations](NOTICE-RELEASE.md), [detailed documentation](README-EAGLE.md) and [Coral support](coral/README.md).
 
 This is a lab-validated build. Fresh LXC deployment, actual Coral USB/M.2, real NAS failover and browser-specific acceptance still require target-system testing. FFmpeg remains for functions where replacement has not been demonstrated to improve reliability or performance.
+
+## Compact installation and data disk
+
+Start with 2 vCPU, 4 GiB RAM, and 8 GiB root disk for up to four cameras; adjust from measured utilization. Register a separate local ext4 data disk for recording, AI events and SQLite diagnostics/recognition. No disk image or extra partition is required. See [SMALL-LXC.md](SMALL-LXC.md) for safe offline migration and backup.

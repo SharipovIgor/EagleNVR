@@ -1,6 +1,15 @@
 # Eagle AI NVR 1.0 — updated build
-Git tag: v1.0.2. Supersedes v1.0.1.
+Git tag: v1.0.3. Supersedes v1.0.2.
 
+## New in this build
+- Optional verified local data disk for diagnostics and recognition SQLite databases alongside recordings and AI event logs. A missing disk never falls back to an empty database on the system disk.
+- Offline migration uses SQLite backup and integrity checks; originals retained for rollback, destination private to the Eagle service account.
+- Proxmox helper defaults to 2 vCPU, 4 GiB RAM, 8 GiB root disk and 512 MiB swap, with adjustable prompts. LXC system journal bounded; installation caches removed.
+- The same single data filesystem can hold EagleAI/video, EagleAI/events and EagleAI/state. A separately formatted image or partition is not required.
+- Local lab acceptance: four active channels recording on a physical ext4 volume; diagnostic and recognition databases verified on that volume. Three intentionally paused cameras remained paused.
+- 110 Python regression tests plus playback, adaptive preview and Coral kit checks.
+
+## Prior capabilities and target acceptance limits
 ## Enhancements
 - Visual per-camera motion exclusion masks with an on-demand WebRTC still, full-frame periodic AI scans, and corrected recognition-settings save.
 - Direct native RTSP ingest through MediaMTX for verified compatible H.264/HEVC sources with compatibility fallback; NetSDK bridges remain supported.

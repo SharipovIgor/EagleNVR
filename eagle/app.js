@@ -223,6 +223,7 @@ const Eagle=(()=>{
     };
     const cfg=d.policy,live=d.status,volumeCards=el('eDisks');
     volumeCards.replaceChildren();
+    if(!ai&&d.data_store){const st=d.data_store;const desc=st.available?(st.volume?'SQLite data and diagnostics: '+st.volume:'SQLite data and diagnostics: system disk'):'SQLite data storage unavailable: '+(st.error||'Check the mount');volumeCards.append(node('p',desc,'e-note'))}
     const selectedPool=cfg.storage_pool?.length?cfg.storage_pool:(cfg.volume?[cfg.volume]:[]);
     if(!d.volumes.length)volumeCards.append(node('div','Mount the disk or NAS, then register its directory with eaglectl.py volume. Recording remains off until you choose a volume and channels.','e-box'));
     for(const v of d.volumes){
