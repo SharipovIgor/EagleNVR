@@ -164,7 +164,7 @@ test('Install App is a Settings page, not a header button or modal',()=>{
  assert.match(html,/data-workspace="install"/);
  assert.match(html,/id="page-install"[\s\S]*?id="installApp"/);
  assert.doesNotMatch(html,/id="installHelp"/);
- assert.match(html,/\['settings','install'\]\.includes\(name\)/);
+ assert.match(html,/\['settings','install','system-settings'\]\.includes\(name\)/);
  assert.match(html,/if\(\['account','security','system','storage','ai','backup'\]\.includes\(name\)&&currentRole!=='admin'\)return/);
  assert.match(src,/addEventListener\('beforeinstallprompt'/);
  assert.match(src,/addEventListener\('appinstalled',installed\)/);
@@ -219,4 +219,15 @@ test('Mobile Monitor toolbar follows wall width and short landscape video stays 
  assert.match(css,/@container \(max-width:550px\)\{[\s\S]*?#videoWall \.layouts\{min-width:0;flex-wrap:wrap\}/);
  assert.match(css,/#videoWall:not\(:fullscreen\):not\(\.expanded\) #videoGrid\{max-height:/);
  assert.match(css,/@media \(orientation:landscape\) and \(max-height:480px\) and \(max-width:640px\)\{\.pb-grid\{grid-template-columns:minmax\(0,1fr\)/);
+});
+
+test('Region & Language tile is in Settings with one global Region & Time and NTP page',()=>{
+ assert.match(html,/data-setting-open="system-settings"/);
+ assert.match(html,/data-workspace="system-settings"/);
+ const start=html.indexOf('id="page-system-settings"'),end=html.indexOf('id="page-system"',start);
+ assert.ok(start>=0&&end>start);
+ const regional=html.slice(start,end);
+ for(const id of ['regionalSettings','panelSettings','systemLanguageMount'])assert.ok(regional.includes('id="'+id+'"'));
+ assert.equal((html.match(/id="regionalSettings"/g)||[]).length,1);
+ assert.match(html,/\['settings','install','system-settings'\]\.includes\(name\)/);
 });
