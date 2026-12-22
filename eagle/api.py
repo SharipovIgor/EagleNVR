@@ -19,7 +19,7 @@ import urllib.parse
 import credentials as db
 import webssh
 import math
-from . import backup, state, nas, diagnostics, model_catalog, semantic, identities, deferred, trajectory
+from . import backup, state, nas, diagnostics, model_catalog, semantic, identities, deferred, trajectory, playback_cache
 
 ROOT=Path(__file__).parent
 PUBLIC={'/eagle.svg':'image/svg+xml','/manifest.webmanifest':'application/manifest+json',
@@ -279,34 +279,28 @@ def playback(query):
 
 _playback_lock=threading.Lock()
 _audio_checked=OrderedDict()
-_playback_cache=tempfile.TemporaryDirectory(prefix='eagle-playback-')
+_playback_cache=playback_cache.Cache()
 def browser_clip(f,st):
-    # Preserve original evidence; only remux browser-incompatible audio.
+    # Source and download remain immutable; incompatible audio goes only to RAM.
     fd=f.fileno()
     source='/proc/self/fd/'+str(fd)
     key=hashlib.sha256(str((st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns)).encode()).hexdigest()
-    dest=Path(_playback_cache.name)/(key+'.mp4')
+    converted=_playback_cache.get(key)
+    if converted:return converted
     with _playback_lock:
-        if dest.exists():return dest.open('rb')
         if key in _audio_checked:
+            compatible=_audio_checked[key]
             _audio_checked.move_to_end(key)
-            return None
-        probe=subprocess.run(['ffprobe','-v','error','-select_streams','a:0','-show_entries','stream=codec_name','-of','default=nw=1:nk=1',source],pass_fds=(fd,),capture_output=True,timeout=10)
-        if probe.returncode:return None
-        if probe.stdout.strip() in (b'',b'aac'):
-            _audio_checked[key]=True
+        else:
+            probe=subprocess.run(['ffprobe','-v','error','-select_streams','a:0','-show_entries','stream=codec_name','-of','default=nw=1:nk=1',source],pass_fds=(fd,),capture_output=True,timeout=10)
+            if probe.returncode:return None
+            compatible=probe.stdout.strip() in (b'',b'aac')
+            _audio_checked[key]=compatible
             if len(_audio_checked)>256:_audio_checked.popitem(last=False)
-            return None
-        if st.st_size>512*1024*1024:raise state.Error('Recording too large for browser audio conversion; download original.')
-        tmp=dest.with_suffix('.tmp')
-        try:
-            result=subprocess.run(['ffmpeg','-nostdin','-v','error','-i',source,'-map','0:v:0','-map','0:a:0','-c:v','copy','-c:a','aac','-b:a','48k','-movflags','+faststart','-f','mp4',str(tmp)],pass_fds=(fd,),capture_output=True,timeout=90)
-            if result.returncode:raise state.Error('Browser audio conversion failed; download original.')
-            os.replace(tmp,dest)
-            files=sorted((p for p in Path(_playback_cache.name).glob('*.mp4') if re.fullmatch(r'[0-9a-f]{64}\.mp4',p.name)),key=lambda p:p.stat().st_mtime,reverse=True)
-            for old in files[4:]:old.unlink(missing_ok=True)
-            return dest.open('rb')
-        finally:tmp.unlink(missing_ok=True)
+    if compatible:return None
+    try:return _playback_cache.remux(key,f,st)
+    except playback_cache.Error as exc:raise state.Error(str(exc)) from exc
+
 def send_clip(h,q):
     tag=q['camera'];name=q['file']
     m=CLIP.fullmatch(name)
