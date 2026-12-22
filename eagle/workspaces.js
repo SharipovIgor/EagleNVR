@@ -88,7 +88,7 @@ const EagleWorkspaces=(()=>{
    mountAlerts();
  }
  function role(r){if(r!=='admin')stopSoundPoll();document.querySelectorAll('[data-pro-admin]').forEach(x=>x.hidden=r!=='admin');setAlertRole(r)}
- let alertTimer=null,alertEpoch=0,alertFetchBusy=false,alertWriteBusy=false,alertState={unread:0,alerts:[]};
+ let alertTimer=null,alertEpoch=0,alertFetchBusy=false,alertWriteBusy=false,alertRefreshPending=false,alertState={unread:0,alerts:[]};
  function mountAlerts(){
    const user=$('userArea');if(!user)return;
    const b=button('',()=>{const d=$('topAlertsDialog');if(!d.open)d.showModal();renderAlerts();refreshAlerts()},'top-alerts');b.id='topAlerts';b.hidden=true;b.title='Alerts';b.setAttribute('aria-label','Alerts');
@@ -113,7 +113,7 @@ const EagleWorkspaces=(()=>{
      const b=button('',async()=>{
        if(alertWriteBusy)return;alertWriteBusy=true;alertEpoch++;b.disabled=true;
        try{
-         const r=await api('/api/eagle/alert-read',{id:alert.id,at:alert.at});alertState={unread:r.unread,alerts:alertState.alerts.filter(x=>x.id!==alert.id||x.at!==alert.at)};renderAlerts();stateStatus($('topAlertStatus'),'Marked as read.')
+         const r=await api('/api/eagle/alert-read',{id:alert.id,at:alert.at});alertState={unread:r.unread,alerts:alertState.alerts.filter(x=>x.id!==alert.id||x.at!==alert.at)};renderAlerts();stateStatus($('topAlertStatus'),'Marked as read.');if(page==='health')Eagle.refreshOpsAlerts?.()
        }catch(e){stateStatus($('topAlertStatus'),e.message,true);b.disabled=false}
        finally{alertWriteBusy=false;refreshAlerts()}
      },'alert-row');
@@ -125,7 +125,11 @@ const EagleWorkspaces=(()=>{
    if(currentRole!=='admin'||document.hidden||alertFetchBusy||alertWriteBusy)return;const seq=++alertEpoch;alertFetchBusy=true;
    try{const r=await api('/api/eagle/alerts?limit=100');if(seq!==alertEpoch||currentRole!=='admin')return;alertState=r;renderAlerts()}
    catch(e){if($('topAlertsDialog')?.open)stateStatus($('topAlertStatus'),e.message,true)}
-   finally{alertFetchBusy=false}
+   finally{alertFetchBusy=false;if(alertRefreshPending){alertRefreshPending=false;refreshAlerts()}}
+ }
+ function alertDismissed(alert,result){
+   alertEpoch++;alertState={unread:Number.isInteger(result?.unread)?result.unread:alertState.unread,alerts:alertState.alerts.filter(x=>x.id!==alert.id||x.at!==alert.at)};renderAlerts();
+   if(alertFetchBusy)alertRefreshPending=true;else refreshAlerts();
  }
   function stopPoll(){clearInterval(poll);poll=null;pageEpoch++}
  function leave(name,next){stopPoll();if(name==='live'&&next!=='live'&&tour?.active){const snap=tour.original;tour.stop({restore:false});if(snap){checked=new Set(snap.cameras.filter(n=>visibleCameras().includes(n)));layout=snap.layout;wallPage=snap.wallPage;zoomed='';markLayout();if(!snap.live&&live)preview('')}}}
@@ -456,5 +460,5 @@ const EagleWorkspaces=(()=>{
      };box.replaceChildren(form,button('Refresh status',sftpPage));
    }catch(e){if(epoch===pageEpoch)box.replaceChildren(make('p',e.message,'pro-error'))}
  }
- return {mount,role,enter,leave,volume,makeTour};
+ return {mount,role,enter,leave,volume,makeTour,alertDismissed};
 })();

@@ -12,7 +12,8 @@
     vlanRows:['text','category','number','ip','category'],
     userRows:['text','category','category',null],
     healthRows:['category','category','category','number','number','number','number'],
-    diagRows:['date','category','category','category','text']
+    diagRows:['date','category','category','category','text'],
+    opsAlertRows:['date','category','category','category','text','category',null]
   };
   const categories=new Set(['camera','rule','source','severity','status','event','trigger','conditions']);
   const collator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});

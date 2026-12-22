@@ -137,7 +137,7 @@ const Eagle=(()=>{
       try{
         if(name==='home')await homeEventSummary(id);
         if(name==='system'&&streamSettingsOpen()&&!lock)await rtsp(id);
-        if(name==='health'&&currentRole==='admin')await diagnostics(true);
+        if(name==='health'&&currentRole==='admin'){await diagnostics(true);if(el('opsJournalType').value==='alerts')await opsAlerts()}
         if(name==='storage'||name==='ai'){
           const d=await status();if(run!==id)return;
           storage(d);
@@ -1556,30 +1556,62 @@ const Eagle=(()=>{
     if(Number.isFinite(seek)){zoom(seek);jump(seek)}else{if(clips.length)cursor=clips[clips.length-1].at;zoom(cursor)}
     listing();loadCoverage();
   }
-  let diagEvents=[],diagCategory='system',diagRequest=0;
+  let diagEvents=[],diagCategory='system',diagRequest=0,opsAlertRequest=0,opsDismissBusy=false;
+  const logRowData=new WeakMap();
+  function journalLimit(id){const value=Number(el(id).value);return [10,50,100].includes(value)?value:50}
+  function journalCount(loaded,total,unit){return loaded+' loaded '+unit+(Number.isInteger(total)&&total>=loaded?' of '+total:'')}
+  function journalDate(value){const date=new Date(Number(value)*1000),cell=node('td',Number.isFinite(date.getTime())?date.toLocaleString():'—');if(Number.isFinite(date.getTime()))cell.dataset.sortValue=date.toISOString();return cell}
+  async function opsAlerts(){
+    if(currentRole!=='admin'||page!=='health'||el('opsJournalType').value!=='alerts')return;
+    const id=++opsAlertRequest,limit=journalLimit('opsAlertLimit'),rows=el('opsAlertRows'),status=el('opsAlertStatus');
+    status.textContent='Loading alerts…';
+    try{
+      const d=await api('/api/eagle/alert-history?'+new URLSearchParams({limit}));
+      if(id!==opsAlertRequest||page!=='health'||currentRole!=='admin'||el('opsJournalType').value!=='alerts')return;
+      const alerts=Array.isArray(d.alerts)?d.alerts.slice(0,limit):[];
+      rows.replaceChildren();
+      for(const a of alerts){
+        const tr=node('tr');tr.append(journalDate(a.at));for(const v of [a.level,a.source,a.event,a.detail,a.read?'Read':'Unread'])tr.append(node('td',v??'—'));
+        const action=node('td'),dismiss=node('button','Dismiss');dismiss.type='button';dismiss.title='Dismiss from your alerts; keep the system log';dismiss.setAttribute('aria-label','Dismiss alert '+String(a.event||'Alert')+' from '+String(a.source||'System'));
+        dismiss.onclick=async()=>{
+          if(opsDismissBusy)return;opsDismissBusy=true;dismiss.disabled=true;
+          try{
+            const result=await api('/api/eagle/alert-dismiss',{id:a.id,at:a.at});
+            EagleWorkspaces.alertDismissed?.(a,result);
+            // Never change diagRows or the original system log.
+            if(page==='health'&&currentRole==='admin'&&el('opsJournalType').value==='alerts'){await opsAlerts();if(!status.textContent)status.textContent='Alert dismissed.'}
+          }catch(e){if(page==='health')status.textContent=e.message;dismiss.disabled=false}
+          finally{opsDismissBusy=false}
+        };
+        action.append(dismiss);tr.append(action);rows.append(tr);
+      }
+      el('opsAlertCount').textContent=journalCount(alerts.length,d.total,'alerts')+(Number.isInteger(d.unread)?' · '+d.unread+' unread':'');
+      status.textContent='';
+    }catch(e){if(id===opsAlertRequest&&page==='health'){rows.replaceChildren();el('opsAlertCount').textContent='0 loaded alerts';status.textContent=e.message}}
+  }
   const diagNames={all:'All',system:'System',network:'Network',ai:'AI & Recognition'};
   function selectLogCategory(category,refresh=true) {
     if(!Object.prototype.hasOwnProperty.call(diagNames,category))category='system';
     diagCategory=category;
     el('diagCategory').value=category;
     try{localStorage.setItem('eagle.logs.category',category)}catch{}
-    if(refresh){diagEvents=[];el('diagRows').replaceChildren();diagnostics()}
+    if(refresh){diagEvents=[];el('diagRows').replaceChildren();el('diagCount').textContent='0 loaded logs';diagnostics()}
   }
   async function diagnostics(reset=false){
     el('diagAdmin').hidden=currentRole!=='admin';if(currentRole!=='admin')return;
-    const id=++diagRequest,category=diagCategory;
+    const id=++diagRequest,category=diagCategory,limit=journalLimit('diagLimit');
     el('diagStatus').textContent='Loading '+diagNames[category]+' logs…';el('diagExport').disabled=true;
     try{
-      const d=await api('/api/eagle/diagnostics?'+new URLSearchParams({source:el('diagSource').value.trim(),level:el('diagLevel').value,category}));
+      const d=await api('/api/eagle/diagnostics?'+new URLSearchParams({source:el('diagSource').value.trim(),level:el('diagLevel').value,category,limit}));
       if(id!==diagRequest||page!=='health')return;
       if(reset){const c=d.settings;el('diagDays').value=c.days;el('diagForward').checked=c.enabled;el('diagHost').value=c.host;el('diagPort').value=c.port}
       const r=d.resources,m=r.mem,mb=v=>(v/1048576).toFixed(0)+' MB';
       el('diagResources').textContent=r.cores+' CPU threads · load '+r.load.map(x=>x.toFixed(2)).join(' / ')+' · RAM '+mb(m.MemTotal-m.MemAvailable)+' used / '+mb(m.MemTotal)+' total';
       el('diagProcesses').replaceChildren(...r.processes.map(p=>node('p',p.name+' · '+p.processes+' processes · '+mb(p.rss)+' RSS (shared pages may repeat)')));
-      diagEvents=d.events;const rows=el('diagRows');rows.replaceChildren();
-      for(const x of d.events){const tr=node('tr'),at=new Date(x.at*1000),dateCell=node('td',at.toLocaleString());if(Number.isFinite(at.getTime()))dateCell.dataset.sortValue=at.toISOString();tr.append(dateCell);for(const v of [x.level,x.source,x.event,x.detail])tr.append(node('td',v));rows.append(tr)}
-      el('diagStatus').textContent=d.events.length+' recent '+diagNames[category]+' events';
-    }catch(e){if(id===diagRequest){diagEvents=[];el('diagRows').replaceChildren();el('diagStatus').textContent=e.message}}finally{if(id===diagRequest)el('diagExport').disabled=false}
+      diagEvents=Array.isArray(d.events)?d.events.slice(0,limit):[];const rows=el('diagRows');rows.replaceChildren();
+      for(const x of diagEvents){const tr=node('tr');tr.append(journalDate(x.at));for(const v of [x.level,x.source,x.event,x.detail])tr.append(node('td',v));logRowData.set(tr,x);rows.append(tr)}
+      el('diagCount').textContent=journalCount(diagEvents.length,d.total,'logs');el('diagStatus').textContent='';
+    }catch(e){if(id===diagRequest){diagEvents=[];el('diagRows').replaceChildren();el('diagCount').textContent='0 loaded logs';el('diagStatus').textContent=e.message}}finally{if(id===diagRequest)el('diagExport').disabled=false}
   }
   let storageDestinations=null,mountRequest=0;
   function clearStorageDestinations(){mountRequest++;el('mountRows').replaceChildren();el('mountInfo').textContent=''}
@@ -1596,10 +1628,11 @@ const Eagle=(()=>{
     const showBoxes=(on,paint=true)=>{const b=el('evBoxes');b.setAttribute('aria-pressed',String(on));b.classList.toggle('active',on);if(paint)renderEventBoxes();try{localStorage.setItem('eagle.events.boxes',on?'on':'off')}catch{}};try{showBoxes(localStorage.getItem('eagle.events.boxes')!=='off',false)}catch{showBoxes(true,false)};el('evBoxes').onclick=()=>showBoxes(el('evBoxes').getAttribute('aria-pressed')!=='true');window.addEventListener('resize',renderEventBoxes);
     try{selectLogCategory(localStorage.getItem('eagle.logs.category')||'system',false)}catch{selectLogCategory('system',false)}
     el('diagCategory').onchange=()=>selectLogCategory(el('diagCategory').value);
-    el('diagLevel').onchange=()=>diagnostics();
+    el('diagLevel').onchange=()=>diagnostics();el('diagLimit').onchange=()=>diagnostics();el('opsAlertLimit').onchange=()=>opsAlerts();el('opsAlertRefresh').onclick=()=>opsAlerts();el('opsJournalType').onchange=()=>{const alerts=el('opsJournalType').value==='alerts';el('opsLogPane').hidden=alerts;el('opsAlertPane').hidden=!alerts;el('opsLogControls').hidden=alerts;el('opsAlertControls').hidden=!alerts;if(alerts)opsAlerts();else{++opsAlertRequest;diagnostics()}};
     el('diagSource').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();diagnostics()}};
     el('diagExport').onclick=()=>{
-      const url=URL.createObjectURL(new Blob([JSON.stringify(diagEvents,null,2)],{type:'application/json'}));
+      const shown=new Set([...el('diagRows').rows].filter(r=>!r.hidden).map(r=>logRowData.get(r)));const records=diagEvents.filter(x=>shown.has(x));
+      const url=URL.createObjectURL(new Blob([JSON.stringify(records,null,2)],{type:'application/json'}));
       const a=node('a');a.href=url;a.download='eagle-logs-'+diagCategory+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)
     };
     el('diagRefresh').onclick=()=>diagnostics();el('diagFilter').onclick=()=>diagnostics();
@@ -1729,5 +1762,5 @@ const Eagle=(()=>{
     }
   }
   init();
-  return {captureStill:maskStill,enter,leave,role,storageDestinations:nas=>storageDestinations?.(nas),clearStorageDestinations};
+  return {captureStill:maskStill,enter,leave,role,refreshOpsAlerts:opsAlerts,storageDestinations:nas=>storageDestinations?.(nas),clearStorageDestinations};
 })();
