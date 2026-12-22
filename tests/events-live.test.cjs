@@ -39,3 +39,54 @@ test('no match does not imply a missing face on vehicle or person rows',()=>{
  assert.equal(result({label:'person',nearby:{label:'face',description:'Unknown face'}}),'Unknown face');
  assert.equal(result({label:'car',nearby:{label:'license_plate',plate:'ABC123',display_name:'Car'}}),'ABC123 · Car');
 });
+
+test('tombstones remove just the recognition or the entire AI event',()=>{
+ const parent={...base,nearby:{label:'face'},recognition_status:'matched'};
+ const face={camera:'cam1',volume:'SSD',at:100,parent_event_id:'a',label:'face'};
+ const removed=mergeLiveEvents([parent,face],[],[{camera:'cam1',volume:'SSD',id:'a',kind:'enrichment'}]);
+ assert.equal(removed.items.length,1);assert.equal(removed.items[0].nearby,undefined);
+ const all=mergeLiveEvents([parent,face],[],[{camera:'cam1',volume:'SSD',id:'a',kind:'base'}]);
+ assert.equal(all.items.length,0);
+});
+test('event boxes are time-bound and align only to actual letterboxed video',()=>{
+ const start=source.indexOf('  function validEventBox('),end=source.indexOf('  function renderEvents(',start);
+ const {eventMarks,videoContentRect}=vm.runInNewContext(source.slice(start,end)+';({eventMarks,videoContentRect});',{});
+ const person={camera:'cam1',volume:'SSD',event_id:'a',label:'person',at:100,box:[.1,.2,.8,.6],score:62};
+ const face={camera:'cam1',volume:'SSD',parent_event_id:'a',label:'face',at:100,sample_at:101.25,box:[.2,.3,.3,.4],score:92};
+ assert.equal(eventMarks(person,[person,face],100).length,1);
+ assert.equal(eventMarks(person,[person,face],101.25)[0].label,'face');
+ assert.equal(eventMarks(person,[person,face],103).length,0);
+ const fit=videoContentRect(1920,1080,400,400);
+ assert.equal(fit.width,400);assert.equal(fit.height,225);assert.equal(fit.top,87.5);
+});
+
+test('trajectory follows between consecutive samples but never bridges an outage',()=>{
+ const start=source.indexOf('  function validEventBox('),end=source.indexOf('  function renderEvents(',start);
+ const {trackMark}=vm.runInNewContext(source.slice(start,end)+';({trackMark});',{});
+ const rows=[{at:10,label:'person',score:80,box:[.1,.1,.8,.4]},{at:11,label:'person',score:90,box:[.2,.3,.9,.6]},{at:16,label:'person',score:85,box:[.4,.4,.8,.7]}];
+ const b=trackMark(rows,10.5).box;assert.ok(Math.abs(b[1]-.2)<1e-9);
+ assert.equal(trackMark(rows,14),null);assert.equal(trackMark(rows,18),null);
+ assert.equal(trackMark(rows,9),null);
+});
+
+test('portrait opens a local recognition card with optional display-only enhancement',()=>{
+ assert.ok(source.includes('function openPortrait('));
+ assert.ok(source.includes('portraitAction(img,r,e)'));
+ assert.ok(source.includes("large.classList.toggle('enhanced',on)"));
+ assert.ok(source.includes("profile.textContent=saved?'Event photo':'Profile photo'"));
+});
+
+test('camera trail follows only the exact enrolled identity in chronological order',()=>{
+ const start=source.indexOf('  function identityTrail('),end=source.indexOf('  async function openFaceTrail(',start);
+ const fn=vm.runInNewContext(source.slice(start,end)+';identityTrail;',{});
+ const f={volume:'SSD',label:'face',display_name:'Person'};
+ const result=fn([{...f,camera:'cam2',parent_event_id:'b',at:20},{...f,camera:'cam1',parent_event_id:'a',at:10},{...f,camera:'cam1',parent_event_id:'a',at:10},{...f,camera:'cam3',parent_event_id:'c',at:30,display_name:'Other'},{...f,camera:'cam3',parent_event_id:'d',at:31,display_name:''}], 'Person');
+ assert.equal(JSON.stringify(result.map(x=>x.camera)),JSON.stringify(['cam1','cam2']));
+});
+
+test('camera appearances split into separate time-bounded chains',()=>{
+ const start=source.indexOf('  function linkedTrails('),end=source.indexOf('  async function openFaceTrail(',start);
+ const fn=vm.runInNewContext(source.slice(start,end)+';linkedTrails;',{});
+ const chains=fn([{at:0},{at:100},{at:230},{at:240},{at:86400}],120);
+ assert.equal(JSON.stringify(chains.map(c=>c.map(e=>e.at))),JSON.stringify([[0,100],[230,240],[86400]]));
+});

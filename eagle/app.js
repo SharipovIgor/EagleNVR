@@ -396,9 +396,9 @@ const Eagle=(()=>{
     }catch(e){msg.textContent=e.message;if(action==='inspect')resetBackup()}
     finally{btns.forEach(n=>n.disabled=false);el('eRestore').disabled=!verified;el('eAuto').disabled=!el('backupVolume').value}
   }
-  let eventSearchId=0,eventFullBusy=0,eventPollBusy=false,lastEventSync=0,activeEventKey=null;
+  let eventSearchId=0,eventFullBusy=0,eventPollBusy=false,lastEventSync=0,activeEventKey=null,activePreview=null,activeTrajectory=[];
   function closeEvent(){
-    activeEventKey=null;eventPreviewId++;const v=el('evVideo');v.muted=true;v.defaultMuted=true;invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();if(eventBlob){URL.revokeObjectURL(eventBlob);eventBlob=null}
+    activeEventKey=null;activePreview=null;activeTrajectory=[];el('evBoxOverlay').hidden=true;el('evBoxOverlay').replaceChildren();el('evDeleteEvent').hidden=true;el('evDeleteRecognition').hidden=true;eventPreviewId++;const v=el('evVideo');v.muted=true;v.defaultMuted=true;invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();if(eventBlob){URL.revokeObjectURL(eventBlob);eventBlob=null}
     el('evExport').hidden=true;el('evExport').removeAttribute('href');
     el('evPosition').hidden=true;el('evPosition').onclick=null;
     el('evHover').hidden=true;el('evRecognition').hidden=true;el('evRecognition').replaceChildren();el('evNameForm').hidden=true;el('evNameForm').onsubmit=null;el('evAnalysisControls').hidden=true;el('evAnalysisStatus').textContent='';el('evReanalyze').onclick=el('evReanalyzeFrame').onclick=null;
@@ -475,6 +475,90 @@ const Eagle=(()=>{
     if(e.label==='face'||e.label==='license_plate')return e;
     return e.nearby||null;
   }
+  function openPortrait(r,e,source){
+    const dialog=el('portraitDialog'),large=el('portraitLarge'),details=el('portraitDetails'),enhance=el('portraitEnhance'),profile=el('portraitProfile');
+    const title=eventResult(r)||r.display_name||(r.label==='license_plate'?'License plate':'Face portrait');
+    el('portraitTitle').textContent=title;large.alt=title;large.src=source;
+    details.replaceChildren();
+    if(e?.camera)details.append(node('p',channelName(e.camera)+(Number.isFinite(e.at)?' · '+new Date(e.at*1000).toLocaleString():'')));
+    if(r.plate)details.append(node('p','License plate: '+r.plate));
+    if(r.detail)details.append(node('p',r.detail));
+    if(Number.isFinite(r.score))details.append(node('p','Detection confidence: '+r.score+'%'+(Number.isFinite(r.portrait_quality)?' · Portrait quality: '+Math.round(r.portrait_quality)+'%':'')));
+    if(Number.isFinite(r.sample_at))details.append(node('p','Selected frame: '+clock(r.sample_at)));
+    if(r.review_only)details.append(node('p','Review only. Choose a clearer frontal portrait to enroll.'));
+    const setEnhance=on=>{enhance.setAttribute('aria-pressed',String(on));enhance.classList.toggle('active',on);large.classList.toggle('enhanced',on)};
+    setEnhance(false);enhance.onclick=()=>setEnhance(enhance.getAttribute('aria-pressed')!=='true');
+    const ref=r.portrait_profile?'/api/eagle/recognition-image?'+new URLSearchParams({profile:r.portrait_profile}):null;
+    profile.hidden=!ref||source.includes('profile=');let saved=false;profile.textContent='Profile photo';
+    profile.onclick=()=>{saved=!saved;large.src=saved?ref:source;profile.textContent=saved?'Event photo':'Profile photo'};
+    const trail=el('portraitTrail');trail.hidden=r.label!=='face'||!r.display_name;trail.onclick=()=>openFaceTrail(r.display_name,e?.at);
+    large.onerror=()=>{details.append(node('p','Portrait unavailable.'))};
+    if(!dialog.open)dialog.showModal();
+  }
+  let faceTrailRun=0;
+  function identityTrail(events,name){
+    const unique=new Map();
+    for(const e of events){
+      if(e.label!=='face'||e.display_name!==name||!Number.isFinite(e.at))continue;
+      const key=JSON.stringify([e.camera,e.volume,e.parent_event_id||e.event_id||e.recognition_id||e.at]);
+      if(!unique.has(key))unique.set(key,e);
+    }
+    return [...unique.values()].sort((a,b)=>a.at-b.at||a.camera.localeCompare(b.camera));
+  }
+  function linkedTrails(events,maxGap){
+    const chains=[];let active=null;
+    for(const e of events){
+      if(!active||e.at-active.at(-1).at>maxGap){active=[];chains.push(active)}
+      active.push(e);
+    }
+    return chains;
+  }
+  async function openFaceTrail(name,anchorAt=null){
+    if(currentRole!=='admin'||!name)return;
+    const dialog=el('faceTrailDialog'),date=el('faceTrailDate'),summary=el('faceTrailSummary'),rows=el('faceTrailRows');
+    el('faceTrailTitle').textContent='Camera trail · '+name;
+    const today=Number.isFinite(anchorAt)?new Date(anchorAt*1000):new Date();date.value=(Number.isFinite(anchorAt)?'':el('evDate').value)||new Date(today-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    const search=async()=>{
+      const id=++faceTrailRun,day=new Date(date.value+'T00:00:00'),end=new Date(day);end.setDate(end.getDate()+1);
+      if(!Number.isFinite(+day)){summary.textContent='Choose a date.';return}
+      rows.replaceChildren();summary.textContent='Finding recorded matches…';
+      const cams=names(),found=[];let failed=0;
+      for(let i=0;i<cams.length;i+=4){
+        await Promise.all(cams.slice(i,i+4).map(async camera=>{
+          try{const r=await api('/api/eagle/day?'+new URLSearchParams({volume:'*',camera,begin:+day/1000,end:+end/1000})),lookup=recordingLookup(r.clips);
+            found.push(...r.events.map(e=>({...e,camera,recording:r.clips[lookup(e.at)]||null})));if(r.offline?.length)failed++
+          }catch{failed++}
+        }));
+        if(id!==faceTrailRun||!dialog.open)return;
+      }
+      const trail=identityTrail(found,name),gap=Number(el('faceTrailGap').value)||120,chains=linkedTrails(trail,gap);
+      summary.textContent=trail.length+' appearances · '+chains.length+' separate chains · '+gap/60+' min maximum gap'+(failed?' · Some storage unavailable':'');
+      for(const [index,chain] of chains.entries()){
+        const cameras=[];for(const e of chain)if(cameras.at(-1)!==e.camera)cameras.push(e.camera);
+        const contains=Number.isFinite(anchorAt)&&chain.some(e=>Math.abs(e.at-anchorAt)<1);
+        const header=node('div','Chain '+(index+1)+' · '+clock(chain[0].at)+'–'+clock(chain.at(-1).at)+' · '+cameras.map(channelName).join(' → '),'face-trail-heading'+(contains?' selected':''));
+        rows.append(header);
+        for(const [i,e] of chain.entries()){
+          const row=node('div','','face-trail-row'),view=node('button','View event');view.type='button';
+          row.append(node('span',String(i+1),'step'),node('span',clock(e.at),'stamp'),node('strong',channelName(e.camera)),view);
+          view.onclick=async()=>{
+            faceTrailRun++;dialog.close();for(const d of [el('portraitDialog'),el('evLibraryDialog')])if(d.open)d.close();
+            el('evDate').value=date.value;eventCameras.add(e.camera);eventTypes.add('face');eventTypes.add('person');await eventSearch();
+            const current=eventCache.find(x=>eventKey(x)===eventKey(e))||e;openEvent(current)
+          };
+          rows.append(row);
+        }
+      }
+      if(!trail.length)rows.append(node('p','No confirmed appearances for this date.'));
+    };
+    el('faceTrailSearch').onclick=search;date.onchange=search;el('faceTrailGap').onchange=search;
+    if(!dialog.open)dialog.showModal();await search();
+  }
+  function portraitAction(img,r,e){
+    img.classList.add('portrait-clickable');img.tabIndex=0;img.setAttribute('role','button');img.setAttribute('aria-label','Open portrait');
+    const open=()=>openPortrait(r,e,img.src);
+    img.onclick=open;img.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();open()}};
+  }
   function recognitionCard(parent,e){
     parent.replaceChildren();
     const r=recognitionRow(e);
@@ -485,7 +569,7 @@ const Eagle=(()=>{
       if(photo){
         const img=node('img');img.alt=r.label==='face'?'Face portrait':'License plate close-up';
         img.onerror=()=>img.remove();
-        img.src='/api/eagle/recognition-image?'+new URLSearchParams(photo);parent.append(img);
+        img.src='/api/eagle/recognition-image?'+new URLSearchParams(photo);portraitAction(img,r,e);parent.append(img);
       }
     }
     info.append(node('strong',eventResult(r)||'No name assigned'));
@@ -530,6 +614,33 @@ const Eagle=(()=>{
     };
     el('evAssignSave').hidden=false;
   }
+  function setupDeleteControls(e,preview){
+    const base=el('evDeleteEvent'),rec=el('evDeleteRecognition');
+    if(currentRole!=='admin')return;
+    const parent=e.parent_event_id||e.event_id;
+    const enriched=!!e.parent_event_id;
+    base.hidden=enriched||!e.event_id;
+    rec.hidden=!(enriched||(!enriched&&e.nearby&&parent));
+    rec.textContent='Remove recognition';
+    const remove=async kind=>{
+      if(!parent||preview!==eventPreviewId)return;
+      const prompt=kind==='base'?'Delete this AI event and its associated recognition? Original recording and enrolled profiles will remain.':'Remove this recognition result and thumbnail? Original recording and enrolled profiles will remain.';
+      if(!confirm(prompt))return;
+      base.disabled=rec.disabled=true;
+      try{
+        const result=await api('/api/eagle/delete-event',{camera:e.camera,volume:e.volume,id:parent,kind,at:e.at});
+        const deleted=result.deleted||{camera:e.camera,volume:e.volume,id:parent,kind};
+        eventCache=mergeLiveEvents(eventCache,[],[deleted]).items;
+        if(preview===eventPreviewId){
+          if(kind==='base'||enriched)closeEvent();
+          else{delete e.nearby;el('evRecognition').hidden=true;el('evNameForm').hidden=true;rec.hidden=true;el('evAnalysisStatus').textContent='Recognition removed.'}
+        }
+        renderEvents();renderEventBoxes();
+      }catch(err){if(preview===eventPreviewId)el('evError').textContent=err.message}
+      finally{base.disabled=rec.disabled=false}
+    };
+    base.onclick=()=>remove('base');rec.onclick=()=>remove('enrichment');
+  }
   function setupReanalysis(e,preview){
     const parent=e.parent_event_id||e.event_id||e.nearby?.parent_event_id;
     if(currentRole!=='admin'||!parent||!['person','face'].includes(e.label))return;
@@ -554,7 +665,7 @@ const Eagle=(()=>{
           if(data.result){
             const r={...data.result,camera:e.camera};
             if(e.label==='face')Object.assign(e,r);else e.nearby=r;
-            recognitionCard(el('evRecognition'),e);assignEvent(recognitionRow(e)||e,preview);
+            recognitionCard(el('evRecognition'),e);assignEvent(recognitionRow(e)||e,preview);setupDeleteControls(e,preview);
           }
           e.recognition_status=data.status;
           msg.textContent=({matched:'Portrait analysis complete.',candidate:'Best available face candidate · verify before naming.',no_improvement:'No clearer portrait found; previous result kept.',no_match:'No usable face found.',no_footage:'Saved footage unavailable.',disabled:'Recognition disabled.'})[data.status]||data.status;
@@ -579,7 +690,7 @@ const Eagle=(()=>{
           if(entry.code)form.append(node('strong',entry.code));
           if(entry.portrait){
             const img=node('img');img.alt='Enrolled portrait';img.width=52;img.height=52;
-            img.src='/api/eagle/recognition-image?'+new URLSearchParams({profile:entry.name});form.append(img);
+            img.src='/api/eagle/recognition-image?'+new URLSearchParams({profile:entry.name});portraitAction(img,{label:'face',display_name:entry.name,detail:entry.note,portrait_profile:entry.name},null);form.append(img);
           }
           name.value=entry.name;name.required=true;name.maxLength=64;name.setAttribute('aria-label','Name');
           note.value=entry.note||'';note.maxLength=240;note.setAttribute('aria-label','Description');
@@ -599,14 +710,14 @@ const Eagle=(()=>{
               await loadLibrary();await eventSearch();
             }catch(e){msg.textContent=e.message;remove.disabled=false}
           };
-          form.append(name,note,save,remove);rows.append(form);
+          form.append(name,note,save,remove);if(kind==='face'){const trail=node('button','Camera trail');trail.type='button';trail.onclick=()=>openFaceTrail(entry.name);form.append(trail)}rows.append(form);
         }
       }
       rows.append(node('h3','Recent unknown faces'));
       if(!data.unknown_faces?.length)rows.append(node('p','No recent unnamed portraits.'));
       for(const entry of data.unknown_faces||[]){
         const item=node('div','','bar'),img=node('img'),open=node('button','View event');
-        img.alt='Unknown face candidate';img.width=72;img.height=72;img.src='/api/eagle/recognition-image?'+new URLSearchParams({id:entry.id});
+        img.alt='Unknown face candidate';img.width=72;img.height=72;img.src='/api/eagle/recognition-image?'+new URLSearchParams({id:entry.id});portraitAction(img,{label:'face',description:'Unknown face',portrait_quality:entry.quality,sample_at:entry.sample_at},entry);
         open.type='button';open.onclick=async()=>{
           try{
             const date=new Date(entry.at*1000);el('evDate').value=new Date(date-date.getTimezoneOffset()*60000).toISOString().slice(0,10);
@@ -622,11 +733,12 @@ const Eagle=(()=>{
     }catch(e){msg.textContent=e.message}
   }
   function openEvent(e){
-    closeEvent();activeEventKey=eventKey(e);const id=++eventPreviewId;
+    closeEvent();activeEventKey=eventKey(e);activePreview=e;const id=++eventPreviewId;
     el('evTitle').textContent=channelName(e.camera)+' · '+e.label.replaceAll('_',' ')+(eventResult(e)?' · '+eventResult(e):'')+' · '+clock(e.at);
-    recognitionCard(el('evRecognition'),e);assignEvent(recognitionRow(e)||e,id);setupReanalysis(e,id);
+    recognitionCard(el('evRecognition'),e);assignEvent(recognitionRow(e)||e,id);setupReanalysis(e,id);setupDeleteControls(e,id);
     const v=el('evVideo'),msg=el('evError'),clip=e.recording;
     if(!clip){msg.textContent='No completed recording covers this event yet.';return}
+    loadEventTrajectory(e,id);
     const offset=Math.max(0,e.at-clip.at),position=el('evPosition');
     position.textContent='Event at '+clock(e.at);position.hidden=false;
     position.onclick=()=>{if(v.readyState>=1)v.currentTime=Number.isFinite(v.duration)?Math.min(Math.max(0,v.duration-.05),offset):offset};
@@ -664,14 +776,99 @@ const Eagle=(()=>{
     const types=[...new Set([...eventLabels,...eventCache.map(e=>e.label)])];
     eventChecks(el('evTypes'),types.map(t=>[t,t.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase())]),eventTypes,next=>{eventTypes=next;typeChecks();renderEvents()});
   }
+  function validEventBox(b){
+    return Array.isArray(b)&&b.length===4&&b.every(x=>Number.isFinite(x)&&x>=0&&x<=1)&&b[0]<b[2]&&b[1]<b[3];
+  }
+  function eventMarks(selected,rows,at){
+    if(!selected||!Number.isFinite(at))return [];
+    const parent=selected.parent_event_id||selected.event_id;
+    const scope=rows.filter(e=>e.camera===selected.camera&&e.volume===selected.volume&&parent&&(e.event_id===parent||e.parent_event_id===parent));
+    if(!scope.some(e=>eventKey(e)===eventKey(selected)))scope.push(selected);
+    const marks=[],seen=new Set();
+    for(const e of scope){
+      if(!validEventBox(e.box)||seen.has(eventKey(e)))continue;
+      const face=e.label==='face'||e.label==='license_plate';
+      const atFrame=face&&Number.isFinite(e.sample_at)?e.sample_at:e.at;
+      if(Math.abs(at-atFrame)>(face?.55:.8))continue;
+      seen.add(eventKey(e));marks.push({label:e.label,score:e.score,box:e.box});
+    }
+    return marks;
+  }
+  function trackMark(samples,at){
+    if(!Array.isArray(samples)||!samples.length||!Number.isFinite(at))return null;
+    let lo=0,hi=samples.length;
+    while(lo<hi){const m=(lo+hi)>>>1;if(samples[m].at<=at)lo=m+1;else hi=m}
+    const a=samples[lo-1],b=samples[lo];
+    const usable=s=>s&&Number.isFinite(s.at)&&validEventBox(s.box);
+    if(usable(a)&&usable(b)&&b.at>a.at&&b.at-a.at<=2.5&&at>=a.at&&at<=b.at){
+      const k=(at-a.at)/(b.at-a.at);
+      return {...(k<.5?a:b),box:a.box.map((v,i)=>v+(b.box[i]-v)*k)};
+    }
+    const nearest=[a,b].filter(usable).sort((u,v)=>Math.abs(u.at-at)-Math.abs(v.at-at))[0];
+    return nearest&&Math.abs(nearest.at-at)<=.65?nearest:null;
+  }
+  async function loadEventTrajectory(e,preview){
+    activeTrajectory=[];
+    const id=e.parent_event_id||e.event_id,clip=e.recording;
+    if(currentRole!=='admin'||!id||!clip)return;
+    try{
+      const q=new URLSearchParams({camera:e.camera,volume:e.volume,id,at:e.at,begin:Math.floor(clip.at),end:Math.ceil(Math.min(clip.end||clip.at+900,clip.at+1200))});
+      const result=await api('/api/eagle/trajectory?'+q);
+      if(preview!==eventPreviewId)return;
+      activeTrajectory=(result.samples||[]).filter(x=>Number.isFinite(x.at)&&validEventBox(x.box)).sort((a,b)=>a.at-b.at);
+      renderEventBoxes();
+    }catch{} // Older recordings or a server without stored trajectories use the original event box.
+  }
+  function videoContentRect(vw,vh,width,height){
+    if(![vw,vh,width,height].every(x=>Number.isFinite(x)&&x>0))return null;
+    const z=Math.min(width/vw,height/vh),w=vw*z,h=vh*z;
+    return {left:(width-w)/2,top:(height-h)/2,width:w,height:h};
+  }
+  function renderEventBoxes(){
+    const overlay=el('evBoxOverlay'),v=el('evVideo'),wrap=el('evVideoWrap');
+    overlay.replaceChildren();overlay.hidden=true;
+    if(!activePreview?.recording||typeof page==='undefined'||page!=='events'||el('evBoxes').getAttribute('aria-pressed')!=='true'||v.readyState<1)return;
+    const selected=eventCache.find(e=>eventKey(e)===activeEventKey)||activePreview;
+    const at=activePreview.recording.at+v.currentTime,tracked=trackMark(activeTrajectory,at);
+    const marks=eventMarks(selected,eventCache,at).filter(m=>!tracked||m.label!==tracked.label);
+    if(tracked)marks.unshift(tracked);
+    if(!marks.length)return;
+    const vr=v.getBoundingClientRect(),wr=wrap.getBoundingClientRect(),fit=videoContentRect(v.videoWidth,v.videoHeight,vr.width,vr.height);
+    if(!fit)return;
+    const w=fit.width,h=fit.height,ns='http://www.w3.org/2000/svg';
+    overlay.style.cssText='left:'+(vr.left-wr.left+fit.left)+'px;top:'+(vr.top-wr.top+fit.top)+'px;width:'+w+'px;height:'+h+'px';
+    overlay.setAttribute('viewBox','0 0 '+w+' '+h);
+    function shape(tag,attrs){const item=document.createElementNS(ns,tag);for(const [k,value] of Object.entries(attrs))item.setAttribute(k,value);overlay.append(item);return item}
+    for(const m of marks){
+      const [a,b,c,d]=m.box;const x=b*w,y=a*h,bw=(d-b)*w,bh=(c-a)*h;
+      const color=m.label==='face'?'#52e69e':m.label==='license_plate'?'#ffdc65':'#43d7ff';
+      const title=m.label.replaceAll('_',' ').replace(/^./,s=>s.toUpperCase())+(Number.isFinite(m.score)?' '+m.score+'%':'');
+      shape('rect',{x,y,width:bw,height:bh,fill:'none',stroke:color,'stroke-width':2,'vector-effect':'non-scaling-stroke'});
+      const tw=Math.min(w,Math.max(64,title.length*7.5+12)),tx=Math.max(0,Math.min(x,w-tw)),ty=Math.max(0,y-20);
+      shape('rect',{x:tx,y:ty,width:tw,height:20,rx:3,fill:'#10202d','fill-opacity':.85});
+      const text=shape('text',{x:tx+5,y:ty+14,fill:color,'font-size':12,'font-weight':600});text.textContent=title;
+    }
+    overlay.hidden=false;
+  }
   function eventKey(e){
     return JSON.stringify([e.camera,e.volume,e.event_id?'event:'+e.event_id:e.parent_event_id?'enriched:'+e.parent_event_id+':'+e.label:e.recognition_id?'recognition:'+e.recognition_id:[e.at,e.label,e.box||null]]);
   }
-  function mergeLiveEvents(current,incoming){
+  function mergeLiveEvents(current,incoming,deleted=[]){
     const byKey=new Map(current.map(e=>[eventKey(e),e]));let changed=false;
     for(const e of incoming){
       const key=eventKey(e),old=byKey.get(key);
       if(!old||JSON.stringify(old)!==JSON.stringify(e)){byKey.set(key,e);changed=true}
+    }
+    for(const tomb of deleted){
+      for(const [key,event] of byKey){
+        if(event.camera!==tomb.camera||event.volume!==tomb.volume)continue;
+        if(event.parent_event_id===tomb.id||(tomb.kind==='base'&&event.event_id===tomb.id)){
+          byKey.delete(key);changed=true;continue
+        }
+        if(tomb.kind==='enrichment'&&event.event_id===tomb.id&&event.nearby){
+          const clean={...event,recognition_status:'dismissed'};delete clean.nearby;byKey.set(key,clean);changed=true
+        }
+      }
     }
     return {changed,items:changed?[...byKey.values()].sort((a,b)=>b.at-a.at):current};
   }
@@ -701,6 +898,7 @@ const Eagle=(()=>{
       tr.onclick=select;rows.append(tr);
     }
     if(scroll)scroll.scrollTop=scrollTop;
+    renderEventBoxes();
     const now=new Date(),today=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
     el('evStatus').textContent=found.length+' matching AI events'+(el('evDate').value===today?' · Live':'')+(found.length>1000?' · Latest 1000 shown':'')+(eventFailures?' · Some channels or storage unavailable':'');
   }
@@ -740,28 +938,29 @@ const Eagle=(()=>{
     if(lastEventSync>0&&now-lastEventSync>900){await eventSearch();return}
     const id=eventSearchId,begin=eventDeltaStart(eventCache,now,start,lastEventSync),end=Math.ceil(now+1);
     if(end<=begin)return;
-    const cams=names().filter(n=>eventCameras.has(n)),found=[];let failed=0;
+    const cams=names().filter(n=>eventCameras.has(n)),found=[],deleted=[];let failed=0;
     if(!cams.length)return;
     eventPollBusy=true;
     try{
       for(let i=0;i<cams.length;i+=4){
         await Promise.all(cams.slice(i,i+4).map(async camera=>{
-          try{const d=await api('/api/eagle/day?'+new URLSearchParams({volume:'*',camera,begin,end}));const at=recordingLookup(d.clips);found.push(...d.events.map(e=>({...e,camera,recording:d.clips[at(e.at)]||null})));if(d.offline?.length)failed++}catch{failed++}
+          try{const d=await api('/api/eagle/day?'+new URLSearchParams({volume:'*',camera,begin,end}));const at=recordingLookup(d.clips);found.push(...d.events.map(e=>({...e,camera,recording:d.clips[at(e.at)]||null})));if(Array.isArray(d.deleted))deleted.push(...d.deleted);if(d.offline?.length)failed++}catch{failed++}
         }));
         if(run!==runId||id!==eventSearchId||el('evDate').value!==date)return;
       }
       if(run!==runId||id!==eventSearchId||el('evDate').value!==date)return;
-      const before=eventCache.find(e=>eventKey(e)===activeEventKey),merged=mergeLiveEvents(eventCache,found),oldFailures=eventFailures;
+      const before=eventCache.find(e=>eventKey(e)===activeEventKey),merged=mergeLiveEvents(eventCache,found,deleted),oldFailures=eventFailures;
       eventFailures=failed;if(!failed)lastEventSync=now;
       if(!merged.changed&&oldFailures===failed)return;
       eventCache=merged.items;
       if(merged.changed)typeChecks();
       renderEvents();
       const current=eventCache.find(e=>eventKey(e)===activeEventKey);
+      if(!current&&before&&deleted.length){closeEvent()}
       if(current&&before){
         if(!before.recording&&current.recording&&!el('evVideo').hasAttribute('src'))openEvent(current);
         else if(el('evNameForm').hidden&&JSON.stringify(recognitionRow(before))!==JSON.stringify(recognitionRow(current))){
-          recognitionCard(el('evRecognition'),current);assignEvent(recognitionRow(current)||current,eventPreviewId)
+          recognitionCard(el('evRecognition'),current);assignEvent(recognitionRow(current)||current,eventPreviewId);setupDeleteControls(current,eventPreviewId)
         }
       }
     }finally{eventPollBusy=false}
@@ -954,6 +1153,9 @@ const Eagle=(()=>{
     }catch(e){el('diagStatus').textContent=e.message}
   }
   function init(){
+    el('faceTrailClose').onclick=()=>{faceTrailRun++;el('faceTrailDialog').close()};el('portraitClose').onclick=()=>el('portraitDialog').close();el('portraitDialog').addEventListener('close',()=>{el('portraitLarge').removeAttribute('src');el('portraitDetails').replaceChildren()});
+    for(const name of ['loadedmetadata','seeked','timeupdate','playing','pause'])el('evVideo').addEventListener(name,renderEventBoxes);
+    const showBoxes=(on,paint=true)=>{const b=el('evBoxes');b.setAttribute('aria-pressed',String(on));b.classList.toggle('active',on);if(paint)renderEventBoxes();try{localStorage.setItem('eagle.events.boxes',on?'on':'off')}catch{}};try{showBoxes(localStorage.getItem('eagle.events.boxes')!=='off',false)}catch{showBoxes(true,false)};el('evBoxes').onclick=()=>showBoxes(el('evBoxes').getAttribute('aria-pressed')!=='true');window.addEventListener('resize',renderEventBoxes);
     el('diagExport').onclick=()=>{
       const url=URL.createObjectURL(new Blob([JSON.stringify(diagEvents,null,2)],{type:'application/json'}));
       const a=node('a');a.href=url;a.download='eagle-diagnostics.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)

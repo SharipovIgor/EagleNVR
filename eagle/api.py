@@ -19,7 +19,7 @@ import urllib.parse
 import credentials as db
 import webssh
 import math
-from . import backup, state, nas, diagnostics, model_catalog, semantic, identities, deferred
+from . import backup, state, nas, diagnostics, model_catalog, semantic, identities, deferred, trajectory
 
 ROOT=Path(__file__).parent
 PUBLIC={'/eagle.svg':'image/svg+xml','/manifest.webmanifest':'application/manifest+json',
@@ -122,6 +122,96 @@ def correlate_events(rows):
             e['nearby']={k:v for k,v in candidates[0].items() if k in keys}
 
 
+def base_event_id(row,camera,volume):
+    """Current IDs and a stable, scoped ID for older immutable JSONL rows."""
+    if identities.valid_id(row.get('event_id')):return row['event_id']
+    canonical=json.dumps(row,sort_keys=True,separators=(',',':'),ensure_ascii=True)
+    return hashlib.sha256((camera+'\\0'+volume+'\\0'+canonical).encode()).hexdigest()[:32]
+
+
+def event_time_matches(a,b):
+    # JSONL stores milliseconds; the corresponding job retains the precise timestamp.
+    return type(a) in (int,float) and type(b) in (int,float) and math.isfinite(a) and math.isfinite(b) and abs(a-b)<=.005
+
+
+def stored_base_event(camera,volume,ident,at):
+    for stamp in {day(at),day(max(0,at-.005))}:
+        path=state.directory(volume,'events',camera)/(stamp+'.jsonl')
+        try:fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        except FileNotFoundError:continue
+        with os.fdopen(fd,'rb') as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):raise state.Error('Invalid AI event log.')
+            for line in f:
+                try:
+                    row=json.loads(line)
+                    if (row.get('camera',camera)==camera and
+                        row.get('label') in (*state.CLASSES,'motion','semantic') and
+                        event_time_matches(row.get('at'),at) and base_event_id(row,camera,volume)==ident):
+                        return row
+                except (ValueError,TypeError,AttributeError):continue
+    return None
+
+
+def delete_event(data):
+    camera,volume,ident,kind,at=(data.get(k) for k in ('camera','volume','id','kind','at'))
+    if (not isinstance(camera,str) or camera not in state.cameras() or
+        not isinstance(volume,str) or not state.VOLUME.fullmatch(volume) or
+        not identities.valid_id(ident) or kind not in ('base','enrichment') or
+        type(at) not in (int,float) or not math.isfinite(at) or not 0<at<5000000000):
+        raise state.Error('Choose a valid AI event.')
+    state.volume(volume)
+    deleted=dict(camera=camera,volume=volume,id=ident,kind=kind)
+    # Scan the immutable log before taking SQLite's write lock. Recheck any existing
+    # tombstone inside the transaction; absence of a raw log after normal retention
+    # is still idempotent for a previously verified deletion.
+    try:raw=stored_base_event(camera,volume,ident,at) if kind=='base' else None
+    except OSError:raw=None
+    with identities.index() as c:
+        c.execute('begin immediate')
+        prior=identities.deleted_at(c,camera,volume,ident,kind)
+        if prior is not None:
+            if not event_time_matches(prior,at):raise state.Error('AI event timestamp does not match.')
+            return dict(ok=True,deleted=deleted)
+        job=c.execute("select captured from enrichment_jobs where id=? and camera=? and volume=?",(ident,camera,volume)).fetchone()
+        result=c.execute("select captured,data from enrichment_results where job_id=? and camera=? and volume=?",(ident,camera,volume)).fetchone()
+        if kind=='base':
+            if raw is None:raise state.Error('AI event was not found in the selected channel and volume.')
+            captured=float(raw['at'])
+        else:
+            base_deleted=identities.deleted_at(c,camera,volume,ident,'base')
+            candidates=[r[0] for r in (job,result) if r is not None]
+            if base_deleted is not None:candidates.append(base_deleted)
+            if not candidates or not all(event_time_matches(v,at) for v in candidates):
+                raise state.Error('Recognition event was not found in the selected channel and volume.')
+            captured=float(candidates[0])
+        if any(r is not None and not event_time_matches(r[0],captured) for r in (job,result)):
+            raise state.Error('AI event timestamp does not match its recognition record.')
+        c.execute("insert into event_tombstones values(?,?,?,?,?,?)",(camera,volume,ident,kind,captured,time.time()))
+        # The raw log is append-only and never rewritten here. Only derived samples,
+        # their event links, and recognition results are removed. Profiles, enrolled
+        # gallery vectors, plate aliases and original video are intentionally untouched.
+        crop_ids=set()
+        if raw and raw.get('label') in ('face','license_plate') and identities.valid_id(raw.get('recognition_id')):
+            crop_ids.add(raw['recognition_id'])
+        if result:
+            payload=json.loads(result[1])
+            eid=payload.get('recognition_id')
+            if identities.valid_id(eid):crop_ids.add(eid)
+            c.execute("delete from enrichment_results where job_id=? and camera=? and volume=?",(ident,camera,volume))
+        for eid in crop_ids:
+            c.execute("delete from face_links where id=?",(eid,))
+            c.execute("delete from crops where id=?",(eid,))
+        if job:
+            c.execute("update enrichment_jobs set status='dismissed' where id=? and camera=? and volume=?",(ident,camera,volume))
+            c.execute("delete from enrichment_reanalysis where job_id=?",(ident,))
+    if kind=='base':
+        # The immutable event log and recording remain; the lightweight track
+        # sidecar is removed and marked so a still-active worker cannot recreate it.
+        try:trajectory.remove(camera,volume,ident,captured)
+        except (OSError,state.Error):pass
+    return dict(ok=True,deleted=deleted)
+
+
 def playback(query):
     camera=query['camera']
     if camera not in state.cameras():raise state.Error('Choose a registered channel.')
@@ -129,13 +219,13 @@ def playback(query):
     begin,end=int(query['begin']),int(query['end'])
     if not 0<begin<end<5000000000 or end-begin>90000:raise state.Error('Select one day.')
     if volume=='*':
-        clips=[];events=[];offline=[]
+        clips=[];events=[];offline=[];deleted=[]
         for disk in db.read('volumes.json',{}):
             try:
-                result=playback({**query,'volume':disk});clips.extend(result['clips']);events.extend(result['events'])
+                result=playback({**query,'volume':disk});clips.extend(result['clips']);events.extend(result['events']);deleted.extend(result['deleted'])
             except (OSError,state.Error):offline.append(disk)
         correlate_events(events)
-        return dict(clips=sorted(clips,key=lambda c:c['at']),events=sorted(events,key=lambda e:e['at'])[-10000:],offline=offline)
+        return dict(clips=sorted(clips,key=lambda c:c['at']),events=sorted(events,key=lambda e:e['at'])[-10000:],offline=offline,deleted=deleted)
     clips=[];events=[];seen=set()
     try: identity_index=identities.public_index()
     except (OSError,state.Error,identities.sqlite3.Error):identity_index=({}, {}, {}, {})
@@ -158,7 +248,7 @@ def playback(query):
                     try:
                         e=json.loads(line)
                         if begin<=e['at']<end and e['label'] in (*state.CLASSES,'motion','semantic'):
-                            events.append(event_value(e,volume,identity_index))
+                            events.append(event_value({**e,'event_id':base_event_id(e,camera,volume)},volume,identity_index))
                     except (KeyError,TypeError,ValueError):continue
     try:
         enriched,status=deferred.events(camera,volume,begin,end)
@@ -167,12 +257,24 @@ def playback(query):
         events.extend(event_value(row,volume,identity_index) for row in enriched)
     except (OSError,state.Error,identities.sqlite3.Error):
         pass  # Base recording/events stay visible if the local enrichment DB is unavailable.
+    # Fail closed if the tombstone index is inaccessible: returning immutable rows
+    # without their deletion metadata would resurrect a previously dismissed event.
+    try:deleted=identities.deleted_events(camera,volume,begin,end)
+    except (OSError,state.Error,identities.sqlite3.Error):
+        clips.sort(key=lambda x:x['at'])
+        for i,c in enumerate(clips):
+            if i+1<len(clips):c['end']=min(c['end'],clips[i+1]['at'])
+        return dict(clips=[c for c in clips if c['end']>=begin],events=[],deleted=[],offline=[volume])
+    base_deleted={r['id'] for r in deleted if r['kind']=='base'}
+    enrichment_deleted={r['id'] for r in deleted if r['kind']=='enrichment'}
+    events=[e for e in events if e.get('event_id') not in base_deleted and
+            e.get('parent_event_id') not in base_deleted and e.get('parent_event_id') not in enrichment_deleted]
     events.sort(key=lambda x:x['at'])
     clips.sort(key=lambda x:x['at'])
     for i,c in enumerate(clips):
         if i+1<len(clips):c['end']=min(c['end'],clips[i+1]['at'])
     correlate_events(events)
-    return dict(clips=[c for c in clips if c['end']>=begin],events=events[-10000:])
+    return dict(clips=[c for c in clips if c['end']>=begin],events=events[-10000:],deleted=deleted)
 
 
 _playback_lock=threading.Lock()
@@ -322,6 +424,13 @@ def dispatch(h,web):
             if path=='/api/eagle/diagnostics':return h.reply(dict(settings=diagnostics.settings(),events=diagnostics.recent(q.get('source',''),q.get('level','')),resources=diagnostics.resources()))
             if path=='/api/eagle/semantic':return h.reply(semantic.public())
             if path=='/api/eagle/models':return h.reply(model_catalog.catalog())
+            if path=='/api/eagle/trajectory':
+                if not isinstance(h.connection,ssl.SSLSocket):return h.reply({'error':'Use HTTPS.'},403)
+                cam,vol,ident=q['camera'],q['volume'],q['id']
+                if cam not in state.cameras() or not identities.valid_id(ident):return h.reply({'error':'Choose a registered event.'},400)
+                with identities.index(False) as c:
+                    if c is not None and identities.deleted_at(c,cam,vol,ident,'base') is not None:return h.reply({'samples':[]})
+                return h.reply(trajectory.read(cam,vol,ident,float(q['at']),float(q['begin']),float(q['end'])))
             if path=='/api/eagle/recognition-library':return h.reply(identities.library())
             if path=='/api/eagle/reanalysis':
                 if not isinstance(h.connection,ssl.SSLSocket):return h.reply({'error':'Use HTTPS.'},403)
@@ -343,6 +452,7 @@ def dispatch(h,web):
             if path=='/api/eagle/day':
                 result=playback(q)
                 if h.role!='admin':
+                    result.pop('deleted',None)
                     for row in result['events']:
                         if row['label']=='face':row['description']='Face detected'
                         for key in ('display_name','detail','nearby','recognition_id','image_available','portrait_profile','can_name','event_id','parent_event_id','sample_at','portrait_quality','review_only'):
@@ -380,6 +490,9 @@ def dispatch(h,web):
                 if path=='/api/eagle/recognition-library':
                     if not isinstance(h.connection,ssl.SSLSocket):return h.reply({'error':'Use HTTPS.'},403)
                     return h.reply(identities.change(data))
+                if path=='/api/eagle/delete-event':
+                    if not isinstance(h.connection,ssl.SSLSocket):return h.reply({'error':'Use HTTPS.'},403)
+                    return h.reply(delete_event(data))
                 if path=='/api/eagle/backup':return archive(h,data,web)
                 if path=='/api/eagle/settings' and data.get('action')=='verify-native-rtsp':
                     import universal

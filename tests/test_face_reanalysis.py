@@ -58,3 +58,29 @@ class FaceReanalysisTests(unittest.TestCase):
         with self.assertRaises(state.Error):deferred.request_reanalysis(dict(id=self.ident,camera='cam1',volume='data',focus=self.at+40))
         self.request();j=deferred.ready(time.time());deferred.finish(j,'candidate',{**self.result,'portrait_quality':90},b'other',self.vector)
         r=deferred.reanalysis_status(self.ident);self.assertEqual(r['status'],'no_improvement');self.assertEqual(r['result']['recognition_id'],old)
+
+class HeadAssociationTests(unittest.TestCase):
+    def test_sparse_miss_retries_two_early_distinct_frames(self):
+        from unittest.mock import patch
+        class Engine:
+            cv=None
+            def infer(self,frame):
+                if round(frame-100,2) in (.50,.80):return [dict(label='face',box=(.30,.35,.43,.45),face_name='',score=92,_quality=90,_vector=[1.]+[0.]*127)]
+                return []
+        j=deferred.Job('test','cam1','data',100,'face',(.20,.20,.9,.8),1000)
+        with patch.object(state,'pool',return_value=['data']),patch.object(deferred,'sources',return_value=object()),patch.object(deferred,'extract',side_effect=lambda c,t,*_:t) as ex,patch.object(identities,'crop_image',return_value=b'portrait'),patch.object(deferred,'finish') as finish:
+            deferred.analyze(j,{},lambda k:Engine(),110)
+            self.assertEqual(finish.call_args.args[1],'matched')
+            self.assertEqual(ex.call_count,7)
+    def test_single_good_face_is_candidate_not_confirmed_identity(self):
+        from unittest.mock import patch
+        class Engine:
+            cv=None
+            def infer(self,frame):
+                if frame==100.15:return [dict(label='face',box=(.19,.35,.31,.45),face_name='name',score=91,_quality=94,_vector=[1.]+[0.]*127)]
+                return []
+        j=deferred.Job('test','cam1','data',100,'face',(.25,.20,.9,.8),1000)
+        with patch.object(state,'pool',return_value=['data']),patch.object(deferred,'sources',return_value=object()),patch.object(deferred,'extract',side_effect=lambda c,t,*_:t),patch.object(identities,'crop_image',return_value=b'candidate'),patch.object(deferred,'finish') as finish:
+            deferred.analyze(j,{},lambda k:Engine(),110)
+            self.assertEqual(finish.call_args.args[1],'candidate')
+            self.assertEqual(finish.call_args.args[2]['face_name'],'')

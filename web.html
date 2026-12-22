@@ -103,10 +103,10 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 .ev-table{border:1px solid var(--line);border-radius:6px;overflow:auto;max-height:65vh}
 .ev-table table{width:100%;border-collapse:collapse}.ev-table th{position:sticky;top:0;background:#e9eef3;color:#243444;text-align:left;white-space:nowrap}.ev-table td,.ev-table th{padding:10px 12px;border-bottom:1px solid var(--line)}
 .ev-table tbody tr{cursor:pointer}.ev-table tbody tr:hover,.ev-table tbody tr.selected{background:#dcecf8;color:#163b59}.ev-table a{color:inherit;text-decoration:none}
-.ev-preview{border:1px solid var(--line);border-radius:6px;padding:12px;position:sticky;top:12px}.ev-preview video{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;background:#101820;border-radius:4px}
+.ev-preview{border:1px solid var(--line);border-radius:6px;padding:12px;position:sticky;top:12px}.ev-preview video{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;background:#101820;border-radius:4px}.ev-video-wrap{position:relative;overflow:hidden}.ev-video-wrap svg{position:absolute;pointer-events:none;z-index:2}.ev-box-toggle{display:flex;align-items:center;flex-direction:row;gap:6px}.ev-box-toggle input{margin:0}
 @media(max-width:900px){.ev-layout{grid-template-columns:1fr}.ev-preview{position:static}.ev-table{max-height:45vh}}
-</style><div class="ev-layout"><div class="ev-table"><table><thead><tr><th>Date</th><th>Time</th><th>Camera</th><th>Event type</th><th>Result</th><th title="Object or face detection score, not identity probability">Detection confidence</th></tr></thead><tbody id="evRows"></tbody></table></div><div class="ev-preview" id="evDialog"><div class="page-head"><h3 id="evTitle">Event preview</h3><div class="bar"><button id="evPosition" type="button" hidden>Jump to event</button><a id="evExport" hidden>Export recording</a><button id="evClose">Clear</button></div></div><video id="evVideo" controls playsinline muted preload="metadata"></video>
-<div id="evRecognition" class="rec-card" hidden></div>
+</style><div class="ev-layout"><div class="ev-table"><table><thead><tr><th>Date</th><th>Time</th><th>Camera</th><th>Event type</th><th>Result</th><th title="Object or face detection score, not identity probability">Detection confidence</th></tr></thead><tbody id="evRows"></tbody></table></div><div class="ev-preview" id="evDialog"><div class="page-head"><h3 id="evTitle">Event preview</h3><div class="bar"><button id="evPosition" type="button" hidden>Jump to event</button><a id="evExport" hidden>Export recording</a><button id="evClose">Clear</button></div></div><div class="ev-video-wrap" id="evVideoWrap"><video id="evVideo" controls playsinline muted preload="metadata"></video><svg id="evBoxOverlay" aria-hidden="true" hidden></svg></div>
+<div class="bar"><button id="evBoxes" type="button" aria-pressed="true" class="e-switch-button active" title="Toggle saved detection boxes">Show boxes</button><button type="button" id="evDeleteEvent" hidden>Delete event</button><button type="button" id="evDeleteRecognition" hidden>Remove recognition</button></div><div id="evRecognition" class="rec-card" hidden></div>
 <div id="evAnalysisControls" class="bar" hidden><button id="evReanalyze" type="button">Reanalyze event</button><button id="evReanalyzeFrame" type="button" title="Pause on a clearer face within 30 seconds of the event">Analyze current frame</button><span id="evAnalysisStatus" role="status"></span></div>
 <form id="evNameForm" class="rec-form" hidden>
 <label>Name <input id="evAssignName" maxlength="64" required placeholder="e.g. Our car"></label>
@@ -133,7 +133,7 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <div class="page-head"><h2>Live View</h2><p id="liveSummary">Live video channels</p></div>
 <div class="video-wall" id="videoWall">
 <div class="wall-top"><div class="toolbar-group"><button id="liveAuto" class="active">Auto</button><button id="liveMain">Main</button><button id="liveSub">Sub</button><button id="stopLive">Stop</button></div>
-<button type="button" id="showRates" title="Show FPS and bitrate" aria-pressed="true">FPS / kbps</button><span id="liveLabel">Sub stream</span><span id="visibleChannels"></span><button type="button" id="openChannels" aria-controls="channelsPane" aria-expanded="false">☷ Show channels</button></div>
+<button type="button" id="showRates" title="Show FPS and bitrate" aria-pressed="true">FPS / kbps</button><span id="liveLabel">Sub stream</span><span id="visibleChannels"></span><button type="button" id="openChannels" class="e-switch-button" aria-controls="channelsPane" aria-expanded="false">Show channels</button></div>
 <div id="videoGrid" class="video-grid"><p class="grid-empty">Select a camera</p></div>
 <div class="wall-bottom">
 <div class="toolbar-group layouts" role="group" aria-label="Layout"><span class="tool-label">Layout</span><button type="button" data-layout="auto" aria-pressed="true" title="Automatic layout" class="active">Auto</button>
@@ -298,6 +298,9 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <dialog id="evLibraryDialog"><div class="page-head"><h2>Face &amp; vehicle library</h2><button id="evLibraryClose">Close</button></div>
 <p>Open a face or license plate in AI Events to add it to this library.</p><p id="evLibraryStatus" role="status"></p>
 <div id="evLibraryRows"></div></dialog>
+<dialog id="portraitDialog" class="portrait-dialog"><div class="page-head"><h2 id="portraitTitle">Object details</h2><button type="button" id="portraitClose">Close</button></div><div class="portrait-stage"><img id="portraitLarge" alt="Recognition portrait"></div><div id="portraitDetails"></div><div class="bar"><button id="portraitEnhance" type="button" aria-pressed="false" class="e-switch-button">Enhance</button><button id="portraitProfile" type="button" hidden>Profile photo</button><button id="portraitTrail" type="button" hidden>Camera trail</button></div><small>Enhancement is for display only. The stored portrait and recognition data are unchanged.</small></dialog>
+<dialog id="faceTrailDialog" class="face-trail-dialog"><div class="page-head"><h2 id="faceTrailTitle">Camera trail</h2><button id="faceTrailClose" type="button">Close</button></div><div class="bar"><input type="date" id="faceTrailDate" aria-label="Trail date"><select id="faceTrailGap" aria-label="Maximum time between appearances"><option value="60">1 min gap</option><option value="120" selected>2 min gap</option><option value="300">5 min gap</option><option value="600">10 min gap</option></select><button id="faceTrailSearch" type="button" class="primary">Search</button></div><p id="faceTrailSummary" role="status"></p><div id="faceTrailRows" class="face-trail-rows"></div><small>Shows recorded matches for an enrolled name. Gaps between observations are not a continuous track.</small></dialog>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs><filter id="eaglePortraitSharpen"><feConvolveMatrix order="3" kernelMatrix="0 -.18 0 -.18 1.72 -.18 0 -.18 0" edgeMode="duplicate"/></filter></defs></svg>
 <script src="/eagle/app.js"></script>
 <script src="/updates/updates.js"></script>
 <script src="/webssh/terminal.js"></script>
@@ -416,7 +419,7 @@ function initChannels(user){
   const channelsKey='channels.'+user+(matchMedia('(max-width:760px)').matches?'.mobile':'.desktop');
   function channels(on){
     document.querySelector('.shell').classList.toggle('closedChannels',!on);
-    $('openChannels').textContent=on?'☷ Hide channels':'☷ Show channels';
+    $('openChannels').classList.toggle('active',on);
     $('openChannels').setAttribute('aria-expanded',String(on));
     try{localStorage.setItem(channelsKey,on?'open':'closed')}catch{}
   }

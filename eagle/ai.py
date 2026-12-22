@@ -10,7 +10,7 @@ import time
 import secrets
 import sqlite3
 import credentials as db
-from . import state,diagnostics,identities,coral
+from . import state,diagnostics,identities,coral,trajectory
 from .transport import local_url
 from .video_decode import vaapi_args,frame_format,frame_bytes,motion_grid,rgb_bytes
 from .signal_health import TamperGate
@@ -103,7 +103,9 @@ class ObjectTracker:
             if score<.25:
                 self.serial+=1;k=self.serial
                 new.append(dict(e,track_id=k))
+            previous_binding=tracks.get(k,{}).get('trajectory')
             tracks[k]=dict(e,seen=now,patch=patch,changed=0)
+            if previous_binding is not None:tracks[k]['trajectory']=previous_binding
             used.add(k)
         return new
     @staticmethod
@@ -122,13 +124,14 @@ class ObjectTracker:
 
 
 def log_event(volume,cam,event,now):
-    if cam in state.policy()['paused']:return
+    if cam in state.policy()['paused']:return False
     diagnostics.log(cam,'motion_detected' if event['label']=='motion' else 'ai_detection',event['label']+' · '+str(event['score'])+'%')
     day=time.strftime('%Y%m%d',time.gmtime(now))
     folder=state.directory(volume,'events',cam,create=True)
     line=json.dumps(dict(event,at=round(now,3),camera=cam),separators=(',',':'))+'\n'
     with os.fdopen(os.open(folder/(day+'.jsonl'),os.O_CREAT|os.O_APPEND|os.O_WRONLY|os.O_NOFOLLOW,0o600),'a') as f:
         f.write(line)
+    return True
 
 
 def motion_score(np,buffer,previous,sensitivity,included=None,fmt="rgb24"):
@@ -159,13 +162,13 @@ def run():
     pipes={};last={};recent={};next_try={};last_report=0
     gpu=vaapi_args();cpu_until={};using_gpu=set();received=set()
     previous={};triggers={};boxes={};motion_counts={};tracker=ObjectTracker()
+    track_maintenance=trajectory.Maintenance()
     def event(cam,e,now):
         key=(cam,e['label'])
         if e['label']!='motion' or now-last.get(key,0)>=15:
             try:
                 volume=state.event_volume(cfg)
-                log_event(volume,cam,e,now)
-                return volume
+                if log_event(volume,cam,e,now):return volume
             except (OSError,state.Error):
                 diagnostics.log(cam,'event_storage_unavailable','','warning')
             finally:last[key]=now
@@ -260,8 +263,10 @@ def run():
                             new=[e for e in tracked if e['label'] in visible]
                             for e in tracked:
                                 eligible=bool(enrichment_labels(kinds,[e])) and deferred.accepts(cfg,cam,now)
-                                if eligible:e['event_id']=secrets.token_hex(16)
+                                if eligible or e['label'] in visible:e['event_id']=secrets.token_hex(16)
                                 volume=event(cam,e,now) if e['label'] in visible else None
+                                if volume is not None:
+                                    trajectory.bind(tracker.tracks[cam][e['track_id']],volume,e['event_id'],now)
                                 if eligible:
                                     try:
                                         # Hidden helper classes get a job but never a visible base event.
@@ -271,10 +276,12 @@ def run():
                                             stats['enrichment_dropped']=stats.get('enrichment_dropped',0)+1
                                     except (OSError,sqlite3.Error,state.Error):
                                         stats['enrichment_dropped']=stats.get('enrichment_dropped',0)+1
+                            trajectory.capture(cam,tracker.tracks[cam],now,visible,cfg)
                             if new:
                                 try:semantic.submit(cam,state.event_volume(cfg),now)
                                 except (OSError,state.Error):pass
                         buf.clear()
+                track_maintenance.tick(cfg,now)
                 if now-last_report>=3:
                     db.save('eagle-ai-status.json',dict(at=now,engine=engine,requested_engine=cfg['engine'],engine_note=engine_note,
                         active=sorted(c for c,t in recent.items() if now-t<10),triggers=triggers,boxes=boxes,tamper={c:'suspected' for c,t in tamper.items() if t.alarm},pipeline={**stats,'frame_format':fmt},decode={c:('vaapi' if c in using_gpu else 'cpu') for c in received}))

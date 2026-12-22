@@ -37,6 +37,11 @@ CREATE TABLE IF NOT EXISTS enrichment_results(
   captured real not null, data text not null);
 CREATE INDEX IF NOT EXISTS enrichment_result_time ON enrichment_results(camera,volume,captured);
 CREATE TABLE IF NOT EXISTS enrichment_reanalysis(job_id text primary key, requested real not null, focus real);
+CREATE TABLE IF NOT EXISTS enrichment_generation(job_id text primary key, token text not null);
+CREATE TABLE IF NOT EXISTS event_tombstones(
+  camera text not null, volume text not null, event_id text not null, kind text not null,
+  captured real not null, deleted real not null, primary key(camera,volume,event_id,kind));
+CREATE INDEX IF NOT EXISTS event_tombstones_time ON event_tombstones(camera,volume,captured);
 """
 
 
@@ -84,6 +89,22 @@ def index(create=True,timeout=2):
         finally:c.close()
 
 
+def deleted_at(c,camera,volume,ident,kind):
+    row=c.execute("select captured from event_tombstones where camera=? and volume=? and event_id=? and kind=?",
+                  (camera,volume,ident,kind)).fetchone()
+    return row[0] if row else None
+
+
+def deleted_events(camera,volume,begin,end):
+    """Small metadata tombstones, retained while immutable event history may exist."""
+    with index(False) as c:
+        if c is None:return []
+        return [dict(camera=camera,volume=volume,id=ident,kind=kind)
+                for ident,kind in c.execute(
+                    "select event_id,kind from event_tombstones where camera=? and volume=? and captured>=? and captured<?",
+                    (camera,volume,begin-.005,end+.005))]
+
+
 def vector_ok(v):
     return isinstance(v,list) and len(v)==128 and all(type(x) in (int,float) and math.isfinite(x) for x in v) and .1<=sum(x*x for x in v)<=2
 
@@ -117,10 +138,13 @@ def crop_image(frame,box,cv,face=False):
         cut=frame[max(0,y-pad):min(h,Y+pad),max(0,x-pad):min(w,X+pad)]
     if not cut.size:return b''
     hh,ww=cut.shape[:2]
-    if max(hh,ww)>256:
-        scale=256/max(hh,ww);cut=cv.resize(cut,(max(1,round(ww*scale)),max(1,round(hh*scale))))
-    ok,b=cv.imencode('.jpg',cut,[cv.IMWRITE_JPEG_QUALITY,79])
-    return b.tobytes() if ok else b''
+    size=512 if face else 256
+    if max(hh,ww)>size:
+        scale=size/max(hh,ww);cut=cv.resize(cut,(max(1,round(ww*scale)),max(1,round(hh*scale))),interpolation=cv.INTER_AREA)
+    for quality in ((88,82,75,65) if face else (79,65)):
+        ok,b=cv.imencode('.jpg',cut,[cv.IMWRITE_JPEG_QUALITY,quality])
+        if ok and len(b)<=MAX_JPEG:return b.tobytes()
+    return b''
 
 
 def prune():

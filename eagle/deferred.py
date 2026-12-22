@@ -40,6 +40,7 @@ class Job:
     deadline: float
     manual: bool=False
     focus: float|None=None
+    generation: str=""
 
 
 def accepts(cfg,cam,at):
@@ -55,6 +56,9 @@ def submit(cfg,cam,volume,event,at):
     if not kind or not accepts(cfg,cam,at) or cam in state.policy()['paused'] or not identities.valid_id(event_id):
         return False
     with identities.index(timeout=.08) as c:
+        c.execute('begin immediate')
+        if any(identities.deleted_at(c,cam,volume,event_id,k) is not None for k in ('base','enrichment')):
+            return False
         # Bound persisted work even across repeated starts; preserve base events.
         pending=c.execute("select count(*) from enrichment_jobs where status='pending'").fetchone()[0]
         if pending>=MAX_PENDING:
@@ -101,16 +105,19 @@ def ready(now):
     with identities.index() as c:
         c.execute("""update enrichment_jobs set status='no_footage'
                      where status='pending' and deadline<=?""",(now,))
-        c.execute("delete from enrichment_jobs where deadline<? and status!='pending'",(now-86400,))
+        # Retain dismissed jobs throughout the explicit reanalysis window.
+        c.execute("delete from enrichment_jobs where captured<? and deadline<? and status!='pending'",(now-identities.WINDOW,now))
+        c.execute("delete from enrichment_generation where job_id not in (select id from enrichment_jobs)")
         c.execute("delete from enrichment_reanalysis where job_id not in (select id from enrichment_jobs where status='pending')")
         row=c.execute("""select j.id,j.camera,j.volume,j.captured,j.kind,j.box,j.deadline,
-                                r.job_id is not null,r.focus
+                                r.job_id is not null,r.focus,coalesce(g.token,'')
                          from enrichment_jobs j left join enrichment_reanalysis r on r.job_id=j.id
+                         left join enrichment_generation g on g.job_id=j.id
                          where j.status='pending' and j.next_try<=?
                          order by j.next_try,j.captured limit 1""",(now,)).fetchone()
     if row is None:return None
-    ident,cam,vol,at,kind,box,deadline,manual,focus=row
-    return Job(ident,cam,vol,at,kind,tuple(json.loads(box)),deadline,bool(manual),focus)
+    ident,cam,vol,at,kind,box,deadline,manual,focus,generation=row
+    return Job(ident,cam,vol,at,kind,tuple(json.loads(box)),deadline,bool(manual),focus,generation)
 
 
 def request_reanalysis(data,now=None):
@@ -124,6 +131,8 @@ def request_reanalysis(data,now=None):
         if not row:raise state.Error('No recent recognition job exists for this event.')
         cam,volume,at,kind,status=row
         if kind!='face' or data.get('camera')!=cam or data.get('volume')!=volume:raise state.Error('Choose the original person or face event.')
+        if identities.deleted_at(c,cam,volume,ident,'base') is not None:
+            raise state.Error('The original AI event was deleted.')
         if not 0<=now-at<identities.WINDOW:raise state.Error('Face reanalysis is limited to the recent portrait retention window.')
         if cam not in state.cameras() or cam in state.policy()['paused']:raise state.Error('Enable the registered camera before reanalysis.')
         if 'face' not in state.policy()['labels']:raise state.Error('Enable face recognition in AI Settings.')
@@ -133,6 +142,10 @@ def request_reanalysis(data,now=None):
             raise state.Error('Pause within 30 seconds of the event to use the current frame.')
         if status=='pending':return {'id':ident,'status':'pending'}
         if c.execute("select count(*) from enrichment_jobs where status='pending'").fetchone()[0]>=MAX_PENDING:raise state.Error('Recognition queue is full; retry later.')
+        # Only an explicit retry may undo an enrichment dismissal. A base deletion is permanent.
+        c.execute("delete from event_tombstones where camera=? and volume=? and event_id=? and kind='enrichment'",(cam,volume,ident))
+        import secrets
+        c.execute("insert or replace into enrichment_generation values(?,?)",(ident,secrets.token_hex(16)))
         c.execute("insert or replace into enrichment_reanalysis values(?,?,?)",(ident,now,focus))
         c.execute("update enrichment_jobs set status='pending', next_try=?,deadline=? where id=?",(now,now+JOB_TTL,ident))
     return {'id':ident,'status':'pending'}
@@ -147,13 +160,22 @@ def reanalysis_status(ident):
         return dict(id=ident,status=row[0],camera=row[1],volume=row[2],at=row[3],result=json.loads(r[0]) if r else None)
 
 
+def current_job(c,job):
+    """A removed or superseded in-flight job cannot publish or retry."""
+    row=c.execute("""select j.status,coalesce(g.token,'') from enrichment_jobs j
+                     left join enrichment_generation g on g.job_id=j.id
+                     where j.id=? and j.camera=? and j.volume=?""",
+                  (job.id,job.camera,job.volume)).fetchone()
+    return bool(row and row==('pending',job.generation) and
+                all(identities.deleted_at(c,job.camera,job.volume,job.id,k) is None for k in ('base','enrichment')))
+
+
 def finish(job,status,result=None,crop=b'',vector=None):
     if job.camera in state.policy()['paused']:
         status,result='disabled',None
     with identities.index() as c:
         c.execute('begin immediate')
-        if not c.execute("select 1 from enrichment_jobs where id=? and status='pending'",(job.id,)).fetchone():
-            return
+        if not current_job(c,job):return
         prior=c.execute("select data from enrichment_results where job_id=?",(job.id,)).fetchone()
         old=json.loads(prior[0]) if prior else None
         old_id=old.get('recognition_id') if old else None
@@ -180,6 +202,8 @@ def finish(job,status,result=None,crop=b'',vector=None):
 
 def retry(job,now,waiting_for_segment=False):
     with identities.index() as c:
+        c.execute('begin immediate')
+        if not current_job(c,job):return
         c.execute("""update enrichment_jobs set next_try=?
                      where id=? and status='pending'""",(now+(max(30,min(60,(now-job.captured)/4)) if waiting_for_segment else max(12,min(30,(now-job.captured)/4))),job.id))
 
@@ -287,7 +311,7 @@ def match_key(kind,found):
 
 def face_offsets(job):
     if not job.manual:return FRAME_OFFSETS
-    offsets=[-.5,0,.15,.4,.65,.9,1.1,1.25,1.3,1.5,1.8,2.5,3.85,5.15,-2.,3.,8.,10.]
+    offsets=[-.5,0,.15,.4,.5,.65,.8,.9,1.1,1.25,1.3,1.5,1.8,2.5,3.85,5.15,-2.,3.,8.,10.]
     if job.focus is not None:
         t=job.focus-job.captured
         offsets=[t,t-.2,t+.2,t-.5,t+.5,t-.8,t+.8,t-1.,t+1.,t-1.4,t+1.4]
@@ -310,36 +334,54 @@ def analyze_face(job,cfg,load,now):
     groups=[];decoded=0
     focused=job.manual and job.focus is not None
     native=job.manual or job.box[2]-job.box[0]<.35 or job.box[3]-job.box[1]<.15
-    for target,candidate in choices:
-        if candidate is None:continue
-        try:frame=extract(candidate,target,1920) if native else extract(candidate,target)
-        except (OSError,ValueError,subprocess.TimeoutExpired):continue
-        if frame is None:continue
-        decoded+=1
-        # Focus is an explicit operator-selected moment; the subject may have moved.
-        # Never turn the focused candidate into a confirmed identity automatically.
-        infer=engine.infer_review if focused and hasattr(engine,'infer_review') else engine.infer
-        found=[r for r in infer(frame) if r['label']=='face' and (focused or inside(job.box,r['box']))]
-        if not found and not focused and hasattr(engine,'infer_roi'):
-            found=[r for r in engine.infer_roi(frame,job.box) if r['label']=='face' and inside(job.box,r['box'])]
-        seen=set()
-        for hit in sorted(found,key=lambda r:r.get('_quality',r.get('score',0)),reverse=True):
-            group=next((g for g in groups if same_face(g['best'],hit)),None)
-            if group is None:
-                group={'best':hit,'quality':-1,'times':[],'crop':b'','at':target};groups.append(group)
-            key=id(group)
-            if key in seen:continue
-            seen.add(key)
-            quality=float(hit.get('_quality',hit.get('score',0)))
-            group['times'].append(target)
-            if quality>group['quality']:
-                crop=identities.crop_image(frame,hit['box'],engine.cv,face=True)
-                group.update(best=hit,quality=quality,crop=crop,at=target)
-    verified=[] if focused else [g for g in groups if len(g['times'])>=2 and max(g['times'])-min(g['times'])>=.25]
-    if verified or (job.manual and groups):
+    def scan(samples):
+        nonlocal decoded
+        for target,candidate in samples:
+            if candidate is None:continue
+            try:frame=extract(candidate,target,1920) if native else extract(candidate,target)
+            except (OSError,ValueError,subprocess.TimeoutExpired):continue
+            if frame is None:continue
+            decoded+=1
+            infer=engine.infer_review if focused and hasattr(engine,'infer_review') else engine.infer
+            found=[r for r in infer(frame) if r['label']=='face' and (focused or inside(job.box,r['box']))]
+            if not found and not focused and hasattr(engine,'infer_roi'):
+                found=[r for r in engine.infer_roi(frame,job.box) if r['label']=='face' and inside(job.box,r['box'])]
+            seen=set()
+            for hit in sorted(found,key=lambda r:r.get('_quality',r.get('score',0)),reverse=True):
+                group=next((g for g in groups if same_face(g['best'],hit)),None)
+                if group is None:
+                    group={'best':hit,'quality':-1,'times':[],'crop':b'','at':target};groups.append(group)
+                key=id(group)
+                if key in seen:continue
+                seen.add(key)
+                quality=float(hit.get('_quality',hit.get('score',0)))
+                group['times'].append(target)
+                if quality>group['quality']:
+                    crop=identities.crop_image(frame,hit['box'],engine.cv,face=True)
+                    group.update(best=hit,quality=quality,crop=crop,at=target)
+    def confirmations():
+        return [] if focused else [g for g in groups if len(g['times'])>=2 and max(g['times'])-min(g['times'])>=.25]
+    scan(choices)
+    # A brief frontal look can fall in the gap between initial archive samples.
+    if not job.manual and not groups:
+        early=[job.captured+.50,job.captured+.80]
+        scan([(t,sources(job.camera,[job.volume,*state.pool(cfg)],t,now)) for t in early])
+    # Only a promising but as yet unconfirmed face triggers extra archive sampling.
+    # This preserves the low steady-state cost and captures a brief frontal look.
+    if not job.manual and groups and not confirmations():
+        best=max(groups,key=lambda g:g['quality'])
+        if best['quality']>=70:
+            used=[t for t,_ in choices]
+            more=[best['at']+offset for offset in (-.35,.35,.7)]
+            scan([(t,sources(job.camera,[job.volume,*state.pool(cfg)],t,now)) for t in more
+                  if job.captured-.5<=t<=job.captured+5.5 and all(abs(t-u)>.12 for u in used)])
+    verified=confirmations()
+    # One excellent frontal portrait is useful for human review, but never proof
+    # of a named person's identity. Ambiguous grouped faces also require review.
+    if verified or (job.manual and groups) or any(g['quality']>=85 and g['crop'] for g in groups):
         g=max(verified or groups,key=lambda g:(g['quality'],-abs(g['at']-(job.focus or job.captured))))
         hit=dict(g['best']);hit.pop('_quality',None);vector=hit.pop('_vector',None)
-        confirmed=bool(verified)
+        confirmed=len(verified)==1 and len(groups)==1
         if not confirmed:hit.update(face_name='',similarity=None,description='Face candidate · profile only' if hit.get('review_only') else 'Unknown face · review')
         if hit.get('face_name'):vector=None
         hit.update(portrait_quality=g['quality'],sample_at=g['at'])
