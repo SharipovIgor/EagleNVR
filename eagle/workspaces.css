@@ -57,3 +57,13 @@
 .pro-rule-editor .pro-title{position:sticky;top:0;z-index:1;background:white;padding:4px 0}
 .pro-rule-editor .pro-zone-surface{max-width:none}
 .pro-rule-editor .pro-form{grid-template-columns:minmax(0,1fr)}
+/* Home launcher uses the full available viewport. Settings tiles unchanged. */
+body[data-screen=home] .workspace,body[data-screen=home] #page-home{max-width:none;width:100%}
+body[data-screen=home] #page-home .e-tiles{max-width:none;width:100%;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr))}
+body[data-screen=home] #page-home .e-tile{align-items:center;text-align:center;justify-content:flex-start;padding-top:20px;padding-bottom:18px}
+body[data-screen=home] #page-home .e-tile>span{align-self:center;margin-inline:auto}
+body[data-screen=home] #page-home .e-tile strong,body[data-screen=home] #page-home .e-tile small{text-align:center;width:100%}
+.disk-smart-note{color:var(--muted);font-size:12px;line-height:1.45;margin:7px 0}
+.disk-smart-warning{color:var(--warn)!important}
+@media (max-width:1150px){body[data-screen=home] #page-home .e-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:760px){body[data-screen=home] #page-home .e-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}body[data-screen=home] #page-home .e-tile{padding:12px 7px}}

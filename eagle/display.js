@@ -106,7 +106,13 @@
       if (this.document) this.document.removeEventListener("visibilitychange", this.visibilityHandler);
     }
   }
-  const AUDIO_DEFAULTS = {muted: true, volume: .7, alarmEnabled: false};
+  const TONES = [
+    {id:"chime",label:"Chime",notes:[[700,0,.26]]},
+    {id:"double",label:"Double chime",notes:[[660,0,.18],[880,.21,.22]]},
+    {id:"bell",label:"Bell",notes:[[880,0,.36],[1320,0,.22]]},
+    {id:"pulse",label:"Alert pulse",notes:[[540,0,.11],[740,.15,.11],[540,.30,.11]]}
+  ];
+  const AUDIO_DEFAULTS = {muted: true, volume: .7, alarmEnabled: false, alarmTone:"chime"};
   class Audio {
     constructor({storage, storageKey = "eagle.display.audio.v1", AudioContext, now = () => Date.now()} = {}) {
       if (storage === undefined) {
@@ -114,13 +120,14 @@
       }
       this.storage = storage; this.storageKey = storageKey; this.now = now;
       this.Context = AudioContext || globalThis.AudioContext || globalThis.webkitAudioContext;
-      this._settings = {...AUDIO_DEFAULTS}; this.lastAlarm = -Infinity;
+      this._settings = {...AUDIO_DEFAULTS}; this.lastAlarm = -Infinity; this.previewVoices = [];
       try { this._merge(JSON.parse(storage.getItem(storageKey))); } catch (_) {}
     }
     _merge(patch) {
       if (!patch || typeof patch !== "object") return;
       if (typeof patch.muted === "boolean") this._settings.muted = patch.muted;
       if (typeof patch.alarmEnabled === "boolean") this._settings.alarmEnabled = patch.alarmEnabled;
+      if (TONES.some(t=>t.id===patch.alarmTone)) this._settings.alarmTone=patch.alarmTone;
       this._settings.volume = clamp(patch.volume, 0, 1, this._settings.volume);
     }
     get settings() { return {...this._settings}; }
@@ -135,38 +142,48 @@
       media.muted = !selected || this._settings.muted;
     }
     // Call only from the explicit alarm sound toggle/test button gesture.
-    async unlockAlarm() {
-      if (!this._settings.alarmEnabled || !this.Context) return false;
+    async unlockAlarm({preview=false}={}) {
+      if ((!preview&&!this._settings.alarmEnabled) || !this.Context) return false;
       try {
         if (!this.context || this.context.state === "closed") this.context = new this.Context();
         if (this.context.state !== "running") await this.context.resume();
         return this.context.state === "running";
       } catch (_) { return false; }
     }
-    notifyAlarm() {
-      // No queued sound or autoplay attempts: drop unacknowledged notifications.
-      const c = this.context;
-      const now = this.now();
-      if (!this._settings.alarmEnabled || this._settings.volume === 0 || !c ||
-        c.state !== "running" || now - this.lastAlarm < 10000) return false;
+    _playTone(preview=false) {
+      const c=this.context;if(this._settings.volume===0||!c||c.state!=="running")return false;
+      if(preview){for(const old of this.previewVoices){try{old.stop()}catch{}}this.previewVoices=[]}
+      const tune=TONES.find(x=>x.id===this._settings.alarmTone)||TONES[0];
       try {
-        const oscillator = c.createOscillator(), gain = c.createGain();
-        const t = c.currentTime;
-        oscillator.frequency.value = 700;
-        gain.gain.setValueAtTime(0.0001, t);
-        gain.gain.linearRampToValueAtTime(this._settings.volume * .08, t + .02);
-        gain.gain.exponentialRampToValueAtTime(.0001, t + .25);
-        oscillator.connect(gain); gain.connect(c.destination);
-        oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
-        oscillator.start(t); oscillator.stop(t + .26);
-        this.lastAlarm = now; return true;
-      } catch (_) { return false; }
+        for(const [frequency,offset,duration] of tune.notes){
+          const oscillator=c.createOscillator(),gain=c.createGain(),t=c.currentTime+offset;
+          oscillator.frequency.value=frequency;
+          gain.gain.setValueAtTime(.0001,t);
+          gain.gain.linearRampToValueAtTime(this._settings.volume*.08/Math.sqrt(tune.notes.length),t+.02);
+          gain.gain.exponentialRampToValueAtTime(.0001,t+duration-.01);
+          oscillator.connect(gain);gain.connect(c.destination);
+          oscillator.onended=()=>{oscillator.disconnect();gain.disconnect();if(preview)this.previewVoices=this.previewVoices.filter(x=>x!==oscillator)};
+          if(preview)this.previewVoices.push(oscillator);oscillator.start(t);oscillator.stop(t+duration);
+        }
+        return true;
+      } catch(_) {return false}
+    }
+    async previewAlarm(){
+      // Explicit user gesture; never affected by automatic alarm cooldown or enable state.
+      if(!await this.unlockAlarm({preview:true}))return false;
+      return this._playTone(true);
+    }
+    notifyAlarm(){
+      const now=this.now();
+      if(!this._settings.alarmEnabled||now-this.lastAlarm<10000)return false;
+      if(!this._playTone())return false;
+      this.lastAlarm=now;return true;
     }
     dispose() {
       const c = this.context; this.context = null;
       if (c && c.state !== "closed") { try { Promise.resolve(c.close()).catch(() => {}); } catch (_) {} }
     }
   }
-  return {Tour, Audio};
+  return {Tour, Audio, tones:TONES.map(({id,label})=>({id,label}))};
 });
 

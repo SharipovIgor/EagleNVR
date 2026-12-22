@@ -277,11 +277,23 @@ const Eagle=(()=>{
     volumeCards.replaceChildren();
     if(!ai&&d.data_store){const st=d.data_store;const desc=st.available?(st.volume?'SQLite data and diagnostics: '+st.volume:'SQLite data and diagnostics: system disk'):'SQLite data storage unavailable: '+(st.error||'Check the mount');volumeCards.append(node('p',desc,'e-note'))}
     const selectedPool=cfg.storage_pool?.length?cfg.storage_pool:(cfg.volume?[cfg.volume]:[]);
+    let healthReads=Promise.resolve();
     if(!d.volumes.length)volumeCards.append(node('div','Mount the disk or NAS, then register its directory with eaglectl.py volume. Recording remains off until you choose a volume and channels.','e-box'));
     for(const v of d.volumes){
       const card=node('div','','e-box');
       card.append(node('h3',v.name),node('p',v.path),node('strong',v.available?fmt(v.free)+' free of '+fmt(v.total)+(v.writable?'':' · read only'):'Offline'));
       if(v.available){const bar=node('progress');bar.max=v.total;bar.value=v.total-v.free;card.append(bar)}
+      if(!ai&&v.available){
+        const health=node('p','SMART: checking…','disk-smart-note');
+        const check=node('button','Check disk health');
+        const read=async()=>{if(!card.isConnected||page!=='storage')return;check.disabled=true;health.textContent='SMART: checking…';try{
+          const d=await api('/api/eagle/disk-health?volume='+encodeURIComponent(v.name));if(!card.isConnected)return;
+          const smart=d.smart||{};health.textContent='SMART: '+(smart.status||'unknown').replaceAll('_',' ')+(smart.temperature_c!=null?' · '+smart.temperature_c+' °C':'')+(smart.reason?' · '+smart.reason:'');
+          health.classList.toggle('disk-smart-warning',smart.status==='warning'||d.ready===false);
+        }catch(e){health.textContent='SMART: unavailable · '+e.message}finally{check.disabled=false}};
+        check.onclick=read;card.append(health,check);
+        healthReads=healthReads.then(read);
+      }
       const include=toggle(card,'Include in recording pool',selectedPool.includes(v.name));include.name='pool';include.value=v.name;
       if(live.record_volume===v.name)card.append(node('p','Current recording destination','pool-active'));
       const remove=node('button','Remove from Eagle');remove.onclick=async()=>{

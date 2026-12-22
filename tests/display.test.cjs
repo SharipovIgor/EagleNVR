@@ -68,7 +68,7 @@ test("audio defaults muted, only selected media can unmute, persistence bounded"
   audio.apply(first,{selected:true}); assert.equal(first.muted,true);
   audio.set({muted:false,volume:10,alarmEnabled:"false"}); audio.apply(first,{selected:true}); audio.apply(second);
   assert.equal(first.muted,false); assert.equal(first.volume,1); assert.equal(second.muted,true);
-  assert.deepEqual(new Audio({storage}).settings,{muted:false,volume:1,alarmEnabled:false});
+  assert.deepEqual(new Audio({storage}).settings,{muted:false,volume:1,alarmEnabled:false,alarmTone:"chime"});
   audio.set({volume:NaN,muted:"x"}); assert.equal(audio.settings.volume,1);
 });
 test("alarm is opt-in and user-unlocked, throttled, independent of camera mute", async () => {
@@ -90,3 +90,22 @@ test("alarm is opt-in and user-unlocked, throttled, independent of camera mute",
   audio.dispose(); assert.equal(closes,1);
 });
 
+
+test("sound preview plays every explicit click, even when disabled; chosen tone persists",async()=>{
+ let beeps=0, now=0;
+ class Context{
+  constructor(){this.state="suspended";this.currentTime=0;this.destination={}}
+  async resume(){this.state="running"}
+  createGain(){return{gain:{setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){},disconnect(){}}}
+  createOscillator(){return{frequency:{},connect(){},disconnect(){},start(){beeps++},stop(){}}}
+ }
+ const map=new Map(),storage={getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v)};
+ const audio=new Audio({storage,AudioContext:Context,now:()=>now});
+ assert.equal(await audio.previewAlarm(),true);assert.equal(await audio.previewAlarm(),true);assert.equal(beeps,2);
+ assert.equal(audio.notifyAlarm(),false);audio.set({alarmEnabled:true,alarmTone:"double"});
+ assert.equal(await audio.previewAlarm(),true);assert.equal(beeps,4);
+ assert.equal(audio.notifyAlarm(),true);assert.equal(audio.notifyAlarm(),false);
+ assert.equal(new Audio({storage}).settings.alarmTone,"double");
+ audio.set({alarmTone:"invalid"});assert.equal(audio.settings.alarmTone,"double");
+ audio.set({volume:0});assert.equal(await audio.previewAlarm(),false);
+});
