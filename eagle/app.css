@@ -716,3 +716,25 @@ body[data-screen=live] .monitor-body #channelsPane{display:flex;flex-direction:c
 #nvrSettings button.active .e-menu-icon{color:inherit}
 .topbar .nav .e-menu-icon{width:23px;height:23px}
 @media(max-width:760px){.e-tile .e-menu-icon{width:24px;height:24px}.topbar .nav .e-menu-icon{width:21px;height:21px}}
+
+/* Consistent table controls, independent of the appearance theme. */
+.workspace table thead th{ text-align:center;vertical-align:middle }
+.table-head-menu{display:flex;justify-content:center;align-items:center;min-width:0;position:relative}
+.workspace table thead .table-head-trigger{display:inline-flex;justify-content:center;align-items:center;gap:5px;padding:5px 7px;min-height:30px;font-size:inherit;font-weight:inherit;line-height:1.2;white-space:normal;color:inherit;background:transparent;border:1px solid transparent;border-radius:7px;box-shadow:none}
+.workspace table thead .table-head-trigger:hover,.workspace table thead .table-head-trigger[aria-expanded=true]{color:var(--accent);border-color:var(--line);background:var(--surface)}
+.workspace table thead .table-head-trigger:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.table-head-options{position:fixed;z-index:110;box-sizing:border-box;display:grid;gap:3px;min-width:160px;width:max-content;max-width:min(320px,calc(100vw - 16px));max-height:min(58vh,360px);overflow:auto;overscroll-behavior:contain;padding:7px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 9px 30px #16283f38;color:var(--text);text-align:left}
+.table-head-options[hidden]{display:none!important}
+.table-head-options button{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;font-size:13px;min-height:32px;padding:7px 10px;border-radius:8px;border:1px solid transparent;color:var(--text);background:transparent}
+.table-head-options button:hover,.table-head-options button:focus-visible,.table-head-options button[aria-checked=true],.table-head-options button[aria-pressed=true]{background:var(--surface);color:var(--accent);border-color:var(--line)}
+.table-head-options button:focus-visible{outline:2px solid var(--accent)}
+.table-head-options label{display:flex;align-items:center;gap:8px;min-height:32px;padding:5px}
+.table-head-options small,.table-head-options p{margin:4px 5px;color:var(--muted);font-size:11px;white-space:normal}
+@media(max-width:760px){
+ .workspace table[data-table-menus=ready].device-table thead,.workspace #checksPane table[data-table-menus=ready] thead,.workspace .update-list table[data-table-menus=ready] thead{display:block}
+ .workspace table[data-table-menus=ready]:is(.device-table,#checksPane table,.update-list table) thead tr{display:flex;flex-wrap:wrap;gap:4px;padding:4px 0;border:0;background:transparent}
+ .workspace table[data-table-menus=ready]:is(.device-table,#checksPane table,.update-list table) thead th{display:none;padding:0;border:0}
+ .workspace table[data-table-menus=ready]:is(.device-table,#checksPane table,.update-list table) thead th.table-head-filterable{display:block;width:auto}
+ .workspace table thead .table-head-trigger{min-height:36px;padding:6px 8px}
+ .table-head-options button{min-height:40px}
+}
