@@ -8,8 +8,114 @@ test('Eagle initializes before main page globals exist, including Show boxes',()
  const ids=new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));
  const elements=new Map();
  function element(id){if(!ids.has(id))return null;if(!elements.has(id)){const attrs=new Map();elements.set(id,{hidden:false,addEventListener(){},replaceChildren(){},setAttribute(k,v){attrs.set(k,String(v))},getAttribute(k){return attrs.get(k)||null},classList:{toggle(){},add(){},remove(){}}})}return elements.get(id)}
- const context={document:{getElementById:element,querySelectorAll:()=>[]},window:{matchMedia:()=>({matches:false}),addEventListener(){}},navigator:{},location:{protocol:'https:'},localStorage:{getItem:()=>null,setItem(){}},addEventListener(){},console};
+ const context={document:{getElementById:element,querySelectorAll:()=>[],addEventListener(){}},window:{matchMedia:()=>({matches:false}),addEventListener(){}},navigator:{},location:{protocol:'https:'},localStorage:{getItem:()=>null,setItem(){}},addEventListener(){},console};
  const eagle=vm.runInNewContext(src+';Eagle',context);
  assert.equal(typeof eagle.enter,'function');
  assert.equal(element('evBoxes').getAttribute('aria-pressed'),'true');
+});
+
+test('Playback loads on date or camera selection without a redundant Search button',()=>{
+ assert.doesNotMatch(html,/id="pbLoad"/);
+ assert.doesNotMatch(src,/el\('pbLoad'\)/);
+ assert.match(src,/el\('pbCam'\)\.onchange=search/);
+ assert.match(src,/dateControls\('pb',field,'eagle\.playback\.date',search\)/);
+});
+
+test('Monitor excludes manually disabled cameras without excluding offline cameras or altering registration',()=>{
+ const block=html.match(/function monitorNames\(registered,health\)\{[^}]+\}/)[0];
+ const monitorNames=Function(block+';return monitorNames')();
+ const registered={cam1:'test',cam2:'test',cam3:'test',cam4:'test'};
+ assert.deepEqual(monitorNames(registered,{cam1:{paused:true},cam2:{paused:false},cam3:{state:'offline'}}),['cam2','cam3','cam4']);
+ assert.equal(Object.keys(registered).length,4);
+ assert.match(html,/const enabled=monitorNames\(cameras,stats\)/);
+ assert.match(html,/chosenNames=\(\)=>monitorNames\(cameras,stats\)/);
+ assert.match(html,/function renderTables\(\)[\s\S]+?for\(const \[n,ip\] of Object.entries\(cameras\)\)/);
+});
+
+test('Compact Monitor list renders only channel name and network indicator',()=>{
+ const render=html.slice(html.indexOf('function render(){'),html.indexOf('let signalHealthBusy'));
+ assert.match(render,/t\.textContent=channelName\(n\);t\.title=channelName\(n\);head\.append\(t,monitorSignal\(n\)\)/);
+ assert.doesNotMatch(render,/ssid\.textContent|lat\.textContent|flows\.textContent/);
+ assert.match(html,/function monitorSignal\(n\)[\s\S]*?signal\(n,false,true\)/);
+ assert.match(html,/medium==='ethernet'\)return ethernetIcon/);
+});
+
+test('Live preview telemetry is opt-in rather than shown by default',()=>{
+ assert.match(html,/id="showRates"[^>]*aria-pressed="false"/);
+ assert.match(html,/rates\(localStorage\.getItem\(pref\)==='on'\)/);
+});
+
+test('Monitor toggle is in the heading and panel aligns beside video without a divider',()=>{
+ assert.match(html,/class="page-head monitor-head"[^>]*>[\s\S]*?id="openChannels"[\s\S]*?<div class="monitor-body"><div class="video-wall"/);
+ assert.match(html,/<div class="monitor-body">[\s\S]*?<aside id="channelsPane" aria-label="Device channels"/);
+ assert.doesNotMatch(html,/id="channelsDivider"|function initChannelResize/);
+ assert.doesNotMatch(html,/id="refreshStatus"/);assert.doesNotMatch(html,/\$\('refreshStatus'\)/);
+ assert.match(html,/setInterval\(refreshStatus,10000\)/);
+});
+
+test('Channel list supports keyboard scrolling without a visible scrollbar',()=>{
+ assert.match(html,/id="list" tabindex="0" role="group" aria-label="Scrollable camera list"/);
+ const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.match(css,/#channelsPane #list\{[^}]*overflow-y:auto[^}]*scrollbar-width:none/);
+ assert.match(css,/#channelsPane #list::-webkit-scrollbar\{display:none\}/);
+ assert.match(html,/const channelScroll=\$\('list'\)\.scrollTop/);
+ assert.match(html,/\$\('list'\)\.scrollTop=channelScroll/);
+});
+
+test('Camera settings load on entry without redundant read controls',()=>{
+ for(const id of ['refresh','readImage','timeBtn','readNetwork','readDevice']){
+  assert.equal(html.includes('id="'+id+'"'),false);
+  assert.equal(html.includes("$('"+id+"')"),false);
+ }
+ assert.match(html,/if\(configTab==='encode'\)settings\(\)/);
+ assert.match(html,/if\(configTab==='image'\)readImage\(\)/);
+ assert.match(html,/if\(configTab==='network'\)readNetwork\(\)/);
+ assert.match(html,/if\(configTab==='time'\)[\s\S]*?readCameraTime\(\)/);
+});
+
+test('System overview counts enabled channels and shows only the actual daily AI event summary',()=>{
+ assert.match(html,/id="eCount"/);assert.match(html,/id="eEventsBox" hidden/);assert.match(html,/id="eEventsToday">—<\/strong><span>AI Events today/);
+ for(const id of ['eOnline','eRecBox','eRecording','eAiBox','eDetect']){assert.doesNotMatch(html,new RegExp('id="'+id+'"'));assert.doesNotMatch(src,new RegExp("el\('"+id+"'\)"))}
+ assert.match(html,/enabledCount=monitorNames\(cameras,stats\)\.length/);
+ assert.match(html,/online\+'\/'\+enabledCount\+' receiving'/);
+ assert.match(src,/el\('eEventsBox'\)\.hidden=r==='viewer'/);
+ assert.match(src,/run===id&&page==='home'&&!document\.hidden&&currentRole!=='viewer'/);
+ assert.match(src,/homeEventLast<60000/);
+ assert.match(src,/setInterval\(update,60000\)/);
+ const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.match(css,/\.e-counters div\{[^}]*justify-items:center;text-align:center/);
+});
+test('Home event count deduplicates mirrored rows, bounds concurrency and fails closed on missing data',async()=>{
+ const start=src.indexOf('  function homeEventKey('),end=src.indexOf('  let homeEventCache=',start);
+ const {homeCountEvents}=vm.runInNewContext(src.slice(start,end)+';({homeCountEvents})');
+ const a=100,b=200,cams=['cam1','cam2','cam3','cam4','cam5'];
+ let inflight=0,max=0;
+ const get=async cam=>{inflight++;max=Math.max(max,inflight);await new Promise(resolve=>setImmediate(resolve));inflight--;
+  const common={at:150,label:'person',event_id:'same'};
+  return{events:[common,{...common,volume:'mirror'}, {at:150,label:'face',parent_event_id:'same'}, {at:160,label:'car',box:[0,0,1,1]},{at:160,label:'car',box:[0,0,1,1],volume:'mirror'},{at:201,label:'outside'}]}
+ };
+ assert.equal(await homeCountEvents(cams,a,b,get,()=>true),15);assert.equal(max,4);
+ assert.equal(await homeCountEvents([],a,b,get,()=>true),0);
+ assert.equal(await homeCountEvents(['cam1'],a,b,async()=>({events:[],offline:['SSD']}),()=>true),null);
+ assert.equal(await homeCountEvents(['cam1'],a,b,async()=>{throw Error('no access')},()=>true),null);
+ let calls=0;
+ assert.equal(await homeCountEvents(cams,a,b,async()=>{calls++;return{events:[]}},()=>calls<4),null);assert.equal(calls,4);
+});
+
+test('Manually disabled channels are not reported as paused',()=>{
+ const start=html.indexOf('const receiving='),end=html.indexOf('const cameraEnablePending',start);
+ const f=Function(html.slice(start,end)+';return deviceStatus')();
+ assert.equal(f({paused:true,main:{state:'paused'},sub:{state:'paused'}}),'Disabled');
+ assert.equal(f({paused:false,main:{state:'paused'},sub:{state:'paused'}}),'Paused');
+ assert.equal(f({paused:false,main:{state:'receiving',fps:15}}),'Receiving');
+ assert.equal(f({paused:false,main:{state:'offline'}}),'No video');
+ assert.equal(f(undefined),'Checking…');
+});
+
+test('Settings opens an overview with tiles and sidebar, not last visited page',()=>{
+ assert.match(html,/id="page-settings" class="page" hidden/);
+ for(const page of ['camera','system','storage','ai','account','security','backup'])assert.ok(html.includes('data-setting-open="'+page+'"'));
+ assert.match(html,/data-workspace="settings"/);assert.doesNotMatch(html,/lastSettings/);
+ assert.match(html,/inSettings=\(name==='settings'\|\|settingsPages\.includes\(name\)\)/);
+ assert.match(html,/openSettingsSection\(b\.dataset\.settingOpen\)/);
 });

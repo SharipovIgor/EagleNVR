@@ -9,7 +9,39 @@ target=/opt/eagle-nvr
 sh "$base/coral/verify-kit.sh"
 [[ ! -e $target ]] || { echo 'Existing installation; refusing overwrite'; exit 1; }
 apt-get update
-apt-get install -y python3 python3-venv python3-cryptography python3-yaml ffmpeg openssl iproute2 iputils-ping arp-scan openssh-server openssh-client sudo sasl2-bin ca-certificates libusb-1.0-0 curl unzip tesseract-ocr tesseract-ocr-eng
+apt-get install -y python3 python3-venv python3-cryptography python3-yaml ffmpeg openssl iproute2 iputils-ping arp-scan openssh-server openssh-client sudo sasl2-bin ca-certificates libusb-1.0-0 curl unzip tesseract-ocr tesseract-ocr-eng chrony
+# The LXC shares the Proxmox host clock. Serve NTP without CAP_SYS_TIME.
+# No local-clock fallback: clients are served only after upstream synchronization.
+systemctl disable --now chrony.service 2>/dev/null || true
+install -d -m 0755 -o root -g root /etc/eagle-nvr
+cat >/etc/eagle-nvr/chrony.conf <<'NTP'
+pool pool.ntp.org iburst
+driftfile /var/lib/chrony/eagle.drift
+allow 10.0.0.0/8
+allow 172.16.0.0/12
+allow 192.168.0.0/16
+allow fc00::/7
+cmdport 0
+NTP
+chmod 0644 /etc/eagle-nvr/chrony.conf
+cat >/etc/systemd/system/eagle-ntp.service <<'NTP_UNIT'
+[Unit]
+Description=Eagle NVR camera NTP server
+Wants=network-online.target
+After=network-online.target
+Conflicts=chrony.service ntpsec.service
+[Service]
+Type=simple
+RuntimeDirectory=chrony
+RuntimeDirectoryMode=0755
+ExecStart=/usr/sbin/chronyd -n -x -f /etc/eagle-nvr/chrony.conf
+Restart=on-failure
+RestartSec=5s
+[Install]
+WantedBy=multi-user.target
+NTP_UNIT
+systemctl daemon-reload
+systemctl enable --now eagle-ntp.service
 getent passwd eagle-nvr >/dev/null || useradd -m -s /usr/sbin/nologin eagle-nvr
 install -d -m 750 -o eagle-nvr -g eagle-nvr "$target"
 cp -a "$base"/. "$target"/

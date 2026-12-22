@@ -12,7 +12,7 @@ import updates
 import sys
 from eagle import api as eagle, state as eagle_state
 from eagle.transport import local_url,webrtc_enabled
-from eagle import whep
+from eagle import whep, ntp as recorder_ntp
 eagle_state.load_env()
 
 def request(*args, **kwargs):
@@ -176,6 +176,44 @@ def registered_onvif(name,ip,credentials=None):
     cam=onvif.Camera(conn,ep,credentials or auth)
     if ident.get('serial') and cam.info()['serial']!=ident['serial']:raise ValueError('ONVIF serial mismatch.')
     return cam
+
+def native_camera_osd(name,ip,changes=None):
+    if protocol(name)=='onvif':
+        out=registered_onvif(name,ip).osd(changes);out['name_writable']=bool(out.get('capabilities',{}).get('name'));return out
+    if protocol(name)!='netsdk':
+        return {'supported':False,'reason':'Native OSD support depends on camera protocol and firmware.'}
+    sdk_only(name);ep=endpoint('main')
+    cfg=get(ip,ep)
+    if not isinstance(cfg.get('channelNameOverlay'),dict) or not isinstance(cfg.get('datetimeOverlay'),dict):
+        return {'supported':False,'reason':'This camera does not expose native OSD controls.'}
+    props=get(ip,ep+'/properties')
+    writable=props.get('channelNameProperty',{}).get('mode')=='rw'
+    if changes is not None:
+        if not isinstance(changes,dict) or not set(changes)<= {'name','show_name','show_time'} or not changes:raise ValueError('Invalid native OSD settings.')
+        for key in ('show_name','show_time'):
+            if key in changes and type(changes[key]) is not bool:raise ValueError('Invalid native OSD toggle.')
+        if 'name' in changes and (not writable or not isinstance(changes['name'],str) or not 1<=len(changes['name'].encode())<=48 or any(ord(x)<32 or ord(x)==127 for x in changes['name'])):
+            raise ValueError('Use a supported camera title (1–48 UTF-8 bytes).')
+        before=cfg
+        changed=False
+        # The encoder parent owns the name; use the device's existing full-config
+        # write pattern only when the title actually changed. Keep every other key.
+        if 'name' in changes and changes['name']!=cfg.get('channelName'):
+            put(ip,ep,{**cfg,'channelName':changes['name']});changed=True
+        for key,field in (('show_name','channelNameOverlay'),('show_time','datetimeOverlay')):
+            if key not in changes:continue
+            current=get(ip,ep+'/'+field)
+            if not isinstance(current,dict) or type(current.get('enabled')) is not bool:raise ValueError('Camera did not expose a writable overlay.')
+            if current['enabled']!=changes[key]:
+                put(ip,ep+'/'+field,{**current,'enabled':changes[key]});changed=True
+                if get(ip,ep+'/'+field).get('enabled') is not changes[key]:raise ValueError('Camera did not confirm its overlay change.')
+        cfg=get(ip,ep) if changed else cfg
+        if any(cfg.get(k)!=before.get(k) for k in KEYS):raise ValueError('Camera changed unrelated encoding settings; inspect camera configuration.')
+        if ('name' in changes and cfg.get('channelName')!=changes['name'] or
+            'show_name' in changes and cfg['channelNameOverlay'].get('enabled') is not changes['show_name'] or
+            'show_time' in changes and cfg['datetimeOverlay'].get('enabled') is not changes['show_time']):
+            raise ValueError('Camera did not confirm native OSD settings.')
+    return {'supported':True,'name':cfg.get('channelName',''),'name_writable':writable,'show_name':bool(cfg['channelNameOverlay'].get('enabled')),'show_time':bool(cfg['datetimeOverlay'].get('enabled')),'date_format':cfg['datetimeOverlay'].get('dateFormat',''),'time_format':cfg['datetimeOverlay'].get('timeFormat'),'stream_note':'Main stream OSD. This NetSDK firmware does not expose independent Sub Stream OSD controls.'}
 
 def apply_video(name,ip,stream,data):
     if protocol(name)=='onvif':return registered_onvif(name,ip).video(stream,data)
@@ -441,17 +479,81 @@ def ntp_offset(clock):
         delta=round(camera_time+(time.monotonic()-begin)-(sec+frac/2**32-2208988800),1)
         return {'state':'clock matches NTP' if abs(delta)<=5 else 'clock differs from NTP','offset_seconds':delta}
     except Exception:return {'state':'server not reachable from gateway; synchronization unverified'}
+def sdk_timezone(ip,zone):
+    ep='/NetSDK/System/time'
+    # Firmware accepts a scalar at the property path; parent partial PUT may
+    # return 200 without changing anything.
+    put(ip,ep+'/timeZone',zone)
+    if get(ip,ep).get('timeZone')!=zone:raise ValueError('Camera timezone not confirmed.')
+
+def clock_sync_mode(name,mode=None,write=False):
+    with LOCK:
+        cfg=read('panel-settings.json',{});modes=cfg.get('recorder_clock_sync',{})
+        if not isinstance(modes,dict):modes={}
+        if not write:return modes.get(name)
+        if mode in ('native','managed'):modes[name]=mode
+        else:modes.pop(name,None)
+        cfg['recorder_clock_sync']=modes;save('panel-settings.json',cfg)
+
+def camera_ntp_status(name,ip,clock):
+    result=recorder_ntp.camera_status(ip,clock)
+    if result['enabled']:result['mode']='native'
+    elif clock_sync_mode(name)=='managed' and not clock.get('ntp',{}).get('ntpEnabled'):
+        result.update(enabled=True,mode='managed')
+    else:result['mode']='off'
+    return result
+
 def apply_ntp(ip,data):
     host=data['server'];tz=data['timezone']
     if not isinstance(host,str) or len(host)>64 or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.:-]*',host):raise ValueError('Invalid NTP host')
     ep='/NetSDK/System/time';cfg=get(ip,ep);props=get(ip,ep+'/properties')
     if tz not in props['timeZoneProperty']['opt']:raise ValueError('Unsupported timezone')
     # Update only writable configuration, do not send stale RTC/time.
-    if cfg.get('timeZone')!=tz:put(ip,ep,{'timeZone':tz})
+    if cfg.get('timeZone')!=tz:sdk_timezone(ip,tz)
     put(ip,ep+'/ntp',{'ntpEnabled':True,'ntpServerDomain':host})
     out=get(ip,ep)
     if out.get('timeZone')!=tz or out.get('ntp',{}).get('ntpEnabled') is not True or out['ntp'].get('ntpServerDomain')!=host:raise ValueError('NTP configuration not confirmed')
     return {'configured':True,'time':out.get('localTime'),'verification':ntp_offset(out)}
+def configure_recorder_ntp(name,ip,enabled):
+    if type(enabled) is not bool:raise ValueError('Choose an NTP state.')
+    addr=recorder_ntp.camera_address(ip)
+    if enabled and not recorder_ntp.probe(addr)['ready']:raise ValueError('Recorder NTP server is unavailable or not synchronized.')
+    if protocol(name)=='onvif':
+        client=registered_onvif(name,ip);current=client.time_info()
+        if not enabled and not recorder_ntp.camera_status(ip,current)['enabled']:
+            clock_sync_mode(name,write=True);return current
+        out=client.clock_update(addr if enabled else None)
+        clock_sync_mode(name,'native' if enabled else None,write=True)
+        out['recorderNtp']=camera_ntp_status(name,ip,out);return out
+    sdk_only(name);ep='/NetSDK/System/time';current=get(ip,ep)
+    if not enabled:
+        if current.get('ntp',{}).get('ntpServerDomain')==addr and current.get('ntp',{}).get('ntpEnabled'):
+            put(ip,ep+'/ntp',{'ntpEnabled':False,'ntpServerDomain':addr})
+        out=get(ip,ep)
+        if recorder_ntp.camera_status(ip,out)['enabled']:raise ValueError('Recorder NTP disable not confirmed.')
+        clock_sync_mode(name,write=True)
+    else:
+        zone,offset=recorder_ntp.recorder_zone()
+        try:clock_diff=abs(datetime.datetime.fromisoformat(current['localTime']).timestamp()-time.time())
+        except (KeyError,ValueError,TypeError):clock_diff=999
+        if current.get('timeZone')!=zone or clock_diff>5:
+            sync_browser(ip,{'timestamp':time.time()*1000,'offset':offset,'_received':time.monotonic()})
+        try:
+            apply_ntp(ip,{'server':addr,'timezone':zone})
+            out=get(ip,ep);clock_sync_mode(name,'native',write=True)
+        except ValueError as e:
+            if str(e)!='NTP configuration not confirmed':raise
+            # Some NetSDK firmware returns OK for NTP but ignores it. Never
+            # declare native NTP enabled without readback. Keep verified time
+            # synchronized from the recorder through periodic scalar updates.
+            out=get(ip,ep)
+            if out.get('ntp',{}).get('ntpEnabled') or abs(datetime.datetime.fromisoformat(out['localTime']).timestamp()-time.time())>30:raise
+            clock_sync_mode(name,'managed',write=True)
+    out['verification']=ntp_offset(out);out['recorderNtp']=camera_ntp_status(name,ip,out)
+    if out['recorderNtp']['mode']=='managed':
+        out['verification']={'state':'recorder-managed clock sync','offset_seconds':round(datetime.datetime.fromisoformat(out['localTime']).timestamp()-time.time(),1)}
+    return out
+
 def sync_browser(ip,data):
     # Milliseconds since UTC epoch and browser UTC offset; each camera receives
     # the same instant adjusted for time elapsed since the request began.
@@ -461,13 +563,12 @@ def sync_browser(ip,data):
     hh,mm=divmod(abs(offset),60);tz='GMT'+(('+' if offset>=0 else '-')+f'{hh:02}:{mm:02}' if offset else '')
     ep='/NetSDK/System/time';cfg=get(ip,ep);props=get(ip,ep+'/properties')
     if tz not in props['timeZoneProperty']['opt']:raise ValueError('Browser UTC offset unsupported by camera')
-    if cfg.get('timeZone')!=tz:put(ip,ep,{'timeZone':tz})
+    if cfg.get('timeZone')!=tz:sdk_timezone(ip,tz)
     if cfg.get('ntp',{}).get('ntpEnabled'):
         put(ip,ep+'/ntp',{'ntpEnabled':False,'ntpServerDomain':cfg['ntp'].get('ntpServerDomain','')})
     instant=stamp/1000+max(0,time.monotonic()-data['_received'])
     target=datetime.datetime.fromtimestamp(instant,datetime.timezone(datetime.timedelta(minutes=offset)))
-    q=urllib.parse.urlencode({'cmd':'setservertime','-time':target.strftime('%Y.%m.%d.%H.%M.%S')})
-    with request(ip,'/cgi-bin/hi3510/param.cgi?'+q,'PUT',b'') as r:r.read(1024)
+    put(ip,ep+'/localTime',target.isoformat(timespec='seconds'))
     out=get(ip,ep)
     actual=datetime.datetime.fromisoformat(out['localTime'])
     if out.get('ntp',{}).get('ntpEnabled') or out.get('timeZone')!=tz or abs(actual.timestamp()-target.timestamp())>30:raise ValueError('Clock or NTP state not confirmed')
@@ -1007,10 +1108,14 @@ class Handler(BaseHTTPRequestHandler):
                 h=state.status()
                 return self.reply({'online':h.get('online',False),'signal_alerts':h.get('signal_alerts',{})})
             if path=='/api/system/network':return self.reply(system_network())
+            if path=='/api/system/ntp':
+                if self.role!='admin':return self.reply({'error':'Forbidden'},403)
+                return self.reply({**recorder_ntp.upstream(),**recorder_ntp.probe('127.0.0.1'),'can_configure':bool(users().get(self.user,{}).get('linux')) and linux_auth.available(),'configured':read('panel-settings.json',{}).get('ntp_upstream','')})
             if path=='/api/panel':return self.reply({'username':self.user,'role':self.role,'linux':bool(users().get(self.user,{}).get('linux')),'initialPassword':self.role=='admin' and self.user==read('panel-auth.json',{}).get('username') and (ROOT/'.web-password').exists(),'webrtc':webrtc_enabled(),'overlays':read('panel-settings.json',{}).get('overlays',{}),'channelNames':read('panel-settings.json',{}).get('channel_names',{}),'ntp':read('panel-settings.json',{}).get('ntp','')})
-            m=re.fullmatch('/api/(cam[0-9]+)/(main|sub|time|credentials|image|device|network|live-main|live-sub)',path)
+            m=re.fullmatch('/api/(cam[0-9]+)/(main|sub|time|credentials|image|device|network|live-main|live-sub|camera-osd)',path)
             if not m:return self.reply({'error':'Not found'},404)
             name,action=m.groups();ip=cams()[name]
+            if action=='camera-osd':return self.reply(native_camera_osd(name,ip))
             if action.startswith('live-'):return self.live(name,action[5:])
             if action in ('main','sub') and protocol(name)=='onvif':
                 return self.reply(registered_onvif(name,ip).video(action))
@@ -1021,7 +1126,8 @@ class Handler(BaseHTTPRequestHandler):
                 if action=='device':return self.reply(camera.info())
                 if action=='credentials':return self.reply(dict(username=camera.auth[0]))
                 if action=='image':return self.reply(camera.imaging())
-                if action=='time':return self.reply(camera.time_info())
+                if action=='time':
+                    out=camera.time_info();out['recorderNtp']=camera_ntp_status(name,ip,out);return self.reply(out)
                 if action=='network':
                     cfg=camera.network()
                     return self.reply(dict(ip=ip,addressingType='ONVIF',staticIP=ip,staticNetmask=cfg['netmask'],staticGateway=cfg['gateway'],writable=True,staticOnly=True,error='Choose a new static IP in the camera subnet. The camera may need a restart.'))
@@ -1031,7 +1137,7 @@ class Handler(BaseHTTPRequestHandler):
             if action=='network':return self.reply(network_view(name))
             if action=='device':return self.reply(device_info(ip))
             if action=='time':
-                out=get(ip,'/NetSDK/System/time');out['verification']=ntp_offset(out);return self.reply(out)
+                out=get(ip,'/NetSDK/System/time');out['verification']=ntp_offset(out);out['recorderNtp']=camera_ntp_status(name,ip,out);return self.reply(out)
             ep=endpoint(action);return self.reply({'settings':get(ip,ep),'properties':get(ip,ep+'/properties')})
         except Exception as e:self.reply({'error':str(e)},502)
     def do_POST(self):
@@ -1143,6 +1249,14 @@ class Handler(BaseHTTPRequestHandler):
                         set_panel(new,data['password'])
                         (ROOT/'.web-password').unlink(missing_ok=True)
                     return self.reply({'message':'Credentials changed; sign in again'})
+                if self.path=='/api/system/ntp':
+                    if self.role!='admin' or not isinstance(self.connection,ssl.SSLSocket):return self.reply({'error':'HTTPS administrator required'},403)
+                    server=data.get('server','')
+                    if not recorder_ntp.valid_upstream(server) or not recorder_ntp.probe(server)['ready']:raise ValueError('Upstream NTP server is invalid, unreachable or not synchronized.')
+                    with LOCK:
+                        out=linux_auth.call(self.user,data.get('adminConfirm',''),'ntp-upstream',{'server':server})
+                        cfg=read('panel-settings.json',{});cfg['ntp_upstream']=server;save('panel-settings.json',cfg)
+                    return self.reply(out)
                 if self.path=='/api/panel/settings':
                     ntp=data.get('ntp','').strip()
                     if ntp and not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.:-]{0,63}',ntp):raise ValueError('Invalid NTP address')
@@ -1157,6 +1271,9 @@ class Handler(BaseHTTPRequestHandler):
                         if out.get('ntpEnabled') is not True or out.get('ntpServerDomain')!=ntp:raise ValueError('NTP configuration not confirmed')
                         return 'NTP enabled and server verified'
                     return self.reply({'message':'Default saved','cameras':batch('all',set_default)})
+                osd=re.fullmatch('/api/(cam[0-9]+)/camera-osd',self.path)
+                if osd:
+                    name=osd.group(1);return self.reply(native_camera_osd(name,cams()[name],data))
                 net=re.fullmatch('/api/(cam[0-9]+)/(network|reconnect)',self.path)
                 if net:
                     name,action=net.groups()
@@ -1172,7 +1289,7 @@ class Handler(BaseHTTPRequestHandler):
                     u,p=data['username'],data['password'];validate_credentials(u,p)
                     def fn(name,ip):check_camera(ip,u,p);save_camera_auth(ip,u,p);bump(name);return 'Connection verified; gateway credentials saved'
                 elif action=='image':fn=lambda name,ip:apply_image(ip,data)
-                elif action=='ntp':fn=lambda name,ip:apply_ntp(ip,data)
+                elif action=='ntp':fn=lambda name,ip:configure_recorder_ntp(name,ip,data['recorder']) if 'recorder' in data else apply_ntp(ip,data)
                 elif action=='sync':
                     data['_received']=time.monotonic();fn=lambda name,ip:sync_browser(ip,data)
                 else:fn=lambda name,ip:apply_video(name,ip,action,data)
@@ -1191,15 +1308,42 @@ class Handler(BaseHTTPRequestHandler):
                         client=registered_onvif(name,ip)
                         if action=='image':return client.imaging(data)
                         if action=='ntp':
+                            if 'recorder' in data:return configure_recorder_ntp(name,ip,data['recorder'])
                             if not data.get('server'):raise ValueError('Enter NTP server.')
-                            return client.clock_update(data['server'])
-                        if action=='sync':return client.clock_update()
+                            result=client.clock_update(data['server']);clock_sync_mode(name,write=True);return result
+                        if action=='sync':
+                            result=client.clock_update();clock_sync_mode(name,write=True);return result
                     if action not in ('main','sub'):sdk_only(name)
-                    return fn(name,ip)
+                    result=fn(name,ip)
+                    if action=='sync' or (action=='ntp' and 'recorder' not in data):clock_sync_mode(name,write=True)
+                    return result
                 return self.reply(batch(target,dispatch))
         except Exception as e:self.reply({'error':str(e)},400)
+def maintain_recorder_clocks():
+    while True:
+        time.sleep(300)
+        try:
+            if not recorder_ntp.probe('127.0.0.1')['ready']:continue
+            modes=read('panel-settings.json',{}).get('recorder_clock_sync',{})
+            paused=set(eagle_state.policy().get('paused',[]))
+            if not isinstance(modes,dict):continue
+            for name,ip in cams().items():
+                if modes.get(name) not in ('native','managed') or name in paused or protocol(name)!='netsdk':continue
+                try:
+                    zone,offset=recorder_ntp.recorder_zone();current=get(ip,'/NetSDK/System/time')
+                    if clock_sync_mode(name)!=modes[name]:continue
+                    if modes[name]=='native':
+                        if current.get('ntp',{}).get('ntpEnabled') and current.get('timeZone')!=zone:sdk_timezone(ip,zone)
+                    elif not current.get('ntp',{}).get('ntpEnabled'):
+                        diff=abs(datetime.datetime.fromisoformat(current['localTime']).timestamp()-time.time())
+                        if current.get('timeZone')!=zone or diff>3:
+                            sync_browser(ip,{'timestamp':time.time()*1000,'offset':offset,'_received':time.monotonic()})
+                except Exception as e:print('Camera clock maintenance:',name,type(e).__name__,flush=True)
+        except Exception as e:print('Recorder clock maintenance:',type(e).__name__,flush=True)
+
 if __name__=='__main__':
     init_panel()
+    threading.Thread(target=maintain_recorder_clocks,daemon=True,name='eagle-clock-sync').start()
     import ssl
     server=ThreadingHTTPServer((os.getenv('WEB_BIND','0.0.0.0'),int(os.getenv('WEB_PORT','8088'))),Handler)
     cert=ROOT/'tls/server.crt';key=ROOT/'tls/server.key'

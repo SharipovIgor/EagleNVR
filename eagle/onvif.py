@@ -198,6 +198,172 @@ class Camera:
                 raise ValueError('Camera did not confirm '+key+'. Reload settings.')
         return 'ONVIF verified'
 
+    def osd(self,changes=None):
+        """Native camera Media1 OSD, scoped to the selected Main source config.
+
+        Existing unambiguous Plain/DateAndTime items may be edited or removed;
+        images, other text kinds, and other source configurations are untouched.
+        """
+        # Validate the entire user request before sending any mutating SOAP call.
+        if changes is not None:
+            if not isinstance(changes,dict) or not changes or not set(changes)<={'name','show_name','show_time'}:
+                raise ValueError('Unsupported Camera OSD setting.')
+            for k in ('show_name','show_time'):
+                if k in changes and type(changes[k]) is not bool:raise ValueError(k+' requires a boolean.')
+            if 'name' in changes:
+                name=changes['name']
+                if not isinstance(name,str) or len(name)>64 or any(ord(c)<32 or 0xD800<=ord(c)<=0xDFFF or ord(c) in (0xFFFE,0xFFFF) for c in name):
+                    raise ValueError('Camera OSD name must be at most 64 printable characters.')
+        caps=self.call('GetCapabilities','<d:Category>Media</d:Category>')
+        media=endpoint((caps.findtext('.//{*}Media/{*}XAddr') or '').strip(),self.link.host)
+        def call(action,data=''):return self.call(action,data,media=media)
+        def valid_token(token):
+            return isinstance(token,str) and 0<len(token)<=128 and not any(ord(c)<32 or 0xD800<=ord(c)<=0xDFFF or ord(c) in (0xFFFE,0xFFFF) for c in token)
+        tracks=[]
+        for p in call('GetProfiles').findall('./{*}Profiles'):
+            enc=p.find('./{*}VideoEncoderConfiguration')
+            src=p.find('./{*}VideoSourceConfiguration')
+            if enc is None or src is None or not p.get('token') or not valid_token(src.get('token')):continue
+            if text(enc,'Encoding')=='JPEG':continue
+            try:size=int(text(enc,'Width') or 0)*int(text(enc,'Height') or 0)
+            except ValueError:continue
+            source=(src.findtext('./{*}SourceToken') or '').strip()
+            if source and size>0:tracks.append((source,size,src.get('token')))
+        if not tracks:raise ValueError('No ONVIF video source configuration for native OSD.')
+        # Match streams()/video(): first physical source, highest resolution.
+        selected=sorted((t for t in tracks if t[0]==tracks[0][0]),key=lambda t:-t[1])
+        source=selected[0][2]
+        shared=len({t[2] for t in selected})==1
+        query='<d:VideoSourceConfigurationToken>'+escape(source)+'</d:VideoSourceConfigurationToken>'
+        def read():
+            response=call('GetOSDs',query)
+            rows=[]
+            for row in response:
+                if row.tag.split('}')[-1] not in ('OSD','OSDs'):continue
+                ref=(row.findtext('./{*}VideoSourceConfigurationToken') or '').strip()
+                if ref!=source:continue
+                if not valid_token(row.get('token')):raise ValueError('Camera returned an invalid OSD token.')
+                rows.append(row)
+            if len({r.get('token') for r in rows})!=len(rows):raise ValueError('Camera returned duplicate OSD tokens.')
+            return rows
+        def kind(row):
+            return row.findtext('./{*}TextString/{*}Type') if row.findtext('./{*}Type')=='Text' else None
+        def plain(row):
+            return row.findtext('./{*}TextString/{*}PlainText') or ''
+        def pos(row):
+            return row.findtext('./{*}Position/{*}Type') or ''
+        try:
+            rows=read()
+            options=call('GetOSDOptions',query).find('./{*}Options')
+            if options is None:raise ValueError('Camera did not report native OSD options.')
+        except (OSError,ValueError) as exc:
+            if changes is not None:raise ValueError('Native ONVIF OSD options are not available; camera unchanged.') from exc
+            return dict(supported=False,name='',show_name=False,show_time=False,capabilities={'name':False,'time':False},
+                        shared_profiles=shared,reason='Camera did not report native ONVIF OSD options.')
+        textopt=options.find('./{*}TextOption')
+        kinds={(v.text or '').strip() for v in textopt.findall('./{*}Type')} if textopt is not None else set()
+        top_types={(v.text or '').strip() for v in options.findall('./{*}Type')}
+        positions=[(v.text or '').strip() for v in options.findall('./{*}PositionOption')]
+        positions=[p for p in positions if p in ('UpperLeft','UpperRight','LowerLeft','LowerRight','Custom')]
+        maxnode=options.find('./{*}MaximumNumberOfOSDs')
+        def limit(attr,default=0):
+            try:n=int(maxnode.get(attr,str(default))) if maxnode is not None else default
+            except ValueError:n=0
+            return max(0,n)
+        total=limit('Total')
+        limits={'Plain':limit('PlainText',total),'DateAndTime':limit('DateAndTime',total)}
+        fmt={}
+        for k in ('DateFormat','TimeFormat'):
+            fmt[k]=[(v.text or '').strip() for v in textopt.findall('./{*}'+k) if (v.text or '').strip()] if textopt is not None else []
+        def classified(current,typ):return [r for r in current if kind(r)==typ]
+        def capabilities(current):
+            return {key:('Text' in top_types and typ in kinds and len(classified(current,typ))<=1 and total>0 and limits[typ]>0)
+                    for key,typ in (('name','Plain'),('time','DateAndTime'))}
+        def report(current):
+            names=classified(current,'Plain');times=classified(current,'DateAndTime')
+            c=capabilities(current)
+            reasons=[]
+            if len(names)>1:reasons.append('Multiple plain-text OSDs; edit through camera-native controls.')
+            if len(times)>1:reasons.append('Multiple date/time OSDs; edit through camera-native controls.')
+            if not shared:reasons.append('Native settings apply to Main source configuration; Sub uses another configuration.')
+            return dict(supported=any(c.values()),name=plain(names[0]) if len(names)==1 else '',
+                        show_name=bool(names),show_time=bool(times),capabilities=c,shared_profiles=shared,
+                        reason=' '.join(reasons))
+        before=report(rows)
+        if changes is None:return before
+        active={t:classified(rows,t) for t in ('Plain','DateAndTime')}
+        requests={}
+        if 'show_name' in changes or 'name' in changes:
+            if not before['capabilities']['name']:raise ValueError('Camera plain-text OSD is unsupported or ambiguous.')
+            requested=changes.get('show_name',bool(active['Plain']))
+            label=changes.get('name',before['name'])
+            if requested and not label.strip():raise ValueError('Enter a name for Camera OSD.')
+            if not requested and 'name' in changes and 'show_name' not in changes and label!=before['name']:
+                raise ValueError('Enable Camera Name OSD before editing text.')
+            requests['Plain']=(requested,label)
+        if 'show_time' in changes:
+            if not before['capabilities']['time']:raise ValueError('Camera date/time OSD is unsupported or ambiguous.')
+            requests['DateAndTime']=(changes['show_time'],None)
+        to_delete=[];to_set=[];to_create=[]
+        for typ,(enabled,label) in requests.items():
+            existing=active[typ]
+            if not enabled:
+                if existing:to_delete.append(existing[0])
+            elif existing:
+                row=existing[0]
+                if typ=='Plain' and plain(row)!=label:
+                    node=row.find('./{*}TextString/{*}PlainText')
+                    if node is None:raise ValueError('Camera returned incomplete plain-text OSD.')
+                    node.text=label;to_set.append(row)
+            else:
+                if typ=='DateAndTime' and not all(fmt.values()):raise ValueError('Camera did not advertise date/time formats.')
+                if not positions:raise ValueError('Camera did not advertise OSD positions.')
+                to_create.append((typ,label))
+        if len(rows)-len(to_delete)+len(to_create)>total:
+            raise ValueError('Camera OSD capacity reached; existing overlays have not been changed.')
+        occupied={pos(r) for r in rows if r not in to_delete}
+        # Prepare valid creation payloads before any Delete/Set call.
+        create_xml=[]
+        for typ,label in to_create:
+            pref=('UpperLeft','LowerLeft','UpperRight','LowerRight','Custom') if typ=='Plain' else ('UpperRight','LowerRight','UpperLeft','LowerLeft','Custom')
+            available=[x for x in pref if x in positions and (x not in occupied or x=='Custom')]
+            if not available:raise ValueError('Camera has no unused native OSD position.')
+            position=available[0];occupied.add(position)
+            xml='<d:OSD token=""><tt:VideoSourceConfigurationToken>'+escape(source)+'</tt:VideoSourceConfigurationToken><tt:Type>Text</tt:Type><tt:Position><tt:Type>'+position+'</tt:Type>'
+            if position=='Custom':xml+='<tt:Pos x="'+('-0.85' if typ=='Plain' else '0.85')+'" y="0.85"/>'
+            xml+='</tt:Position><tt:TextString><tt:Type>'+typ+'</tt:Type>'
+            if typ=='Plain':xml+='<tt:PlainText>'+escape(label)+'</tt:PlainText>'
+            else:xml+='<tt:DateFormat>'+escape(fmt['DateFormat'][0])+'</tt:DateFormat><tt:TimeFormat>'+escape(fmt['TimeFormat'][0])+'</tt:TimeFormat>'
+            create_xml.append((typ,xml+'</tt:TextString></d:OSD>'))
+        changed={r.get('token') for r in to_delete+to_set}
+        def fingerprint(row):
+            return (row.tag,tuple(sorted(row.attrib.items())),(row.text or '').strip(),tuple(fingerprint(c) for c in row))
+        untouched={r.get('token'):fingerprint(r) for r in rows if r.get('token') not in changed}
+        for row in to_delete:call('DeleteOSD','<d:OSDToken>'+escape(row.get('token'))+'</d:OSDToken>')
+        ET.register_namespace('tt',TT);ET.register_namespace('trt',MEDIA)
+        for row in to_set:
+            row.tag='{'+MEDIA+'}OSD'
+            call('SetOSD',ET.tostring(row,encoding='unicode'))
+        created={}
+        for typ,xml in create_xml:
+            response=call('CreateOSD',xml)
+            token=(response.findtext('./{*}Token') or '').strip()
+            if not valid_token(token):raise ValueError('Camera did not return a native OSD token. Reload settings.')
+            created[typ]=token
+        actual=read()
+        actual_by_token={r.get('token'):r for r in actual}
+        if any(token in actual_by_token for token in (r.get('token') for r in to_delete)):
+            raise ValueError('Camera did not confirm OSD removal. Reload settings.')
+        if any(token not in actual_by_token or fingerprint(actual_by_token[token])!=old for token,old in untouched.items()):
+            raise ValueError('Camera changed an unrelated native OSD. Reload settings.')
+        if any(token not in actual_by_token or kind(actual_by_token[token])!=typ for typ,token in created.items()):
+            raise ValueError('Camera did not confirm new OSD. Reload settings.')
+        for typ,(enabled,label) in requests.items():
+            matches=classified(actual,typ)
+            if (len(matches)!=int(enabled) or (enabled and typ=='Plain' and plain(matches[0])!=label)):
+                raise ValueError('Camera did not confirm native OSD changes. Reload settings.')
+        return report(actual)
+
     def imaging(self,changes=None):
         caps=self.call('GetCapabilities','<d:Category>All</d:Category>')
         def service(k):

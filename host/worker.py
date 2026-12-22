@@ -86,6 +86,60 @@ def vlan(d):
         run([nm,'connection','delete',profile]);raise
     return dict(ok=True,interface=name,message='Created VLAN '+str(tag)+' on '+parent+'. Select its new address under interface roles.')
 
+def ntp_config_text(text,source,kind):
+    if not isinstance(source,str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.:-]{0,252}',source):
+        raise Problem('Enter a valid NTP hostname or IP address.')
+    lines=[line for line in text.splitlines() if not re.match(r'^\s*(server|pool|peer)\s',line)]
+    return '\n'.join(lines)+'\nserver '+source+' iburst\n'
+
+def ntp_write(path,text):
+    if path.exists():
+        st=path.lstat()
+        if path.is_symlink() or st.st_uid!=0 or st.st_mode&0o022:raise Problem('Unsafe system NTP configuration.')
+        mode=st.st_mode&0o777
+    else:mode=0o644
+    fd,tmp=tempfile.mkstemp(dir=path.parent,prefix='.eagle-ntp-')
+    try:
+        with os.fdopen(fd,'w') as f:
+            f.write(text);f.flush();os.fsync(f.fileno());os.fchmod(f.fileno(),mode)
+        os.replace(tmp,path)
+    finally:Path(tmp).unlink(missing_ok=True)
+
+def ntp_upstream(d):
+    source=d.get('server','')
+    if not isinstance(source,str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.:-]{0,252}',source):raise Problem('Enter a valid NTP hostname or IP address.')
+    try:addresses={ipaddress.ip_address(x[4][0]) for x in socket.getaddrinfo(source,123,type=socket.SOCK_DGRAM)}
+    except (OSError,ValueError):raise Problem('Cannot resolve upstream NTP server.') from None
+    local={ipaddress.ip_address(a['local']) for link in json.loads(run(['/usr/sbin/ip','-j','addr','show'])) for a in link.get('addr_info',[])}
+    if not addresses or any(a in local or a.is_loopback or a.is_unspecified or a.is_multicast or a.is_link_local for a in addresses):raise Problem('Choose an upstream server, not the recorder itself.')
+    systemctl='/usr/bin/systemctl'
+    def active(unit):
+        try:run([systemctl,'is-active',unit],timeout=4);return True
+        except Problem:return False
+    if active('eagle-ntp.service'):
+        service='eagle-ntp.service';config=Path('/etc/eagle-nvr/chrony.conf');changes={config:ntp_config_text(config.read_text(),source,'chrony')}
+    elif active('ntpsec.service'):
+        service='ntpsec.service';config=Path('/etc/ntpsec/ntp.conf');defaults=Path('/etc/default/ntpsec')
+        base=defaults.read_text()
+        new_defaults='\n'.join(line for line in base.splitlines() if not re.match(r'^\s*(?:export\s+)?IGNORE_DHCP\s*=',line))+'\nIGNORE_DHCP="yes"\n'
+        changes={config:ntp_config_text(config.read_text(),source,'ntpsec'),defaults:new_defaults}
+    else:raise Problem('No supported recorder NTP service is running.')
+    original={p:p.read_text() for p in changes}
+    for p,value in original.items():
+        saved=Path('/etc/eagle-nvr')/('ntp-before-'+service+'-'+p.name)
+        if not saved.exists():ntp_write(saved,value)
+    written=[]
+    try:
+        for p,value in changes.items():ntp_write(p,value);written.append(p)
+        run([systemctl,'restart',service],timeout=45)
+        run([systemctl,'is-active',service],timeout=5)
+    except Exception:
+        for p in written:ntp_write(p,original[p])
+        try:run([systemctl,'restart',service],timeout=45)
+        except Problem:pass
+        raise Problem('NTP service could not start; previous configuration restored.') from None
+    return {'message':'Upstream saved. Wait for NTP synchronization before enabling cameras.','server':source}
+
 FAIL={}
 TOKENS={}
 def process(msg):
@@ -110,6 +164,7 @@ def process(msg):
     if not pam(actor,pw):
         FAIL[actor]=(start,count+1);raise Problem('Linux administrator password is incorrect.')
     if msg.get('action')=='user':return user(actor,msg['data'])
+    if msg.get('action')=='ntp-upstream':return ntp_upstream(msg['data'])
     if msg.get('action')=='issue-vlan':
         token=secrets.token_urlsafe(32)
         if len(TOKENS)>=256:TOKENS.pop(next(iter(TOKENS)))

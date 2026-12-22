@@ -77,11 +77,56 @@ const Eagle=(()=>{
   }
   function role(r){
     const hide=selector=>document.querySelectorAll(selector).forEach(n=>n.hidden=true);
-    if(r!=='admin')hide('#eSettings,#eRecBox,#eAiBox,[data-config=streams]');
+    if(r!=='admin')hide('#eSettings,[data-config=streams]');
+    el('eEventsBox').hidden=r==='viewer';
     if(r==='viewer')hide('[data-home=events],[data-home=playback],[data-home=camera]');
   }
+  function homeEventKey(camera,e){
+    // Volume is intentionally excluded: mirrored recordings of the same event are one row.
+    const identity=e.event_id?'event:'+e.event_id:e.parent_event_id?'enriched:'+e.parent_event_id+':'+e.label:[e.at,e.label,e.box||null];
+    return JSON.stringify([camera,identity]);
+  }
+  async function homeCountEvents(cams,begin,end,get,active){
+    const keys=new Set();
+    for(let i=0;i<cams.length;i+=4){
+      if(!active())return null;
+      const batch=cams.slice(i,i+4);
+      const rows=await Promise.all(batch.map(async camera=>{
+        try {return await get(camera,begin,end)}catch(e){return null}
+      }));
+      if(!active())return null;
+      for(const [index,d] of rows.entries()){
+        // An offline disk or API cap can conceal events; do not display a misleading partial total.
+        if(!d||!Array.isArray(d.events)||d.offline?.length||d.events.length>=10000)return null;
+        for(const event of d.events){
+          if(!event||!Number.isFinite(event.at)||typeof event.label!=='string')return null;
+          if(event.at>=begin&&event.at<end)keys.add(homeEventKey(batch[index],event));
+        }
+      }
+    }
+    return keys.size;
+  }
+  let homeEventCache={key:'',text:'—'},homeEventLast=0,homeEventBusy=false;
+  async function homeEventSummary(id){
+    const visible=()=>run===id&&page==='home'&&!document.hidden&&currentRole!=='viewer';
+    if(!visible())return;
+    const field=el('eEventsToday'),known=Object.keys(cameras).every(n=>Object.prototype.hasOwnProperty.call(stats,n));
+    if(!known){field.textContent='—';return}
+    const cams=monitorNames(cameras,stats).sort();
+    if(!cams.length){field.textContent='0';return}
+    const a=new Date();a.setHours(0,0,0,0);const b=new Date(a);b.setDate(b.getDate()+1);
+    const begin=a.getTime()/1000,end=b.getTime()/1000,key=JSON.stringify([currentRole,begin,cams]);
+    field.textContent=homeEventCache.key===key?homeEventCache.text:'—';
+    if(homeEventBusy||Date.now()-homeEventLast<60000)return;
+    homeEventBusy=true;homeEventLast=Date.now();
+    const active=()=>visible()&&JSON.stringify([currentRole,begin,monitorNames(cameras,stats).sort()])===key;
+    try{
+      const count=await homeCountEvents(cams,begin,end,(camera,begin,end)=>api('/api/eagle/day?'+new URLSearchParams({volume:'*',camera,begin,end})),active);
+      if(active()){homeEventCache={key,text:count===null?'—':String(count)};field.textContent=homeEventCache.text}
+    }finally{homeEventBusy=false}
+  }
   function leave(name){
-    run++;clearInterval(timer);
+    run++;clearInterval(timer);if(calendarField)closeDatePopover();
     if(name==='backup'){wipe();resetBackup();el('eFile').value=''}
     if(name==='playback'){clearVideo();el('archiveView').hidden=true;searchId++}
     if(name==='events'){eventSearchId++;closeEvent()}
@@ -90,10 +135,7 @@ const Eagle=(()=>{
     const id=++run;clearInterval(timer);
     const update=async()=>{
       try{
-        if(name==='home'&&currentRole==='admin'){
-          const d=await status();if(run!==id)return;
-          el('eRecording').textContent=(d.status.armed||[]).length;el('eDetect').textContent=(d.status.detecting||[]).length;
-        }
+        if(name==='home')await homeEventSummary(id);
         if(name==='system'&&streamSettingsOpen()&&!lock)await rtsp(id);
         if(name==='health'&&currentRole==='admin')await diagnostics(true);
         if(name==='storage'||name==='ai'){
@@ -108,7 +150,7 @@ const Eagle=(()=>{
     el('error').textContent='';
     const tab=document.querySelector('.nav [data-page="'+name+'"]');
     if(tab)requestAnimationFrame(()=>{const nav=tab.closest('nav');if(nav)nav.scrollLeft=tab.getBoundingClientRect().left-nav.getBoundingClientRect().left+nav.scrollLeft-nav.clientWidth/2+tab.offsetWidth/2});
-    update();if(name==='home')timer=setInterval(update,15000);if(name==='events')timer=setInterval(()=>eventDelta(id).catch(()=>{}),5000);
+    update();if(name==='home'&&currentRole!=='viewer')timer=setInterval(update,60000);if(name==='events')timer=setInterval(()=>eventDelta(id).catch(()=>{}),5000);
   }
   function streamSettingsOpen(){
     return page==='system'&&!el('networkRtsp').hidden&&currentRole==='admin';
@@ -131,7 +173,7 @@ const Eagle=(()=>{
       const row=node('div','','e-box e-stream');
       const title=node('div','','e-row');title.append(node('strong',channelName(cam)+'  ·  '+cameras[cam]));
       if(!isWebRTC){const sw=toggle(title,'Main + Sub',enabled,box=>switchStream(box,cam));sw.setAttribute('aria-label',cam+' RTSP');if(cfg.paused?.includes(cam))sw.disabled=true}
-      row.append(title,node('small',cfg.paused?.includes(cam)?'Paused · no stream, recording or AI':!live.online?'Service unavailable':isWebRTC?(webrtcAvailable?'WebRTC monitor available':'WebRTC unavailable'):published.has(cam)?'Published':!enabled?'Disabled for this channel':!cfg.rtsp?'Server off · channel selection saved':'Not published'));
+      row.append(title,node('small',cfg.paused?.includes(cam)?'Disabled · no stream, recording or AI':!live.online?'Service unavailable':isWebRTC?(webrtcAvailable?'WebRTC monitor available':'WebRTC unavailable'):published.has(cam)?'Published':!enabled?'Disabled for this channel':!cfg.rtsp?'Server off · channel selection saved':'Not published'));
       const native=(live.direct_ingest||[]).filter(path=>path.startsWith(cam+'_'));
       const fallback=(live.native_fallback||[]).filter(path=>path.startsWith(cam+'_'));
       if(native.length)row.append(node('small','Native RTSP: '+native.map(x=>x.split('_').pop().toUpperCase()).join(', ')+' · no bridge process'));
@@ -409,14 +451,70 @@ const Eagle=(()=>{
     if(/^\d{4}-\d{2}-\d{2}$/.test(saved)&&saved<=today&&Number.isFinite(+new Date(saved+'T12:00:00'))){field.value=saved;return false}
     field.value=today;return true;
   }
+  let calendarField=null,calendarPrefix=null,calendarMonthDate=null;
+  function calendarCells(year,month,today){
+    const first=new Date(year,month,1,12),count=new Date(year,month+1,0,12).getDate(),out=[];
+    for(let i=0;i<first.getDay();i++)out.push(null);
+    for(let d=1;d<=count;d++){
+      const value=localDay(new Date(year,month,d,12));out.push({value,day:d,future:value>today});
+    }
+    return out;
+  }
+  function closeDatePopover(refocus=false){
+    const pop=el('datePopover'),field=calendarField,prefix=calendarPrefix;
+    pop.hidden=true;calendarField=null;calendarPrefix=null;
+    if(field){field.setAttribute('aria-expanded','false');if(refocus)field.focus({preventScroll:true})}
+    if(prefix)el(prefix+'Calendar').setAttribute('aria-expanded','false');
+  }
+  function selectCalendarDate(value){
+    const field=calendarField;if(!field||value>localDay())return;
+    field.value=value;closeDatePopover(true);field.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  function renderDatePopover(){
+    if(!calendarField||!calendarMonthDate)return;
+    const today=localDay(),y=calendarMonthDate.getFullYear(),m=calendarMonthDate.getMonth();
+    el('calendarMonth').textContent=calendarMonthDate.toLocaleDateString([], {month:'long',year:'numeric'});
+    const root=el('calendarDays');root.replaceChildren();
+    for(const cell of calendarCells(y,m,today)){
+      if(!cell){root.append(node('span'));continue}
+      const b=node('button',String(cell.day));b.type='button';b.disabled=cell.future;
+      b.setAttribute('aria-label',new Date(cell.value+'T12:00:00').toLocaleDateString([], {dateStyle:'full'}));
+      b.setAttribute('aria-pressed',String(cell.value===calendarField.value));
+      if(cell.value===today)b.setAttribute('aria-current','date');
+      b.onclick=()=>selectCalendarDate(cell.value);root.append(b)
+    }
+    const t=new Date();el('calendarNextMonth').disabled=new Date(y,m+1,1,12)>new Date(t.getFullYear(),t.getMonth(),1,12);
+    el('calendarPrevMonth').onclick=()=>{calendarMonthDate=new Date(y,m-1,1,12);renderDatePopover();positionDatePopover()};
+    el('calendarNextMonth').onclick=()=>{if(!el('calendarNextMonth').disabled){calendarMonthDate=new Date(y,m+1,1,12);renderDatePopover();positionDatePopover()}};
+    el('calendarToday').onclick=()=>selectCalendarDate(today);
+  }
+  function positionDatePopover(){
+    if(!calendarField)return;
+    const pop=el('datePopover'),anchor=calendarField.closest('.date-nav')||calendarField,r=anchor.getBoundingClientRect();
+    const left=Math.max(8,Math.min(r.left,window.innerWidth-pop.offsetWidth-8));
+    const below=r.bottom+8,top=below+pop.offsetHeight<=window.innerHeight-8?below:Math.max(8,r.top-pop.offsetHeight-8);
+    pop.style.left=left+'px';pop.style.top=top+'px';
+  }
+  function openDatePopover(field,prefix){
+    if(calendarField===field&&!el('datePopover').hidden){closeDatePopover();return}
+    closeDatePopover();calendarField=field;calendarPrefix=prefix;
+    const date=new Date((field.value||localDay())+'T12:00:00');
+    calendarMonthDate=new Date(date.getFullYear(),date.getMonth(),1,12);
+    field.setAttribute('aria-expanded','true');el(prefix+'Calendar').setAttribute('aria-expanded','true');
+    el('datePopover').hidden=false;renderDatePopover();positionDatePopover();
+  }
   function dateControls(prefix,field,key,load){
     function remember(){try{sessionStorage.setItem(key,field.value)}catch{}}
-    function choose(v){field.value=v>localDay()?localDay():v;syncDateButtons(prefix,field);remember();load()}
+    function choose(v){closeDatePopover();field.value=v>localDay()?localDay():v;syncDateButtons(prefix,field);remember();load()}
     el(prefix+'PrevDay').onclick=()=>choose(shiftDay(field.value,-1));
     el(prefix+'NextDay').onclick=()=>choose(shiftDay(field.value,1));
     el(prefix+'Today').onclick=()=>choose(localDay());
-    el(prefix+'Calendar').onclick=()=>{try{if(typeof field.showPicker==='function'){field.showPicker();return}}catch{}field.focus();field.click()};
-    field.onchange=()=>{syncDateButtons(prefix,field);remember();load()};
+    field.readOnly=true;field.setAttribute('aria-haspopup','dialog');field.setAttribute('aria-expanded','false');
+    el(prefix+'Calendar').setAttribute('aria-haspopup','dialog');el(prefix+'Calendar').setAttribute('aria-expanded','false');
+    el(prefix+'Calendar').onclick=()=>openDatePopover(field,prefix);
+    field.onpointerdown=ev=>{ev.preventDefault();openDatePopover(field,prefix)};
+    field.onkeydown=ev=>{if(['Enter',' ','ArrowDown'].includes(ev.key)){ev.preventDefault();openDatePopover(field,prefix)}};
+    field.onchange=()=>{closeDatePopover();syncDateButtons(prefix,field);remember();load()};
     syncDateButtons(prefix,field);
   }
   function syncDateButtons(prefix,field){
@@ -1271,6 +1369,13 @@ const Eagle=(()=>{
     }catch(e){el('diagStatus').textContent=e.message}
   }
   function init(){
+    document.addEventListener('pointerdown',ev=>{
+      if(!calendarField)return;
+      const pop=el('datePopover'),nav=calendarField.closest('.date-nav');
+      if(!pop.contains(ev.target)&&!(nav&&nav.contains(ev.target)))closeDatePopover();
+    },true);
+    document.addEventListener('keydown',ev=>{if(calendarField&&ev.key==='Escape'){ev.preventDefault();closeDatePopover(true)}});
+    window.addEventListener('resize',()=>{if(calendarField)positionDatePopover()});
     el('faceTrailClose').onclick=()=>{faceTrailRun++;el('faceTrailDialog').close()};el('portraitClose').onclick=()=>el('portraitDialog').close();el('portraitDialog').addEventListener('close',()=>{el('portraitLarge').removeAttribute('src');el('portraitDetails').replaceChildren()});
     for(const name of ['loadedmetadata','seeked','timeupdate','playing','pause'])el('evVideo').addEventListener(name,renderEventBoxes);
     const showBoxes=(on,paint=true)=>{const b=el('evBoxes');b.setAttribute('aria-pressed',String(on));b.classList.toggle('active',on);if(paint)renderEventBoxes();try{localStorage.setItem('eagle.events.boxes',on?'on':'off')}catch{}};try{showBoxes(localStorage.getItem('eagle.events.boxes')!=='off',false)}catch{showBoxes(true,false)};el('evBoxes').onclick=()=>showBoxes(el('evBoxes').getAttribute('aria-pressed')!=='true');window.addEventListener('resize',renderEventBoxes);
@@ -1341,7 +1446,7 @@ const Eagle=(()=>{
     el('pbList').onclick=()=>{byEvent=false;listing()};el('pbEvents').onclick=()=>{byEvent=true;listing()};el('pbFilter').onchange=listing;
     el('pbCam').onchange=search;
     el('pbCompareBox').ontoggle=()=>loadCoverage();
-    el('pbLoad').onclick=search;el('pbPrev').onclick=()=>{zoom();play(current-1)};el('pbNext').onclick=()=>{zoom();play(current+1)};
+    el('pbPrev').onclick=()=>{zoom();play(current-1)};el('pbNext').onclick=()=>{zoom();play(current+1)};
     el('pbZoom').onchange=()=>zoom();
     const axis=el('pbLine');
     let wheelPending=0,wheelFrame=0,wheelFraction=.5;

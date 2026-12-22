@@ -107,3 +107,13 @@ test('portrait card offers explicit profile creation and library recognition del
  assert.ok(source.includes("const face=r.label==='face',eligible=currentRole==='admin'&&!r.display_name&&r.can_name"));
  assert.ok(source.includes("id:entry.event_id,kind:'enrichment',at:entry.at"));
 });
+
+test('controlled calendar builds correct days, marks future dates and closes on select',()=>{
+ const a=source.indexOf('  function localDay('),b=source.indexOf('  function prepareDate(',a);
+ const x=source.indexOf('  function calendarCells('),y=source.indexOf('  function closeDatePopover(',x);
+ const cells=vm.runInNewContext(source.slice(a,b)+source.slice(x,y)+';calendarCells;',{});
+ const feb=cells(2028,1,'2028-02-15').filter(Boolean);
+ assert.equal(feb.length,29);assert.equal(feb[14].future,false);assert.equal(feb[15].future,true);
+ assert.ok(source.includes("field.value=value;closeDatePopover(true);field.dispatchEvent"));
+ assert.ok(source.includes("!pop.contains(ev.target)&&!(nav&&nav.contains(ev.target))"));
+});

@@ -129,7 +129,10 @@ class PanelTests(unittest.TestCase):
         with patch.object(web,'get',side_effect=[{'timeZone':'GMT','ntp':{'ntpEnabled':True,'ntpServerDomain':'ntp.example'}},{'timeZoneProperty':{'opt':['GMT']}},{'timeZone':'GMT','ntp':{'ntpEnabled':False},'localTime':dt.isoformat()}]),patch.object(web,'put') as put,patch.object(web,'request',return_value=mock):
             result=web.sync_browser('172.20.14.46',{'timestamp':dt.timestamp()*1000,'offset':0,'_received':time.monotonic()})
             self.assertFalse(result['ntpEnabled'])
-            self.assertEqual(put.call_args.args[2]['ntpEnabled'],False)
+            self.assertEqual(put.call_args_list[0].args[1],'/NetSDK/System/time/ntp')
+            self.assertEqual(put.call_args_list[0].args[2]['ntpEnabled'],False)
+            self.assertEqual(put.call_args_list[-1].args[1],'/NetSDK/System/time/localTime')
+            self.assertLess(abs(datetime.datetime.fromisoformat(put.call_args_list[-1].args[2]).timestamp()-dt.timestamp()),2)
     def test_http_auth_and_csrf(self):
         web.set_panel('admin','long-enough-password')
         s=web.ThreadingHTTPServer(('127.0.0.1',0),web.Handler)

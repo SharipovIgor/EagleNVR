@@ -34,8 +34,8 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <div class="identity"><span class="avatar"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4.5 20a7.6 6 0 0 1 15 0"/></svg></span><div><strong id="menuName"></strong><small id="menuRole"></small></div></div>
 <button type="button" id="manageAccounts" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M1 20a6 6 0 0 1 12 0m2-15a4 4 0 0 1 0 7m2 2a6 6 0 0 1 5 6"/></svg>Users &amp; Permissions<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m10 7 5 5-5 5"/></svg></button>
 <p id="accessNote" hidden></p><button type="button" id="signOut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4H4v16h5M13 8l5 4-5 4M8 12h14"/></svg>Sign out</button></div></div></div></header>
-<div class="shell no-sidebar"><aside id="channelsPane"><div class="aside-head"><h2>Device channels</h2></div><div class="select-tools"><button id="selectAll">Select all</button><button id="clearAll">Clear</button><small id="checkedCount">0 selected</small></div><div id="list"></div><p id="signalHelp" class="signal-help" hidden></p><div class="bar"><button id="refreshStatus">Refresh status</button></div></aside>
-<main class="workspace"><nav id="nvrSettings" class="nvr-settings" aria-label="Recorder settings" hidden><strong>Settings</strong><span class="settings-group-label">DEVICES & NETWORK</span><button data-workspace="camera" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="7" width="15" height="10" rx="2"/><path d="m18 10 4-2v8l-4-2M7 20h7M10 17v3"/><circle cx="10.5" cy="12" r="3"/></svg>Camera / Devices</button><button data-workspace="system" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5m-7 5v-5h14v5"/></svg>Network</button><span class="settings-group-label">RECORDING & AI</span><button data-workspace="storage" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h2m-2 9h2M16 7.5h2m-2 9h2"/></svg>Storage & Recording</button><button data-workspace="ai" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 2v4m4-4v4m-4 12v4m4-4v4M2 10h4m-4 4h4m12-4h4m-4 4h4"/><circle cx="12" cy="12" r="2.5"/></svg>AI & Events</button><span class="settings-group-label">SYSTEM CONTROL</span><button data-workspace="account" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 9a3 3 0 0 0 0-6m2 10a5 5 0 0 1 3 5v2"/></svg>Users & Permissions</button><button data-workspace="security" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="m12 2 8 4v5c0 5-3.3 8.6-8 11-4.7-2.4-8-6-8-11V6zM8 12l3 3 5-6"/></svg>Security</button><button data-workspace="backup" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9V4h5m11 11v5h-5M4 4l5 5m11 11-5-5"/><path d="M5 16a8 8 0 0 0 11 3M19 8A8 8 0 0 0 8 5"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>Backup & Restore</button></nav><button id="changeWarning" hidden>Change the initial administrator password now ›</button><p id="error" role="alert"></p>
+<div class="shell no-sidebar">
+<main class="workspace"><nav id="nvrSettings" class="nvr-settings" aria-label="Recorder settings" hidden><strong>Settings</strong><button data-workspace="settings" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Overview</button><span class="settings-group-label">DEVICES & NETWORK</span><button data-workspace="camera" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="7" width="15" height="10" rx="2"/><path d="m18 10 4-2v8l-4-2M7 20h7M10 17v3"/><circle cx="10.5" cy="12" r="3"/></svg>Camera / Devices</button><button data-workspace="system" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5m-7 5v-5h14v5"/></svg>Network</button><span class="settings-group-label">RECORDING & AI</span><button data-workspace="storage" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h2m-2 9h2M16 7.5h2m-2 9h2"/></svg>Storage & Recording</button><button data-workspace="ai" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 2v4m4-4v4m-4 12v4m4-4v4M2 10h4m-4 4h4m12-4h4m-4 4h4"/><circle cx="12" cy="12" r="2.5"/></svg>AI & Events</button><span class="settings-group-label">SYSTEM CONTROL</span><button data-workspace="account" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 9a3 3 0 0 0 0-6m2 10a5 5 0 0 1 3 5v2"/></svg>Users & Permissions</button><button data-workspace="security" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="m12 2 8 4v5c0 5-3.3 8.6-8 11-4.7-2.4-8-6-8-11V6zM8 12l3 3 5-6"/></svg>Security</button><button data-workspace="backup" data-admin><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9V4h5m11 11v5h-5M4 4l5 5m11 11-5-5"/><path d="M5 16a8 8 0 0 0 11 3M19 8A8 8 0 0 0 8 5"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>Backup & Restore</button></nav><button id="changeWarning" hidden>Change the initial administrator password now ›</button><p id="error" role="alert"></p>
 <section id="page-home" class="page"><div class="e-hero"><svg class="e-city" aria-hidden="true" viewBox="0 0 760 224" preserveAspectRatio="xMaxYMid slice">
 <defs>
 <pattern id="mesh" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" stroke="#79c8f0" stroke-opacity=".15" fill="none"/></pattern>
@@ -63,9 +63,10 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <path d="M5 32q22-4 26-24" fill="none" stroke="#5dfbe1" stroke-width="3"/><circle cy="58" r="2.7" fill="#32fbd4"/>
 </g></g></svg>
 <div class="e-intro"><div class="e-kicker">EAGLE &nbsp; / &nbsp; CONTROL CENTER</div>
-<h2>System overview</h2><div class="e-counters"><div><strong id="eCount">—</strong><span>Channels</span></div><div><strong id="eOnline">—</strong><span>Receiving</span></div><div id="eRecBox"><strong id="eRecording">—</strong><span>Ready to record</span></div><div id="eAiBox"><strong id="eDetect">—</strong><span>AI active</span></div></div></div></div>
+<h2>System overview</h2><div class="e-counters"><div><strong id="eCount">—</strong><span>Channels</span></div><div id="eEventsBox" hidden><strong id="eEventsToday">—</strong><span>AI Events today</span></div></div></div></div>
 <div class="e-group"><h3>Operation</h3><div class="e-tiles"><button data-home="live" class="e-tile"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 4h26v19H3zM10 28h12m-6-5v5M3 13h26M16 4v19"/></svg></span><strong>Monitor</strong><small>Live view</small></button><button data-home="playback" class="e-tile"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M28 16a12 12 0 1 1-4-9M28 3v8h-8M13 10l9 6-9 6z"/></svg></span><strong>Playback</strong><small>Video archive</small></button><button data-home="events" class="e-tile"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3v5M16 24v5M3 16h5M24 16h5M7 7l4 4M21 21l4 4M7 25l4-4M21 11l4-4"/><circle cx="16" cy="16" r="5"/></svg></span><strong>AI Events</strong><small>Detection history</small></button><button data-home="camera" data-tab="registration" class="e-tile"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 8h18v15H3zM21 13l8-5v15l-8-5M7 12h6"/></svg></span><strong>Device Manager</strong><small>Registered channels</small></button><button data-home="health" class="e-tile"><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l4-11 6 20 4-9h6M4 5h4M24 27h4"/></svg></span><strong>Diagnostics</strong><small>Stream health</small></button></div></div>
 <div class="e-group" id="eSettings"><h3>Administration</h3><div class="e-tiles"><button data-home="settings" class="e-tile"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/></svg></span><strong>Settings</strong><small>Camera · Network · Storage · AI · System</small></button></div></div></section>
+<section id="page-settings" class="page" hidden><div class="page-head"><div><h2>Settings</h2><p>Configure the recorder and connected cameras</p></div></div><div class="settings-tiles e-tiles"><button type="button" class="e-tile" data-setting-open="camera"><span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="7" width="15" height="10" rx="2"/><path d="m18 10 4-2v8l-4-2M7 20h7M10 17v3"/><circle cx="10.5" cy="12" r="3"/></svg></span><strong>Camera / Devices</strong><small>Register cameras, streams and OSD</small></button><button type="button" class="e-tile" data-setting-open="system"><span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5m-7 5v-5h14v5"/></svg></span><strong>Network</strong><small>Interfaces, time and stream server</small></button><button type="button" class="e-tile" data-setting-open="storage"><span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h2m-2 9h2M16 7.5h2m-2 9h2"/></svg></span><strong>Storage &amp; Recording</strong><small>Disks, retention and schedules</small></button><button type="button" class="e-tile" data-setting-open="ai"><span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 2v4m4-4v4m-4 12v4m4-4v4M2 10h4m-4 4h4m12-4h4m-4 4h4"/><circle cx="12" cy="12" r="2.5"/></svg></span><strong>AI &amp; Events</strong><small>Detection models, zones and recognition</small></button><button type="button" class="e-tile" data-setting-open="account"><span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 9a3 3 0 0 0 0-6m2 10a5 5 0 0 1 3 5v2"/></svg></span><strong>Users &amp; Permissions</strong><small>Accounts, access and WebSSH keys</small></button><button type="button" class="e-tile" data-setting-open="security"><span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="m12 2 8 4v5c0 5-3.3 8.6-8 11-4.7-2.4-8-6-8-11V6zM8 12l3 3 5-6"/></svg></span><strong>Security</strong><small>Security checks, updates and WebSSH</small></button><button type="button" class="e-tile" data-setting-open="backup"><span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9V4h5m11 11v5h-5M4 4l5 5m11 11-5-5"/><path d="M5 16a8 8 0 0 0 11 3M19 8A8 8 0 0 0 8 5"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg></span><strong>Backup &amp; Restore</strong><small>Export and restore recorder settings</small></button></div></section>
 <section id="page-storage" class="page" hidden><div class="page-head"><div><h2 id="storageTitle">Recording</h2><p id="storageDesc"></p></div><button id="diskReload">Refresh</button></div>
 <div class="recordOnly e-box"><h3>Host disks</h3><label>Physical disk or partition<select id="allDisks"><option>Reading devices…</option></select></label><p class="e-note">System and read-only disks are visible but protected. Select a storage device to see its filesystem and mount options.</p><div id="diskProposal"></div><dialog id="formatDialog"><h3>Review disk preparation</h3><p id="formatTarget"></p><p>Formatting will permanently erase this partition. Review backups, unmount the selected partition and prepare it on the host. Mount it at /mnt/eagle-recordings and register it here. This preview does not format or enable recording.</p><form method="dialog"><button>Close</button></form></dialog><strong>Check the destination carefully before saving.</strong><p>Verify the mount path, available space and retention period. New recordings will go to the selected volume. Existing files will stay on the previous volume.</p>
 <div class="bar"><button id="findMounts">Mounted disks</button><button id="findNas">Find NAS · SMB / NFS</button></div><p id="mountInfo" role="status"></p><div id="mountRows"></div>
@@ -115,7 +116,7 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <div class="bar"><button id="evAssignSave" type="submit">Save name</button><span id="evAssignStatus" role="status"></span></div>
 </form><div id="evHover" role="tooltip" class="rec-card rec-hover" hidden></div><p id="evError" role="status">Select an event to preview its recording.</p></div></div></section>
 <div id="archiveView" hidden><div class="page-head"><div><h2 id="archiveTitle">Playback</h2><p id="archiveStatus" role="status"></p></div>
-<div class="bar"><select id="pbCam" aria-label="Channel"></select><div class="date-nav" aria-label="Playback date"><button id="pbPrevDay" type="button" title="Previous day" aria-label="Previous day">‹</button><div class="date-field"><input type="date" id="pbDate" aria-label="Playback date"><button id="pbCalendar" type="button" title="Open calendar" aria-label="Open calendar"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="15" rx="3"/><path d="M8 3v5m8-5v5M4 10h16m-12 4h2m4 0h2m-8 3h2m4 0h2"/></svg></button></div><button id="pbNextDay" type="button" title="Next day" aria-label="Next day">›</button></div><button id="pbToday" type="button" class="date-today">Today</button><button id="pbLoad" class="primary">Search</button></div></div>
+<div class="bar"><select id="pbCam" aria-label="Channel"></select><div class="date-nav" aria-label="Playback date"><button id="pbPrevDay" type="button" title="Previous day" aria-label="Previous day">‹</button><div class="date-field"><input type="date" id="pbDate" aria-label="Playback date"><button id="pbCalendar" type="button" title="Open calendar" aria-label="Open calendar"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="15" rx="3"/><path d="M8 3v5m8-5v5M4 10h16m-12 4h2m4 0h2m-8 3h2m4 0h2"/></svg></button></div><button id="pbNextDay" type="button" title="Next day" aria-label="Next day">›</button></div><button id="pbToday" type="button" class="date-today">Today</button></div></div>
 <div class="pb-grid"><div class="pb-left"><div class="pb-screen"><video controls playsinline muted id="pbVideo" preload="metadata"></video>
 <div id="pbHint">Select a recording to start playback.</div></div>
 <div class="pb-toolbar"><button id="pbPrev" aria-label="Previous recording">Previous</button><button id="pbNext">Next</button><span id="pbTime"></span><a id="pbExport" hidden download>Download MP4</a></div>
@@ -129,10 +130,10 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <div class="pb-side"><div class="bar"><button id="pbList">Recordings</button><button id="pbEvents">AI Events</button></div><select id="pbFilter" aria-label="Object type" hidden></select><div id="pbItems"></div></div></div>
 </div>
 <dialog id="installHelp"><h2>Install Eagle AI NVR</h2><p id="installText"></p><div class="bar"><button id="installOK" class="primary">Close</button></div></dialog><section id="page-live" class="page" hidden>
-<div class="page-head"><h2>Live View</h2><p id="liveSummary">Live video channels</p></div>
-<div class="video-wall" id="videoWall">
+<div class="page-head monitor-head"><h2>Live View</h2><p id="liveSummary">Live video channels</p><button type="button" id="openChannels" class="e-state-button" aria-controls="channelsPane" aria-expanded="false">☷ Show channels</button></div>
+<div class="monitor-body"><div class="video-wall" id="videoWall">
 <div class="wall-top"><div class="toolbar-group"><button id="liveAuto" class="active">Auto</button><button id="liveMain">Main</button><button id="liveSub">Sub</button><button id="stopLive">Stop</button></div>
-<button type="button" id="showRates" title="Show FPS and bitrate" aria-pressed="true">FPS / kbps</button><span id="liveLabel">Sub stream</span><span id="visibleChannels"></span><button type="button" id="openChannels" class="e-state-button" aria-controls="channelsPane" aria-expanded="false">☷ Show channels</button></div>
+<button type="button" id="showRates" title="Show FPS and bitrate" aria-pressed="false">FPS / kbps</button><span id="liveLabel">Sub stream</span><span id="visibleChannels"></span></div>
 <div id="videoGrid" class="video-grid"><p class="grid-empty">Select a camera</p></div>
 <div class="wall-bottom">
 <div class="toolbar-group layouts" role="group" aria-label="Layout"><span class="tool-label">Layout</span><button type="button" data-layout="auto" aria-pressed="true" title="Automatic layout" class="active">Auto</button>
@@ -146,20 +147,30 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <button id="captureFrame" title="Save current preview frame" aria-label="Snapshot"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg><span>Snapshot</span></button>
 <button id="fullScreen" aria-pressed="false" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg><span id="screenText">Full screen</span></button>
 </div></div></div>
+<aside id="channelsPane" aria-label="Device channels"><div class="select-tools"><button id="selectAll">Select all</button><button id="clearAll">Clear</button><small id="checkedCount">0 selected</small></div><div id="list" tabindex="0" role="group" aria-label="Scrollable camera list"></div><p id="signalHelp" class="signal-help" hidden></p></aside></div>
 </section>
 <section id="page-camera" class="page" hidden><div class="page-head"><div><h2>Camera configuration</h2><p>Manage registered channels and camera parameters</p></div></div>
 <div class="panel">
 <div id="config-discover" class="config-block" hidden><h3>Discovered devices</h3><p id="searchStatus" class="muted">Run a search to discover cameras on the network.</p><div class="table-scroll"><table class="device-table"><thead><tr><th>Select</th><th>IP address</th><th>MAC address</th><th>Model / Serial</th><th>Protocol / Status</th><th>Action</th></tr></thead><tbody id="foundRows"></tbody></table></div><div class="bar"><button id="searchCameras" class="primary">Search cameras</button><button id="addFound" disabled>Add selected</button></div></div>
 <div id="config-registration" class="config-block"><h3>Registered devices</h3><div class="table-scroll"><table class="device-table"><thead><tr><th>Channel</th><th>Status</th><th>IP address</th><th>MAC address</th><th>Connection</th><th>Operation</th><th>Enabled</th></tr></thead><tbody id="registeredRows"></tbody></table></div><p class="note-row" id="registeredCount"></p><div class="bar"><button id="addCamera">Manual Add</button><button id="refreshRegistered">Refresh status</button></div></div>
 <div id="detail" hidden><div class="panel-body" id="referenceBar"><div class="bar"><button id="deviceBack">‹ Device Manager</button><strong id="configCameraName"></strong></div><div class="selection-note" id="selectionNote"></div><form id="channelNameForm" class="channel-name-form"><label>Channel name<input id="channelNameInput" maxlength="48" placeholder="Camera name"></label><button type="submit" class="primary">Save name</button><span id="channelNameStatus" role="status"></span></form><nav class="camera-settings-tabs" aria-label="Camera settings"><button type="button" data-config="connection">Username &amp; Password</button><button type="button" data-config="network">Network</button><button type="button" data-config="encode">Video Settings</button><button type="button" data-config="image">Image Settings</button><button type="button" data-config="time">Date &amp; Time</button><button type="button" data-config="osd">OSD</button></nav></div>
-<div class="config-block" id="config-osd" hidden><h3>Live View OSD</h3><p class="e-note">Overlay on this recorder only. Recordings and camera firmware stay unchanged.</p>
-<form id="osdForm"><div class="fields"><label>Channel label<input id="osdTitle" maxlength="48" placeholder="Camera name"></label><label>Position<select id="osdPosition"><option value="left">Top left</option><option value="center">Top center</option></select></label></div>
-<label><input type="checkbox" id="osdName"> Show name</label><label><input type="checkbox" id="osdTime"> Show local date and time</label><button class="primary">Save OSD</button></form></div>
-<div id="config-encode" class="config-block" hidden><h3>Video encoding</h3><div class="bar"><button id="mainTab" class="active">Main stream</button><button id="subTab">Sub stream</button><button id="refresh">Read settings</button></div><p id="codec" class="muted"></p><form id="settings"><div class="fields" id="fields"></div><div class="form-actions"><button class="primary" type="submit">Apply encoding</button></div></form></div>
-<div id="config-image" class="config-block" hidden><h3>Image parameters</h3><p class="subtle">Controls reported as writable by the camera.</p><div class="bar"><button id="readImage">Read image settings</button></div><form id="imageForm"><div id="imageFields" class="fields"></div><div class="form-actions"><button class="primary">Apply image settings</button></div></form></div>
-<div id="config-time" class="config-block" hidden><h3>Camera time synchronization</h3><form id="ntpForm"><div class="fields"><label>NTP server<input id="ntp" placeholder="IP or DNS name" required></label><label>Camera timezone<select id="timezone"></select></label></div><div class="form-actions"><button type="button" id="timeBtn">Read camera time</button><button class="primary" type="submit">Configure NTP</button><button type="button" id="browserSync">Sync with browser (NTP off)</button></div><p id="clock" class="muted"></p></form></div>
-<div id="config-network" class="config-block" hidden><h3>IPv4 network configuration</h3><p id="networkCurrent" class="muted"></p><form id="networkForm"><div class="fields"><label>Addressing mode<select id="networkMode"><option value="dhcp">DHCP</option><option value="static">Static IP</option></select></label><label id="networkStaticIP">IP address<input id="networkIP" required placeholder="172.20.14.50"></label><label id="networkStaticMask">Subnet mask<input id="networkMask" required placeholder="255.255.255.0"></label><label id="networkStaticGateway">Default gateway<input id="networkGateway" required placeholder="172.20.14.1"></label><label id="networkDHCPIP" hidden>Current IP address<output class="network-value" id="networkCurrentIP">—</output></label><label id="networkDHCPMask" hidden>Reported subnet mask<output class="network-value" id="networkCurrentMask">—</output></label><label id="networkDHCPGateway" hidden>Reported gateway<output class="network-value" id="networkCurrentGateway">—</output></label></div><div class="form-actions"><button id="readNetwork" type="button">Read network settings</button><button id="saveNetwork" class="primary" type="submit" disabled>Apply network settings</button></div><p class="subtle">IP settings apply only to the selected camera. Changing its address may temporarily disconnect video. The gateway permits addresses in its configured camera subnet.</p></form><form id="reconnectForm" hidden><h3>Reconnect camera</h3><div class="fields"><label>New camera IP address<input id="reconnectIP" required></label></div><div class="form-actions"><button class="primary">Verify and reconnect</button></div></form><p id="networkStatus" role="status"></p></div>
-<div id="config-connection" class="config-block" hidden><h3>Camera connection credentials</h3><form id="camAuth"><div class="fields"><label>Username<input id="camUser" required autocomplete="off"></label><label>Password<input id="camPass" type="password" autocomplete="new-password" placeholder="Empty if camera has no password"></label></div><div class="form-actions"><button class="primary">Verify and save</button><small>Updates gateway login, not the account on the camera.</small></div></form><h3 style="margin-top:24px">Device information</h3><p id="deviceInfo" class="muted"></p><button id="readDevice">Read device information</button></div>
+<div class="config-block" id="config-osd" hidden><h3>On-screen display</h3><div class="osd-grid">
+<div class="e-box osd-card"><h3>Camera OSD</h3><p class="e-note">Embedded by the camera in its video. Availability may differ by stream.</p><p id="cameraOsdStatus" role="status" class="osd-status"></p>
+<form id="cameraOsdForm" hidden><div class="osd-list">
+<div class="osd-row"><label class="e-toggle osd-control"><input type="checkbox" id="cameraOsdName" role="switch"><span>Show name</span></label><input id="cameraOsdTitle" maxlength="48" aria-label="Camera OSD name"></div>
+<div class="osd-row"><label class="e-toggle osd-control"><input type="checkbox" id="cameraOsdClock" role="switch"><span>Show date and time</span></label><output id="cameraOsdFormat" class="osd-preview" aria-label="Camera date and time format"></output></div>
+</div><button class="primary" type="submit">Save Camera OSD</button></form></div>
+<div class="e-box osd-card"><h3>NVR OSD</h3><p class="e-note">Live-view overlay only. Does not change the camera or recording.</p><p id="nvrOsdStatus" role="status" class="osd-status"></p>
+<form id="osdForm"><div class="osd-list">
+<div class="osd-row"><label class="e-toggle osd-control"><input type="checkbox" id="osdName" role="switch"><span>Show name</span></label><input id="osdTitle" maxlength="48" placeholder="Camera name" aria-label="NVR OSD name"></div>
+<div class="osd-row"><label class="e-toggle osd-control"><input type="checkbox" id="osdTime" role="switch"><span>Show date and time</span></label><output id="nvrOsdTimePreview" class="osd-preview" aria-label="Recorder date and time preview"></output></div>
+<div class="osd-row osd-position"><label for="osdPosition">Position</label><select id="osdPosition"><option value="left">Top left</option><option value="center">Top center</option></select></div>
+</div><button class="primary" type="submit">Save NVR OSD</button></form></div></div></div>
+<div id="config-encode" class="config-block" hidden><h3>Video encoding</h3><div class="bar"><button id="mainTab" class="active">Main stream</button><button id="subTab">Sub stream</button></div><p id="codec" class="muted"></p><form id="settings"><div class="fields" id="fields"></div><div class="form-actions"><button class="primary" type="submit">Apply encoding</button></div></form></div>
+<div id="config-image" class="config-block" hidden><h3>Image parameters</h3><p class="subtle">Controls reported as writable by the camera.</p><form id="imageForm"><div id="imageFields" class="fields"></div><div class="form-actions"><button class="primary">Apply image settings</button></div></form></div>
+<div id="config-time" class="config-block" hidden><h3>Camera time synchronization</h3><form id="ntpForm"><div class="fields"><label>NTP server<input id="ntp" placeholder="IP or DNS name" required></label><label>Camera timezone<select id="timezone"></select></label></div><div class="form-actions"><button class="primary" type="submit">Configure NTP</button><button type="button" id="browserSync">Sync with browser (NTP off)</button><button type="button" id="recorderNtp" class="e-state-button" aria-pressed="false" disabled>Sync with Eagle NVR</button></div><p id="clock" class="muted"></p></form></div>
+<div id="config-network" class="config-block" hidden><h3>IPv4 network configuration</h3><p id="networkCurrent" class="muted"></p><form id="networkForm"><div class="fields"><label>Addressing mode<select id="networkMode"><option value="dhcp">DHCP</option><option value="static">Static IP</option></select></label><label id="networkStaticIP">IP address<input id="networkIP" required placeholder="172.20.14.50"></label><label id="networkStaticMask">Subnet mask<input id="networkMask" required placeholder="255.255.255.0"></label><label id="networkStaticGateway">Default gateway<input id="networkGateway" required placeholder="172.20.14.1"></label><label id="networkDHCPIP" hidden>Current IP address<output class="network-value" id="networkCurrentIP">—</output></label><label id="networkDHCPMask" hidden>Reported subnet mask<output class="network-value" id="networkCurrentMask">—</output></label><label id="networkDHCPGateway" hidden>Reported gateway<output class="network-value" id="networkCurrentGateway">—</output></label></div><div class="form-actions"><button id="saveNetwork" class="primary" type="submit" disabled>Apply network settings</button></div><p class="subtle">IP settings apply only to the selected camera. Changing its address may temporarily disconnect video. The gateway permits addresses in its configured camera subnet.</p></form><form id="reconnectForm" hidden><h3>Reconnect camera</h3><div class="fields"><label>New camera IP address<input id="reconnectIP" required></label></div><div class="form-actions"><button class="primary">Verify and reconnect</button></div></form><p id="networkStatus" role="status"></p></div>
+<div id="config-connection" class="config-block" hidden><h3>Camera connection credentials</h3><form id="camAuth"><div class="fields"><label>Username<input id="camUser" required autocomplete="off"></label><label>Password<input id="camPass" type="password" autocomplete="new-password" placeholder="Empty if camera has no password"></label></div><div class="form-actions"><button class="primary">Verify and save</button><small>Updates gateway login, not the account on the camera.</small></div></form><h3 style="margin-top:24px">Device information</h3><p id="deviceInfo" class="muted"></p></div>
 
 <div class="panel-body"><p id="notice" role="status"></p><pre id="results" role="status"></pre></div></div><p id="noSelection" class="note-row" hidden>Select a camera in the channel list.</p></div></section>
 <section id="page-security" class="page" hidden>
@@ -225,7 +236,7 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <button type="button" data-network="general" aria-controls="networkGeneral" aria-pressed="true">General</button>
 <button type="button" data-network="rtsp" aria-controls="networkRtsp" aria-pressed="false">Stream Server</button>
 </div></div>
-<div id="networkGeneral" class="system-grid system-general-grid"><div class="panel"><div class="panel-head"><h3>IP settings &amp; time</h3></div><div class="panel-body"><form id="panelSettings"><label>Default NTP server<input id="defaultNtp" placeholder="IP or DNS name"></label><button class="primary">Save &amp; apply to all cameras</button><p id="ntpGlobalStatus" class="note-row" style="white-space:pre-wrap" role="status"></p></form><div class="general-divider"></div><div id="interfaceCards"></div>
+<div id="networkGeneral" class="system-grid system-general-grid"><div class="panel"><div class="panel-head"><h3>IP settings &amp; time</h3></div><div class="panel-body"><div id="recorderNtpStatus" class="e-note" role="status">Checking recorder NTP…</div><form id="panelSettings"><label>Recorder upstream NTP server<input id="defaultNtp" placeholder="IP or DNS name" required></label><label>Linux administrator password<input id="ntpAdminConfirm" type="password" autocomplete="current-password" required></label><button class="primary">Save upstream NTP</button><p id="ntpGlobalStatus" class="note-row" style="white-space:pre-wrap" role="status"></p></form><div class="general-divider"></div><div id="interfaceCards"></div>
 <div class="network-section"><h3>Traffic separation</h3><p class="e-note">Select the camera input and client output independently. Both may use the same physical Ethernet port with different VLAN IDs.</p>
 <div class="network-role-grid">
 <div class="fields"><label>Camera input<select id="inputNic"></select></label><label>RTSP output<select id="outputNic"></select></label></div>
@@ -301,6 +312,7 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <form id="portraitCreateForm" class="portrait-create-form" hidden><h3>New profile</h3><label>Name<input id="portraitName" maxlength="64" required placeholder="Name or vehicle"></label><label>Description<input id="portraitNote" maxlength="240" placeholder="Optional"></label><label id="portraitConsentRow" class="e-toggle"><input type="checkbox" id="portraitConsent">This person has given permission to enroll.</label><div class="bar"><button id="portraitSaveProfile" type="submit" class="primary">Save profile</button><button id="portraitCancelProfile" type="button">Cancel</button></div></form><p id="portraitProfileStatus" role="status"></p><small>Enhancement is for display only. The stored portrait and recognition data are unchanged.</small></dialog>
 <dialog id="faceTrailDialog" class="face-trail-dialog"><div class="page-head"><h2 id="faceTrailTitle">Camera trail</h2><button id="faceTrailClose" type="button">Close</button></div><div class="bar"><input type="date" id="faceTrailDate" aria-label="Trail date"><select id="faceTrailGap" aria-label="Maximum time between appearances"><option value="60">1 min gap</option><option value="120" selected>2 min gap</option><option value="300">5 min gap</option><option value="600">10 min gap</option></select><button id="faceTrailSearch" type="button" class="primary">Search</button></div><p id="faceTrailSummary" role="status"></p><div id="faceTrailRows" class="face-trail-rows"></div><small>Shows recorded matches for an enrolled name. Gaps between observations are not a continuous track.</small></dialog>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs><filter id="eaglePortraitSharpen"><feConvolveMatrix order="3" kernelMatrix="0 -.18 0 -.18 1.72 -.18 0 -.18 0" edgeMode="duplicate"/></filter></defs></svg>
+<div id="datePopover" role="dialog" aria-label="Choose date" class="date-popover" hidden><div class="date-popover-head"><button id="calendarPrevMonth" type="button" aria-label="Previous month">‹</button><strong id="calendarMonth"></strong><button id="calendarNextMonth" type="button" aria-label="Next month">›</button></div><div class="calendar-week" aria-hidden="true"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div><div id="calendarDays" class="calendar-days"></div><button id="calendarToday" type="button" class="calendar-today">Today</button></div>
 <script src="/eagle/app.js"></script>
 <script src="/updates/updates.js"></script>
 <script src="/webssh/terminal.js"></script>
@@ -377,25 +389,36 @@ function ethernetIcon(showValue){
   icon.append(path);wrap.append(icon);if(showValue)wrap.append('Ethernet');return wrap
 }
 function signalLabel(alarm){if(!alarm)return '';if(alarm.state==='partial'){const streams=(alarm.streams||[]).map(s=>s==='main'?'Main':s==='sub'?'Sub':s);return streams.join(' / ')+' signal lost'}return 'Signal lost'}
-function signal(n,showValue=false){if(stats[n]?.paused){const b=document.createElement('span');b.className='signal';b.textContent='Paused';return b}if(stats[n]?.signal_alarm||stats[n]?.tamper_alarm){const b=document.createElement('span');b.className='signal';b.style.color='#f08364';b.textContent=stats[n].signal_alarm?signalLabel(stats[n].signal_alarm):'Lens alert';return b}if(stats[n]?.medium==='ethernet')return ethernetIcon(showValue);const d=stats[n]||{},level=d.bars,known=Number.isInteger(level)&&level>=1&&level<=4;const wrap=document.createElement('span'),bars=document.createElement('span');wrap.className='signal';bars.className='signal-bars';bars.dataset.level=known?level:'unknown';let title=known?d.rssi+' dBm · '+level+'/4 bars':(d.station_signal_raw!=null?'Camera reports signal '+d.station_signal_raw+' (scale unconfirmed)':signalReasons[d.signal_state]||'Checking Wi-Fi signal');wrap.title=title;wrap.setAttribute('aria-label',title);wrap.setAttribute('role','img');for(let i=1;i<=4;i++){let bar=document.createElement('i');if(known&&i<=level)bar.className='on';bars.append(bar)}wrap.append(bars);if(!known||showValue){let label=document.createElement('span');label.className=known?'signal-value':'signal-unknown';label.textContent=known?d.rssi+' dBm':'?';wrap.append(label)}return wrap}
+function signal(n,showValue=false,compact=false){if(stats[n]?.paused){const b=document.createElement('span');b.className='signal';b.textContent='Disabled';return b}if(!compact&&(stats[n]?.signal_alarm||stats[n]?.tamper_alarm)){const b=document.createElement('span');b.className='signal';b.style.color='#f08364';b.textContent=stats[n].signal_alarm?signalLabel(stats[n].signal_alarm):'Lens alert';return b}if(stats[n]?.medium==='ethernet')return ethernetIcon(showValue);const d=stats[n]||{},level=d.bars,known=Number.isInteger(level)&&level>=1&&level<=4;const wrap=document.createElement('span'),bars=document.createElement('span');wrap.className='signal';bars.className='signal-bars';bars.dataset.level=known?level:'unknown';let title=known?d.rssi+' dBm · '+level+'/4 bars':(d.station_signal_raw!=null?'Camera reports signal '+d.station_signal_raw+' (scale unconfirmed)':signalReasons[d.signal_state]||'Checking Wi-Fi signal');wrap.title=title;wrap.setAttribute('aria-label',title);wrap.setAttribute('role','img');for(let i=1;i<=4;i++){let bar=document.createElement('i');if(known&&i<=level)bar.className='on';bars.append(bar)}wrap.append(bars);if((!known&&!compact)||showValue){let label=document.createElement('span');label.className=known?'signal-value':'signal-unknown';label.textContent=known?d.rssi+' dBm':'?';wrap.append(label)}return wrap}
 function rate(n,mode){const d=stats[n]?.[mode];return d?.kbps!=null?(d.kbps>=1000?(d.kbps/1000).toFixed(2)+' Mbps':Math.round(d.kbps)+' kbps')+(d.fps!=null?' · '+d.fps+' fps':d.measurement==='transport'?' · transport':''):d?.fps?d.fps+' fps':'—'}
-function latency(n){const d=stats[n];return d?.paused?'Camera paused':!d?'Checking…':d.ping_ms==null?'No ping reply':d.ping_ms+' ms'}
+function latency(n){const d=stats[n];return d?.paused?'Camera disabled':!d?'Checking…':d.ping_ms==null?'No ping reply':d.ping_ms+' ms'}
 function previewStats(n,img){
   const size=img.naturalWidth?img.naturalWidth+'×'+img.naturalHeight+' · ':'';
   return size+rate(n,modeFor(n));
 }
+function monitorSignal(n){
+  const indicator=signal(n,false,true),d=stats[n]||{};
+  const alarm=d.signal_alarm?signalLabel(d.signal_alarm):d.tamper_alarm?'Lens alert':'';
+  if(alarm){indicator.classList.add('channel-alarm');indicator.title=(indicator.title||'Connection')+' · '+alarm;indicator.setAttribute('aria-label',indicator.title)}
+  return indicator;
+}
+function monitorNames(registered,health){return Object.keys(registered).filter(n=>health[n]?.paused!==true)}
 function render(){
+  const channelScroll=$('list').scrollTop;
   $('list').replaceChildren();
-  for(const [n,ip] of Object.entries(cameras)){
-    const row=document.createElement('label'),check=document.createElement('input'),body=document.createElement('div'),head=document.createElement('div'),t=document.createElement('strong'),ssid=document.createElement('small'),lat=document.createElement('small');
+  const enabled=monitorNames(cameras,stats);
+  for(const n of enabled){
+    const row=document.createElement('label'),check=document.createElement('input'),body=document.createElement('div'),head=document.createElement('div'),t=document.createElement('strong');
     row.className='cam'+(checked.has(n)?' active':'')+(n===selected?' focused':'');check.type='checkbox';check.checked=checked.has(n);check.disabled=busy;check.setAttribute('aria-label','Select '+n);check.onchange=()=>toggle(n,check.checked);
-    body.className='cam-body';head.className='cam-head';t.textContent=channelName(n)+' · '+ip;ssid.className='ssid';ssid.textContent=stats[n]?.ssid||'Wi-Fi';lat.className='latency';lat.textContent=latency(n);const flows=document.createElement('small');flows.className='latency channel-rates';flows.textContent='Main '+rate(n,'main')+' / Sub '+rate(n,'sub');head.append(t,signal(n));body.append(head,ssid,lat,flows);row.append(check,body);$('list').append(row);
+    body.className='cam-body';head.className='cam-head';t.textContent=channelName(n);t.title=channelName(n);head.append(t,monitorSignal(n));body.append(head);row.append(check,body);$('list').append(row);
   }
-  $('checkedCount').textContent=checked.size+' selected';$('selectAll').disabled=busy;$('clearAll').disabled=busy;
+  if(!enabled.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='No enabled cameras. Enable a camera in Device Manager.';$('list').append(empty)}
+  $('list').scrollTop=channelScroll;
+  $('checkedCount').textContent=chosenNames().length+' selected';$('selectAll').disabled=busy||!enabled.length;$('clearAll').disabled=busy||!chosenNames().length;
   for(const [n,t] of tiles){t.sig.replaceChildren(signal(n));t.el.classList.toggle('focused',n===selected);if(t.rate)t.rate.textContent=previewStats(n,t.img)}
   if(selected){$('configCameraName').textContent=channelName(selected)+' · '+cameras[selected];$('selectionNote').hidden=true}
   renderTables();renderReference();
-  const reason=Object.values(stats).find(d=>d.signal_state&&d.signal_state!=='ok')?.signal_state,help=$('signalHelp');help.hidden=!reason;help.textContent=reason?signalReasons[reason]||'Wi-Fi measurements unavailable':'';
+  $('signalHelp').hidden=true;
 }
 let signalHealthBusy=false;
 async function refreshSignalHealth(){
@@ -406,7 +429,7 @@ async function refreshSignalHealth(){
 async function refreshStatus(){try{const before=JSON.stringify(Object.keys(stats).filter(n=>stats[n]?.paused));stats=await api('/api/status');render();const after=JSON.stringify(Object.keys(stats).filter(n=>stats[n]?.paused));if(before!==after&&page==='live'){if(!rtcEnabled)activeGridKey='';buildGrid()}}catch(e){error(e)}}
 function focus(n){if(!checked.has(n)||busy||n===selected)return;selected=n;++seq;++imageSeq;$('clock').textContent='';$('camPass').value='';render();if(page==='camera')loadConfig()}
 const wall=$('videoWall'),grid=$('videoGrid');
-const chosenNames=()=>Object.keys(cameras).filter(n=>checked.has(n)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+const chosenNames=()=>monitorNames(cameras,stats).filter(n=>checked.has(n)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
 let wallPage=0,wallPageCount=0,gridLimit=0,gridFirst=0;
 const layoutChoices=[...document.querySelectorAll('[data-layout]')];
 function markLayout(){
@@ -431,13 +454,13 @@ initChannels('default');
 function restoreLayout(user){
   initChannels(user);
   const key='eagle.monitor.layout.'+user;
-  const toggle=$('showRates'),pref='eagle.monitor.stats.'+user;
+  const toggle=$('showRates'),pref='eagle.monitor.stats.v2.'+user;
   function rates(on){
     document.body.classList.toggle('hide-rates',!on);
     toggle.setAttribute('aria-pressed',String(on));
     toggle.title=(on?'Hide':'Show')+' FPS and bitrate';
   }
-  try{rates(localStorage.getItem(pref)!=='off')}catch{rates(true)}
+  try{rates(localStorage.getItem(pref)==='on')}catch{rates(false)}
   toggle.onclick=()=>{
     const on=toggle.getAttribute('aria-pressed')!=='true';
     rates(on);try{localStorage.setItem(pref,on?'on':'off')}catch{}
@@ -502,7 +525,7 @@ function exitZoom(){
 $('restoreGrid').onclick=exitZoom;
 $('wallPrevious').onclick=()=>turnPage(-1);
 $('wallNext').onclick=()=>turnPage(1);
-$('selectAll').onclick=()=>{checked=new Set(Object.keys(cameras));zoomed='';wallPage=0;selectionChanged()};
+$('selectAll').onclick=()=>{checked=new Set(monitorNames(cameras,stats));zoomed='';wallPage=0;selectionChanged()};
 $('clearAll').onclick=()=>{checked.clear();selectionChanged()};
 const liveAudio=new Audio();
 let audioChannel='';
@@ -714,7 +737,7 @@ function buildGrid(anchor){
   $('liveLabel').textContent=live?(variants.size>1?'Mixed streams':(modeFor(zoomed||names[0])==='main'?'Main stream':'Sub stream')):'Paused';
   if(!total){
     const p=document.createElement('p');p.className='grid-empty';
-    p.textContent='Select a camera in Device channels';grid.append(p);return;
+    p.textContent=monitorNames(cameras,stats).length?'Select a camera in Device channels':'No enabled cameras. Enable a camera in Device Manager.';grid.append(p);return;
   }
   if(live&&rtcEnabled)applyRtcZoom();
   else if(live&&!reuse)startGrid(names,gridEpoch);
@@ -780,12 +803,13 @@ function preview(mode){live=mode;streamModes.clear();adaptiveModes.clear();adapt
 function copy(s){const t=document.createElement('textarea');t.value=s;document.body.append(t);t.select();document.execCommand('copy');t.remove()}
 async function settings(){if(!selected)return;const g=++seq,n=selected,s=stream;$('fields').replaceChildren();$('codec').textContent='';$('error').textContent='';$('notice').textContent='Reading settings…';$('mainTab').classList.toggle('active',s==='main');$('subTab').classList.toggle('active',s==='sub');try{let d=await api('/api/'+n+'/'+s);if(g!==seq)return;$('codec').textContent=d.settings.codecType+' · '+d.settings.resolution+' · '+s.toUpperCase();for(const k of ['frameRate','constantBitRate','keyFrameInterval','bitRateControlType','resolution']){let p=d.properties[k+'Property'];if(!p||p.mode!=='rw')continue;let l=document.createElement('label'),i=document.createElement(p.opt?'select':'input');l.textContent=({frameRate:'FPS',constantBitRate:'Bitrate (kbps)',keyFrameInterval:'Keyframe interval',bitRateControlType:'Bitrate mode',resolution:'Resolution'})[k];i.name=k;i.dataset.original=String(d.settings[k]);i.dataset.kind=typeof d.settings[k];if(p.opt){for(const v of p.opt){let o=document.createElement('option');o.value=v;o.textContent=v;i.append(o)}}else{i.type='number';i.min=p.min;i.max=p.max;i.required=true}i.value=d.settings[k];l.append(i);$('fields').append(l)}$('notice').textContent=''}catch(e){if(g===seq){error(e);$('notice').textContent=''}}}
 async function apply(action,data){const names=selected?[selected]:[];if(!names.length||busy)return;if(!confirm('Apply '+action+' to '+names.map(n=>n.toUpperCase()).join(', ')+'?'))return;busy=true;render();const buttons=[...$('detail').querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);$('results').textContent='Applying…';try{let d=await api('/api/'+names[0]+'/'+action,data);$('results').textContent=Object.entries(d).map(([n,r])=>n.toUpperCase()+': '+(r.ok?'OK — '+(typeof r.result==='object'?JSON.stringify(r.result):r.result):'FAILED — '+r.error)).join('\n')}catch(e){$('results').textContent=e.message}finally{busy=false;buttons.forEach(b=>b.disabled=false);render()}}
-$('mainTab').onclick=()=>{stream='main';settings()};$('subTab').onclick=()=>{stream='sub';settings()};$('refresh').onclick=settings;$('refreshStatus').onclick=refreshStatus;$('liveAuto').onclick=()=>preview('auto');$('liveSub').onclick=()=>preview('sub');$('liveMain').onclick=()=>preview('main');$('stopLive').onclick=()=>preview('');
+$('mainTab').onclick=()=>{stream='main';settings()};$('subTab').onclick=()=>{stream='sub';settings()};$('liveAuto').onclick=()=>preview('auto');$('liveSub').onclick=()=>preview('sub');$('liveMain').onclick=()=>preview('main');$('stopLive').onclick=()=>preview('');
 $('settings').onsubmit=async e=>{e.preventDefault();let d={};for(const i of $('fields').querySelectorAll('input,select'))if(i.value!==i.dataset.original)d[i.name]=i.dataset.kind==='number'?Number(i.value):i.value;if(Object.keys(d).length){await apply(stream,d);settings()}};
 const zones=['-12:00','-11:00','-10:00','-09:00','-08:00','-07:00','-06:00','-05:00','-04:30','-04:00','-03:30','-03:00','-02:00','-01:00','','+01:00','+02:00','+03:00','+03:30','+04:00','+04:30','+05:00','+05:30','+05:45','+06:00','+06:30','+07:00','+08:00','+09:00','+09:30','+10:00','+11:00','+12:00','+13:00'];for(const z of zones){let o=document.createElement('option');o.value=o.textContent='GMT'+z;$('timezone').append(o)}{const z=-new Date().getTimezoneOffset(),a=Math.abs(z);$('timezone').value='GMT'+(z?(z>0?'+':'-')+String(Math.floor(a/60)).padStart(2,'0')+':'+String(a%60).padStart(2,'0'):'')}
-$('timeBtn').onclick=async()=>{try{let d=await api('/api/'+selected+'/time');$('clock').textContent=d.localTime+' · '+d.timeZone+' · NTP: '+(d.ntp?.ntpEnabled?'on / '+d.ntp.ntpServerDomain:'off')+' · '+(d.verification?.state||'')+(d.verification?.offset_seconds!=null?' ('+d.verification.offset_seconds+' s)':'');$('timezone').value=d.timeZone;if(d.ntp?.ntpServerDomain)$('ntp').value=d.ntp.ntpServerDomain}catch(e){error(e)}};
-$('browserSync').onclick=()=>apply('sync',{timestamp:Date.now(),offset:-new Date().getTimezoneOffset()});
-$('ntpForm').onsubmit=async e=>{e.preventDefault();await apply('ntp',{server:$('ntp').value.trim(),timezone:$('timezone').value})};$('camAuth').onsubmit=async e=>{e.preventDefault();await apply('credentials',{username:$('camUser').value,password:$('camPass').value});$('camPass').value=''};
+const readCameraTime=async()=>{const n=selected;if(!n)return;$('recorderNtp').disabled=true;try{let d=await api('/api/'+n+'/time');if(n!==selected)return;$('clock').textContent=d.localTime+' · '+d.timeZone+' · NTP: '+(d.ntp?.ntpEnabled?'on / '+d.ntp.ntpServerDomain:'off')+' · '+(d.verification?.state||'')+(d.verification?.offset_seconds!=null?' ('+d.verification.offset_seconds+' s)':'');$('timezone').value=d.timeZone;if(d.ntp?.ntpServerDomain)$('ntp').value=d.ntp.ntpServerDomain;else $('ntp').value='';const r=d.recorderNtp||{};$('recorderNtp').setAttribute('aria-pressed',String(!!r.enabled));$('recorderNtp').classList.toggle('active',!!r.enabled);$('recorderNtp').disabled=!r.ready&&!r.enabled;$('recorderNtp').title=r.mode==='managed'?'Recorder-managed clock synchronization (firmware ignores native NTP)':r.ready?'Recorder NTP: '+r.address:'Recorder NTP is not synchronized or unavailable';if(r.mode==='managed')$('clock').textContent+=' · Eagle-managed sync (every 5 min)';else if(r.address)$('clock').textContent+=' · Eagle NTP: '+r.address+(r.ready?' (ready)':' (unavailable)')}catch(e){error(e)}};
+$('browserSync').onclick=async()=>{await apply('sync',{timestamp:Date.now(),offset:-new Date().getTimezoneOffset()});readCameraTime()};
+$('recorderNtp').onclick=async()=>{const n=selected;if(!n||busy)return;const on=$('recorderNtp').getAttribute('aria-pressed')!=='true';await apply('ntp',{recorder:on});if(selected===n)readCameraTime()};
+$('ntpForm').onsubmit=async e=>{e.preventDefault();await apply('ntp',{server:$('ntp').value.trim(),timezone:$('timezone').value});readCameraTime()};$('camAuth').onsubmit=async e=>{e.preventDefault();await apply('credentials',{username:$('camUser').value,password:$('camPass').value});$('camPass').value=''};
 let currentRole='viewer';
 function roleUI(role){currentRole=role;
 if(role!=='admin'){
@@ -898,8 +922,8 @@ $('sshFromConfig').onclick=$('sshFromAccount').onclick=openWebSSH;
 $('sshManage').onclick=()=>{showPage('account');$('sshOwner').scrollIntoView({block:'center'})};
 $('sshConfigure').onclick=()=>showPage('system','general');
 
-async function loadPanel(){try{let d=await api('/api/panel');setProfile(d);$('defaultNtp').value=d.ntp||'';}catch(e){error(e)}}
-$('panelSettings').onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;$('ntpGlobalStatus').textContent='Applying to all registered cameras…';try{let d=await api('/api/panel/settings',{ntp:$('defaultNtp').value});$('ntp').value=$('defaultNtp').value;$('ntpGlobalStatus').textContent=[d.message,...Object.entries(d.cameras||{}).map(([n,r])=>n.toUpperCase()+': '+(r.ok?'OK — '+r.result:'FAILED — '+r.error))].join('\n');refreshStatus()}catch(e){$('ntpGlobalStatus').textContent=e.message}finally{b.disabled=false}};
+async function loadPanel(){try{let d=await api('/api/panel');setProfile(d);$('defaultNtp').value=d.ntp||'';const r=await api('/api/system/ntp');$('recorderNtpStatus').textContent='Recorder NTP: '+(r.ready?'synchronized · stratum '+r.stratum:'not ready')+' · Upstream: '+(r.source||'not selected');$('defaultNtp').value=r.configured||r.source||'';$('panelSettings').querySelector('button').disabled=!r.can_configure}catch(e){error(e)}}
+$('panelSettings').onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;$('ntpGlobalStatus').textContent='Verifying upstream NTP…';try{let d=await api('/api/system/ntp',{server:$('defaultNtp').value.trim(),adminConfirm:$('ntpAdminConfirm').value});$('ntpGlobalStatus').textContent=d.message;await loadPanel()}catch(e){$('ntpGlobalStatus').textContent=e.message}finally{$('ntpAdminConfirm').value='';b.disabled=false}};
 
 let networkTab='general';
 function selectNetwork(tab){
@@ -923,12 +947,21 @@ function renderReference(){
   $('detail').hidden=['registration','discover'].includes(configTab)||!selected;$('referenceBar').hidden=false;$('noSelection').hidden=['registration','discover'].includes(configTab)||!!selected;
 }
 const receiving=d=>d?.kbps>0||d?.state==="receiving"&&d?.fps>0;
+function deviceStatus(d){
+ if(!d)return 'Checking…';
+ if(d.paused===true)return 'Disabled'; // policy flag is manual Enable checkbox
+ const a=receiving(d.main),b=receiving(d.sub);
+ if(d.signal_alarm)return d.signal_alarm.state==='partial'&&(a||b)?'Receiving · '+signalLabel(d.signal_alarm):signalLabel(d.signal_alarm);
+ if(a||b)return 'Receiving';
+ if(d.main?.state==='paused'&&d.sub?.state==='paused')return 'Paused';
+ return 'No video';
+}
 const cameraEnablePending=new Set();
 function renderTables(){
   let online=0,streams=0,total=0;const reg=$('registeredRows'),health=$('healthRows');reg.replaceChildren();health.replaceChildren();
   function cell(row,value){let c=document.createElement('td');if(typeof value==='object'&&value!==null)c.append(value);else c.textContent=value??'—';row.append(c)}
   for(const [n,ip] of Object.entries(cameras)){
-    const d=stats[n]||{},a=receiving(d.main),b=receiving(d.sub);online+=Number(a||b);streams+=Number(a)+Number(b);total+=(a?d.main.kbps:0)+(b?d.sub.kbps:0);
+    const d=stats[n]||{},a=receiving(d.main),b=receiving(d.sub);if(!d.paused){online+=Number(a||b);streams+=Number(a)+Number(b);total+=(a?d.main.kbps:0)+(b?d.sub.kbps:0)}
     let r=document.createElement('tr'),h=document.createElement('tr'),btn=document.createElement('button');btn=document.createElement('div');btn.className='row-operations';
     const supported=!d.protocol||['netsdk','onvif'].includes(d.protocol);
     if(currentRole==='admin'||supported){
@@ -961,28 +994,26 @@ function renderTables(){
         await refreshStatus();
       }catch(err){alert(err.message)}finally{cameraEnablePending.delete(n);renderTables()}
     };
-    const stateText=d.paused?'Paused':d.signal_alarm?(d.signal_alarm.state==='partial'&&(a||b)?'Receiving · '+signalLabel(d.signal_alarm):signalLabel(d.signal_alarm)):a||b?'Receiving':stats[n]?'No video':'Checking…';
+    const stateText=deviceStatus(stats[n]);
     const values=[channelName(n),stateText,ip,d.mac||'—',signal(n,true),btn,enabled];
     const labels=['Channel','Status','IP address','MAC address','Connection','Operation','Enabled'];
     values.forEach((v,i)=>{cell(r,v);r.lastElementChild.dataset.col=labels[i]});reg.append(r);
     const gaps=[d.main?.max_gap_ms,d.sub?.max_gap_ms].filter(Number.isFinite);
     for(const v of [channelName(n),d.ssid||'—',signal(n,true),latency(n),rate(n,'main'),rate(n,'sub'),gaps.length?Math.round(Math.max(...gaps))+' ms':'—'])cell(h,v);health.append(h);
   }
-  const count=Object.keys(cameras).length;$('registeredCount').textContent=count+' registered channels';
-  $('eCount').textContent=count;$('eOnline').textContent=online;
-  $('metricRegistered').textContent=count;$('metricOnline').textContent=online;$('metricStreams').textContent=streams;$('metricRate').textContent=(total/1000).toFixed(2)+' Mbps';$('onlineCount').textContent=online+'/'+count+' receiving';$('liveSummary').textContent=checked.size+' selected · '+online+' channels receiving video';
+  const count=Object.keys(cameras).length,enabledCount=monitorNames(cameras,stats).length,known=Object.keys(cameras).every(n=>Object.prototype.hasOwnProperty.call(stats,n));$('registeredCount').textContent=count+' registered channels';
+  $('eCount').textContent=known?enabledCount:'—';
+  $('metricRegistered').textContent=count;$('metricOnline').textContent=online;$('metricStreams').textContent=streams;$('metricRate').textContent=(total/1000).toFixed(2)+' Mbps';$('onlineCount').textContent=known?online+'/'+enabledCount+' receiving':'Checking channels';$('liveSummary').textContent=chosenNames().length+' selected · '+online+' channels receiving video';
 }
 const settingsPages=['camera','system','storage','ai','account','security','backup'];
-let lastSettings='system';
+function openSettingsSection(name){
+ if(name==='camera')configTab='registration';
+ showPage(name,name==='system'?'general':name==='security'?'checks':undefined);
+}
 function showPage(name,view){
   userMenuVisible(false);
-  if(name==='settings'){
-    if(currentRole!=='admin')return;
-    name=lastSettings;
-  }
-  const inSettings=settingsPages.includes(name)&&currentRole==='admin';
-  if(inSettings)lastSettings=name;
-  if(['account','security','system','storage','ai','backup'].includes(name)&&currentRole!=='admin')return;
+  const inSettings=(name==='settings'||settingsPages.includes(name))&&currentRole==='admin';
+  if(['settings','account','security','system','storage','ai','backup'].includes(name)&&currentRole!=='admin')return;
   if(['events','playback'].includes(name)&&currentRole==='viewer')return;
   if(page!==name)Eagle.leave(page);
   if(name==='system')selectNetwork(view||networkTab);
@@ -996,7 +1027,7 @@ function showPage(name,view){
   }
   const tabName=inSettings?'settings':name;
   const tab=document.querySelector('[data-page='+tabName+']');if(tab){tab.hidden=false;if(tab.parentElement.classList.contains('nav-tab'))tab.parentElement.hidden=false;}
-  page=name;document.querySelector('.shell').classList.toggle('no-sidebar',name!=='live');for(const n of ['home','live','camera','system','health','account','security','backup','storage','events','playback'])$('page-'+n).hidden=n!==(name==='ai'?'storage':name);
+  page=name;document.querySelector('.shell').classList.toggle('no-sidebar',name!=='live');for(const n of ['home','live','settings','camera','system','health','account','security','backup','storage','events','playback'])$('page-'+n).hidden=n!==(name==='ai'?'storage':name);
   for(const b of document.querySelectorAll('[data-page]'))b.classList.toggle('active',b.dataset.page===tabName);
   if(inSettings)for(const p of settingsPages){const b=document.querySelector('[data-page='+p+']');if(b){b.hidden=true;if(b.parentElement.classList.contains('nav-tab'))b.parentElement.hidden=true}}
   document.body.dataset.screen=name;
@@ -1005,7 +1036,7 @@ function showPage(name,view){
   for(const b of document.querySelectorAll('#nvrSettings [data-workspace]')){
     b.hidden=(b.hasAttribute('data-admin')&&currentRole!=='admin')||(currentRole==='viewer'&&['events','playback'].includes(b.dataset.workspace));
     b.classList.toggle('active',b.dataset.workspace===name);
-    b.onclick=()=>showPage(b.dataset.workspace);
+    b.onclick=()=>openSettingsSection(b.dataset.workspace);
   }
   Eagle.enter(name);
   if(name==='live')buildGrid(selected);else {stopGrid();tiles.clear();setExpanded(false);if(name==='camera')showConfig(configTab);if(name==='system'&&networkTab==='general'){loadPanel();readHostNetwork();GatewaySSH.settings()}if(name==='account'){closeUserEditor();window.scrollTo(0,0);loadPanel();loadUsers();GatewaySSH.keys()}if(name==='security')maintenance(view||maintenanceView)}
@@ -1021,15 +1052,16 @@ function loadConfig(){
   if(!selected)return;
   $('channelNameForm').hidden=currentRole!=='admin';$('channelNameInput').value=channelNames[selected]||'';$('channelNameInput').placeholder=selected.toUpperCase();$('channelNameStatus').textContent='';
   if(configTab==='osd'){
+    readCameraOSD();$('nvrOsdTimePreview').textContent=new Date().toLocaleString();$('nvrOsdStatus').textContent='';
     const o=overlays[selected]||{};
     $('osdName').checked=o.name!==false;$('osdTime').checked=!!o.clock;$('osdTitle').value=o.title||'';$('osdPosition').value=o.position||'left';
   }
   if(configTab==='time'){
     const onvif=stats[selected]?.protocol==='onvif';
     $('timezone').closest('label').hidden=onvif;
-    $('timezone').disabled=onvif;
+    $('timezone').disabled=onvif;$('recorderNtp').disabled=true;
     $('browserSync').textContent=onvif?'Sync with recorder (NTP off)':'Sync with browser (NTP off)';
-    $('timeBtn').click();
+    readCameraTime();
   }
   if(configTab==='encode')settings();
   if(configTab==='image')readImage();
@@ -1057,9 +1089,10 @@ for(const b of document.querySelectorAll('.nav [data-page]:not([data-page="home"
 }
 for(const b of document.querySelectorAll('[data-page]'))b.onclick=()=>{if(b.dataset.page==='camera')configTab='registration';showPage(b.dataset.page)};for(const b of document.querySelectorAll('[data-home]'))b.onclick=()=>{if(b.dataset.tab)configTab=b.dataset.tab;showPage(b.dataset.home,b.dataset.home==='system'?'general':undefined)};
 for(const b of document.querySelectorAll('[data-config]'))b.onclick=()=>showConfig(b.dataset.config);
+for(const b of document.querySelectorAll('[data-setting-open]'))b.onclick=()=>openSettingsSection(b.dataset.settingOpen);
 
 $('refreshRegistered').onclick=refreshStatus;$('refreshHealth').onclick=refreshStatus;
-$('readImage').onclick=readImage;$('readDevice').onclick=readDevice;
+
 $('imageForm').onsubmit=async e=>{e.preventDefault();const d={};for(const i of $('imageFields').querySelectorAll('input,select')){const v=i.type==='checkbox'?i.checked:i.dataset.kind==='number'?Number(i.value):i.dataset.kind==='boolean'?i.value==='true':i.value;if(JSON.stringify(v)!==i.dataset.original)d[i.name]=v}if(Object.keys(d).length){await apply('image',d);readImage()}};
 $('captureFrame').onclick=()=>{const n=zoomed||selected,t=tiles.get(n);if(!t?.url)return error(Error('No live frame to save'));const a=document.createElement('a');a.href=t.url;a.download=n+'-'+new Date().toISOString().replace(/[:.]/g,'-')+'.jpg';a.click()};
 let networkSeq=0,networkWritable=false;
@@ -1081,12 +1114,12 @@ async function readNetwork(){
 }
 async function changeNetwork(action,data){
   if(!selected||busy)return;const n=selected;if(!confirm((action==='network'?'Change network settings for ':'Reconnect ')+n.toUpperCase()+'?'))return;
-  busy=true;render();$('saveNetwork').disabled=true;$('readNetwork').disabled=true;networkModeChanged();$('networkStatus').textContent='Waiting for camera connection…';
+  busy=true;render();$('saveNetwork').disabled=true;networkModeChanged();$('networkStatus').textContent='Waiting for camera connection…';
   try{const r=await api('/api/'+n+'/'+action,data);cameras=await api('/api/cameras');await refreshStatus();if(selected===n){await readNetwork();$('networkStatus').textContent=r.message+(r.reachable?' · '+r.ip:'');}}
   catch(e){$('networkStatus').textContent=e.message}
-  finally{busy=false;render();$('readNetwork').disabled=false;$('saveNetwork').disabled=!networkWritable;networkModeChanged()}
+  finally{busy=false;render();$('saveNetwork').disabled=!networkWritable;networkModeChanged()}
 }
-$('networkMode').onchange=networkModeChanged;$('readNetwork').onclick=readNetwork;
+$('networkMode').onchange=networkModeChanged;
 $('networkForm').onsubmit=e=>{e.preventDefault();const mode=$('networkMode').value,d={mode};if(mode==='static')Object.assign(d,{ip:$('networkIP').value.trim(),netmask:$('networkMask').value.trim(),gateway:$('networkGateway').value.trim()});changeNetwork('network',d)};
 $('reconnectForm').onsubmit=e=>{e.preventDefault();changeNetwork('reconnect',{ip:$('reconnectIP').value.trim()})};
 
@@ -1358,18 +1391,43 @@ $('channelNameForm').onsubmit=async e=>{
  try{channelNames=await api('/api/eagle/settings',{action:'channel-name',camera:n,name:$('channelNameInput').value});render();$('channelNameStatus').textContent='Saved';}
  catch(err){$('channelNameStatus').textContent=err.message}
 };
+let nativeOsdSeq=0,nativeOsdModel=null;
+async function readCameraOSD(){
+  const n=selected,seq=++nativeOsdSeq;nativeOsdModel=null;$('cameraOsdForm').hidden=true;$('cameraOsdStatus').textContent='Reading camera OSD…';
+  try{const d=await api('/api/'+n+'/camera-osd');if(seq!==nativeOsdSeq||n!==selected)return;
+    if(!d.supported){$('cameraOsdStatus').textContent=d.reason||'Camera OSD is unavailable.';return}
+    nativeOsdModel=d;$('cameraOsdTitle').value=d.name||'';$('cameraOsdTitle').disabled=!d.name_writable;
+    $('cameraOsdName').checked=d.show_name;$('cameraOsdClock').checked=d.show_time;$('cameraOsdName').disabled=d.capabilities?.name===false;$('cameraOsdClock').disabled=d.capabilities?.time===false;
+    $('cameraOsdFormat').textContent=[d.date_format,d.time_format?d.time_format+'-hour':''].filter(Boolean).join(' · ')||'Camera format';
+    $('cameraOsdStatus').textContent=d.stream_note||'';$('cameraOsdForm').hidden=false;
+  }catch(e){if(seq===nativeOsdSeq&&n===selected)$('cameraOsdStatus').textContent=e.message}
+}
+$('cameraOsdForm').onsubmit=async e=>{
+  e.preventDefault();const n=selected,original=nativeOsdModel;if(!original)return;
+  const b=e.currentTarget.querySelector('button'),data={};
+  if(original.name_writable&&$('cameraOsdTitle').value!==(original.name||''))data.name=$('cameraOsdTitle').value;
+  if(original.capabilities&&$('cameraOsdName').checked&&!original.show_name&&!$('cameraOsdTitle').value.trim()){$('cameraOsdStatus').textContent='Enter a camera name first.';return}
+  if($('cameraOsdName').checked!==original.show_name)data.show_name=$('cameraOsdName').checked;
+  if($('cameraOsdClock').checked!==original.show_time)data.show_time=$('cameraOsdClock').checked;
+  if(!Object.keys(data).length)return;
+  b.disabled=true;$('cameraOsdStatus').textContent='Applying camera OSD…';
+  try{const r=await api('/api/'+n+'/camera-osd',data);if(n===selected){await readCameraOSD();$('cameraOsdStatus').textContent=r.supported?['Camera settings saved.',r.stream_note||''].filter(Boolean).join(' '):r.reason}}
+  catch(err){if(n===selected){await readCameraOSD();$('cameraOsdStatus').textContent=err.message}}
+  finally{b.disabled=false}
+};
 $('osdForm').onsubmit=async e=>{
  e.preventDefault();const n=selected;
- try{overlays=await api('/api/eagle/settings',{action:'osd',camera:n,title:$('osdTitle').value,name:$('osdName').checked,clock:$('osdTime').checked,position:$('osdPosition').value});$('results').textContent=n.toUpperCase()+' · OSD saved'}catch(err){error(err)}
+ try{overlays=await api('/api/eagle/settings',{action:'osd',camera:n,title:$('osdTitle').value,name:$('osdName').checked,clock:$('osdTime').checked,position:$('osdPosition').value});$('nvrOsdStatus').textContent='NVR OSD saved';for(const [name,t] of tiles)paintOverlay(name,t.el.querySelector('b'))}catch(err){$('nvrOsdStatus').textContent=err.message}
 };
 $('deviceBack').onclick=()=>showConfig('registration');
 function tick(){
  for(const [n,t] of tiles)if(overlays[n]?.clock)paintOverlay(n,t.el.querySelector('b'));
   const now=new Date();
+  if(page==='camera'&&configTab==='osd')$('nvrOsdTimePreview').textContent=now.toLocaleString();
   $('headerTime').textContent=timeOfDay.format(now);
   $('headerDate').textContent=calendar.format(now);
   $('systemClock').dateTime=now.toISOString();
 }
 tick();setInterval(tick,1000);
-(async()=>{try{cameras=await api('/api/cameras');let d=await api('/api/panel');rtcEnabled=d.webrtc===true;overlays=d.overlays||{};roleUI(d.role);setProfile(d);restoreLayout(d.username);$('defaultNtp').value=d.ntp||'';const params=new URLSearchParams(location.search),watch=params.get('camera'),watchMode=params.get('stream');if(rtcEnabled&&Object.prototype.hasOwnProperty.call(cameras,watch)&&['main','sub'].includes(watchMode)){checked=new Set([watch]);selectionChanged(watch);preview(watchMode);showPage('live')}else{checked=new Set(Object.keys(cameras));selectionChanged();showPage('home')}refreshStatus();setInterval(refreshStatus,10000);setInterval(refreshSignalHealth,3000)}catch(e){error(e)}})();
+(async()=>{try{cameras=await api('/api/cameras');let d=await api('/api/panel');rtcEnabled=d.webrtc===true;overlays=d.overlays||{};roleUI(d.role);setProfile(d);restoreLayout(d.username);$('defaultNtp').value=d.ntp||'';await refreshStatus();const params=new URLSearchParams(location.search),watch=params.get('camera'),watchMode=params.get('stream');if(rtcEnabled&&monitorNames(cameras,stats).includes(watch)&&['main','sub'].includes(watchMode)){checked=new Set([watch]);selectionChanged(watch);preview(watchMode);showPage('live')}else{checked=new Set(monitorNames(cameras,stats));selectionChanged();showPage('home')}refreshStatus();setInterval(refreshStatus,10000);setInterval(refreshSignalHealth,3000)}catch(e){error(e)}})();
 </script></body></html>
