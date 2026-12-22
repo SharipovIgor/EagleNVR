@@ -9,7 +9,7 @@ test('dark, light and Liquid Glass persist as browser preference',()=>{
  const x=fixture();theme.init({document:x.doc,storage:x.storage,media:x.media});
  assert.equal(x.doc.documentElement.dataset.theme,'light');
  assert.equal(theme.setChoice('liquid'),true);assert.equal(x.doc.documentElement.dataset.theme,'liquid');assert.equal(x.storage.getItem('eagle.appearance.v1'),'liquid');
- assert.equal(x.color(),'#081b31');theme.setChoice('dark');assert.equal(x.doc.documentElement.dataset.theme,'dark');
+ assert.equal(x.color(),'#111c2b');theme.setChoice('dark');assert.equal(x.doc.documentElement.dataset.theme,'dark');
  assert.equal(theme.init({document:x.doc,storage:x.storage,media:x.media}),'dark');
 });
 test('System follows device only while selected, invalid values do not change theme',()=>{
@@ -77,4 +77,14 @@ test('XBond-inspired Liquid Glass uses transparent blue material across navigati
  assert.match(css,/backdrop-filter:blur\(25px\) saturate\(135%\)/);
  assert.match(css,/filter:none;opacity:1/);
  assert.match(css,/#videoGrid video[^}]+backdrop-filter:none!important/);
+});
+
+test('Liquid navigation glyphs and recording captions use high-contrast neutral text',()=>{
+ const css=fs.readFileSync('eagle/themes.css','utf8');
+ assert.match(css,/#pbItems strong\{color:var\(--text\)!important\}/);
+ assert.match(css,/\.e-menu-icon\)\{color:#f1f6fc\}/);
+ const lum=hex=>{const c=hex.match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return c[0]*.2126+c[1]*.7152+c[2]*.0722};
+ const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+ // Lightest illustrative wallpaper sample plus 13% white glass.
+ for(const ink of ['f8fafc','e0e8f0','f1f6fc'])assert.ok(contrast(ink,'506578')>=4.5);
 });
