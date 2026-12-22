@@ -303,6 +303,7 @@ const EagleWorkspaces=(()=>{
    const conditionName={line:'Line crossing',enter:'Enter area',exit:'Exit area',dwell:'Dwell'};
    const directionName={negative_to_positive:'− → +',positive_to_negative:'+ → −',enter:'Entered',exit:'Exited',dwell:'Dwell'};
    const date=at=>{const t=Number(at);return Number.isFinite(t)&&t>0?new Date(t*1000).toLocaleString():'—'};
+   const timeCell=at=>{const td=make('td',date(at),'alarm-time'),t=new Date(Number(at)*1000);if(Number.isFinite(t.getTime())&&Number(at)>0)td.dataset.sortValue=t.toISOString();return td};
    function selectTab(name){
       if(!panels[name])return;active=name;request++;busy=false;
       for(const [id,panel] of Object.entries(panels)){const on=id===name;panel.hidden=!on;tabButtons[id].classList.toggle('active',on);tabButtons[id].setAttribute('aria-selected',String(on));tabButtons[id].tabIndex=on?0:-1}
@@ -391,12 +392,13 @@ const EagleWorkspaces=(()=>{
      return rows.map(r=>{
        const tr=make('tr'),ruleCell=make('td'), trigger=make('td'),stateCell=make('td'), action=make('td');
        const ack=!!r.acknowledged;
+       ruleCell.dataset.filterValue=r.rule_name||r.name||'Alarm';trigger.dataset.filterValue=r.label||'Object';stateCell.dataset.filterValue=ack?'Acknowledged':'New';
        ruleCell.append(make('strong',r.rule_name||r.name||'Alarm'),make('small',conditionName[r.kind]||r.kind,'alarm-sub'));
        trigger.append(make('strong',(r.label||'Object')+' · '+Math.round(Number(r.score)||0)+'%'),make('small',directionName[r.direction]||'','alarm-sub'));
        stateCell.append(make('span',ack?'Acknowledged':'New','pro-chip '+(ack?'ok':'alert')));
        if(ack&&r.acknowledged_by)stateCell.append(make('small',r.acknowledged_by+' · '+date(r.acknowledged_at),'alarm-sub'));
        if(!ack){const b=button('Acknowledge',async()=>{b.disabled=true;try{await api('/api/eagle/alarm-ack',{id:r.id});if(epoch===pageEpoch){stateStatus(messages[key],'Acknowledged.');refresh(true)}}catch(e){if(epoch===pageEpoch){stateStatus(messages[key],e.message,true);b.disabled=false}}});action.append(b)}
-       tr.append(make('td',date(r.at),'alarm-time'),make('td',r.camera?channelName(r.camera):'System'),ruleCell,trigger,stateCell,action);return tr;
+       tr.append(timeCell(r.at),make('td',r.camera?channelName(r.camera):'System'),ruleCell,trigger,stateCell,action);return tr;
      });
    }
    async function refresh(force=false){
@@ -406,7 +408,7 @@ const EagleWorkspaces=(()=>{
        if(key==='system'){
          const rows=await api('/api/eagle/system-alarms');if(seq!==request||epoch!==pageEpoch||active!==key)return;
          if(!Array.isArray(rows))throw Error('Invalid alert data.');
-         tableFor(key,['Time','Source','Event','Severity','Detail'],rows.map(r=>{const tr=make('tr');tr.append(make('td',date(r.at),'alarm-time'),make('td',r.source||'System'),make('td',String(r.event||'Alert').replaceAll('_',' ')),make('td',r.level||'—'),make('td',r.detail||'','alarm-detail-cell'));return tr}),'No system alerts.');
+         tableFor(key,['Time','Source','Event','Severity','Detail'],rows.map(r=>{const tr=make('tr');tr.append(timeCell(r.at),make('td',r.source||'System'),make('td',String(r.event||'Alert').replaceAll('_',' ')),make('td',r.level||'—'),make('td',r.detail||'','alarm-detail-cell'));return tr}),'No system alerts.');
          stateStatus(status,rows.length?'Showing '+rows.length+' recent system alerts.':'No system alerts.');
        }else{
          const q=new URLSearchParams({ack:key==='inbox'?'open':ackFilter.value,limit:'100'});

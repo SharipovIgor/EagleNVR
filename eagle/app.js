@@ -1442,7 +1442,7 @@ const Eagle=(()=>{
       el('diagResources').textContent=r.cores+' CPU threads · load '+r.load.map(x=>x.toFixed(2)).join(' / ')+' · RAM '+mb(m.MemTotal-m.MemAvailable)+' used / '+mb(m.MemTotal)+' total';
       el('diagProcesses').replaceChildren(...r.processes.map(p=>node('p',p.name+' · '+p.processes+' processes · '+mb(p.rss)+' RSS (shared pages may repeat)')));
       diagEvents=d.events;const rows=el('diagRows');rows.replaceChildren();
-      for(const x of d.events){const tr=node('tr');for(const v of [new Date(x.at*1000).toLocaleString(),x.level,x.source,x.event,x.detail])tr.append(node('td',v));rows.append(tr)}
+      for(const x of d.events){const tr=node('tr'),at=new Date(x.at*1000),dateCell=node('td',at.toLocaleString());if(Number.isFinite(at.getTime()))dateCell.dataset.sortValue=at.toISOString();tr.append(dateCell);for(const v of [x.level,x.source,x.event,x.detail])tr.append(node('td',v));rows.append(tr)}
       el('diagStatus').textContent=d.events.length+' recent '+diagNames[category]+' events';
     }catch(e){if(id===diagRequest){diagEvents=[];el('diagRows').replaceChildren();el('diagStatus').textContent=e.message}}finally{if(id===diagRequest)el('diagExport').disabled=false}
   }

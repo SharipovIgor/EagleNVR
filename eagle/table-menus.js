@@ -20,6 +20,8 @@
   function kindForAlarm(label){const n=text(label).toLowerCase();return !n||['action','actions','operation','operations','select'].includes(n)?null:n==='time'||n==='date'?'date':categories.has(n)?'category':'text'}
   function cellValue(cell,kind){
     if(!cell)return '';
+    if(kind==='date'&&cell.dataset?.sortValue)return cell.dataset.sortValue;
+    if(kind==='category'&&cell.dataset?.filterValue!==undefined)return cell.dataset.filterValue;
     if(kind==='checkbox'){const input=cell.querySelector('input[type=checkbox]');return input?(input.checked?'Enabled':'Disabled'):''}
     return text(cell.textContent);
   }
