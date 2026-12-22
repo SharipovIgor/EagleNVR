@@ -773,3 +773,23 @@ tr[data-table-filter-hidden=true]{display:none!important}
 .operations-mode strong{font-size:12px;line-height:1.25;color:var(--muted);font-weight:650}
 #opsJournalSwitch{min-height:36px;min-width:105px;border-radius:9px;color:var(--accent);border-color:var(--line)}
 .operations-toolbar>.operations-log-toolbar,.operations-toolbar>.operations-alert-toolbar{align-items:flex-end;flex-wrap:wrap;gap:9px;margin:0;min-width:0}
+
+/* Mobile Monitor controls adapt to the wall's available width, including open channels. */
+#videoWall{container-type:inline-size}
+@container (max-width:550px){
+ #videoWall .wall-top,#videoWall .wall-top .toolbar-group{flex-wrap:wrap}
+ #videoWall .wall-bottom{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
+ #videoWall .layouts{min-width:0;flex-wrap:wrap}
+ #videoWall #wallPager{grid-column:2;justify-self:end;gap:2px}
+ #videoWall .wall-actions{grid-row:2;grid-column:1/-1;justify-content:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:5px}
+}
+/* Short landscape displays prioritize visible video; fullscreen stays unlimited. */
+@media (orientation:landscape) and (max-height:480px){
+ #videoWall:not(:fullscreen):not(.expanded) #videoGrid{max-height:max(120px,calc(100dvh - 190px))}
+ .pb-screen,.ev-video-wrap video{max-height:max(120px,calc(100dvh - 170px))}
+ .ev-video-wrap video{object-fit:contain}
+ .pb-grid{grid-template-columns:minmax(0,1fr) minmax(150px,34%)}
+ .date-popover{max-height:calc(100dvh - 16px);overflow-y:auto}
+}
+@media (orientation:landscape) and (max-height:480px) and (max-width:640px){.pb-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.ev-layout{grid-template-columns:minmax(0,1fr)}.ev-preview,.ev-table,.event-table-column{min-width:0}}

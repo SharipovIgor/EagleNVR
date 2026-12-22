@@ -213,3 +213,10 @@ test('Operations mode button advertises the other journal and leaves original lo
  assert.match(src,/mode.value=mode.value==='alerts'\?'logs':'alerts'/);
  assert.match(src,/api\('\/api\/eagle\/alert-dismiss'/);
 });
+test('Mobile Monitor toolbar follows wall width and short landscape video stays bounded',()=>{
+ const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.match(css,/#videoWall\{container-type:inline-size\}/);
+ assert.match(css,/@container \(max-width:550px\)\{[\s\S]*?#videoWall \.layouts\{min-width:0;flex-wrap:wrap\}/);
+ assert.match(css,/#videoWall:not\(:fullscreen\):not\(\.expanded\) #videoGrid\{max-height:/);
+ assert.match(css,/@media \(orientation:landscape\) and \(max-height:480px\) and \(max-width:640px\)\{\.pb-grid\{grid-template-columns:minmax\(0,1fr\)/);
+});
