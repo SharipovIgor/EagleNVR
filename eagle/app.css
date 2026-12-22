@@ -793,3 +793,11 @@ tr[data-table-filter-hidden=true]{display:none!important}
 }
 @media (orientation:landscape) and (max-height:480px) and (max-width:640px){.pb-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:900px){.ev-layout{grid-template-columns:minmax(0,1fr)}.ev-preview,.ev-table,.event-table-column{min-width:0}}
+
+/* Archive transport controls, identical in Playback and event preview. */
+.playback-speed-controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;margin:8px 0;min-width:0}
+.playback-speed-group{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;min-width:0}
+.playback-speed-group button,.playback-speed-controls>button{font-size:12px;font-weight:650;min-width:38px;min-height:34px;padding:5px 8px;border-radius:8px;white-space:nowrap}
+.playback-speed-controls button[aria-pressed=true]{background:#176bd7!important;color:#fff!important;border-color:#176bd7!important}
+.playback-speed-state{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;text-align:center;flex-basis:100%;min-height:14px}
+@media(max-width:760px){.playback-speed-group button,.playback-speed-controls>button{min-height:40px;min-width:39px;padding-inline:6px}}
