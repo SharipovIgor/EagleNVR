@@ -88,3 +88,15 @@ test('Liquid navigation glyphs and recording captions use high-contrast neutral 
  // Lightest illustrative wallpaper sample plus 13% white glass.
  for(const ink of ['f8fafc','e0e8f0','f1f6fc'])assert.ok(contrast(ink,'506578')>=4.5);
 });
+
+test('Warm ivory controls and champagne selection meet contrast targets on navy',()=>{
+ const css=fs.readFileSync('eagle/themes.css','utf8');
+ assert.match(css,/--glass-ink:#fff6e8;--glass-control:#192d44/);
+ assert.match(css,/--glass-action:#f0cd91;--glass-action-ink:#192638/);
+ assert.match(css,/color:var\(--glass-ink\)!important;background:var\(--glass-control\)!important/);
+ const lum=hex=>{const c=hex.match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return c[0]*.2126+c[1]*.7152+c[2]*.0722};
+ const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+ assert.ok(contrast('fff6e8','192d44')>=7);
+ assert.ok(contrast('f0cd91','192638')>=7);
+ assert.ok(contrast('fff1d8','192d44')>=7);
+});
