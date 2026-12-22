@@ -22,7 +22,7 @@ function fixture(initial=5, rejectRate=false){
 test('native forward rates use playbackRate without seek timers',()=>{
   const {v,c,jobs}=fixture();
   for(const rate of [1,2,5,10]){assert.equal(c.start(rate),true);assert.equal(v.playbackRate,rate);assert.equal(c.mode,'native');assert.equal(jobs.size,0)}
-  v.pause();assert.equal(c.mode,'idle');assert.equal(v.playbackRate,1);
+  v.pause();assert.equal(c.mode,'idle');assert.equal(v.playbackRate,10);assert.equal(c.rate,10);
 });
 test('reverse at each rate is muted and one bounded seek timer; switching cancels old',()=>{
   const {v,c,jobs,tick}=fixture(9);
@@ -74,4 +74,17 @@ test('both players use only five compact transport controls',()=>{
  assert.equal((html.match(/data-speed-direction="1"/g)||[]).length,2);
  for(const name of ['play','pause','stop'])assert.equal((html.match(new RegExp('data-speed-'+name+' ','g'))||[]).length,2);
  assert.doesNotMatch(html,/data-speed="-?\d+"/);
+});
+
+test('slow forward uses native playbackRate and Safari ratechange synchronizes transport',()=>{
+ const {v,c,jobs}=fixture();
+ for(const speed of [.25,.5,1.25,1.5]){assert.equal(c.start(speed),true);assert.equal(v.playbackRate,speed);assert.equal(jobs.size,0)}
+ v.playbackRate=.5;v.emit('ratechange');assert.equal(c.rate,.5);
+ v.pause();assert.equal(c.rate,.5);assert.equal(v.playbackRate,.5);
+ c.stop();assert.equal(c.rate,1);assert.equal(v.playbackRate,1);
+});
+test('slow reverse uses the same bounded seek loop',()=>{
+ const {v,c,jobs,tick}=fixture(2);
+ c.start(-.25);tick();assert.ok(Math.abs(v.currentTime-1.9)<.0001);assert.equal(jobs.size,1);
+ c.start(-.5);tick();assert.ok(Math.abs(v.currentTime-1.7)<.0001);assert.equal(jobs.size,1);
 });

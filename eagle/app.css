@@ -807,3 +807,7 @@ tr[data-table-filter-hidden=true]{display:none!important}
 .playback-speed-controls .playback-speed-group svg{width:17px;height:17px}
 .playback-speed-state{flex-basis:auto;min-width:82px;text-align:left}
 @media(max-width:760px){.playback-speed-controls .playback-speed-group button{width:40px;height:40px;min-width:40px}}
+
+.playback-speed-preset{width:auto;min-width:70px;max-width:96px;min-height:35px;padding:5px 7px;font-size:12px;font-variant-numeric:tabular-nums;border-radius:8px}
+.playback-speed-state{min-width:0}
+@media(max-width:760px){.playback-speed-preset{min-height:40px}}

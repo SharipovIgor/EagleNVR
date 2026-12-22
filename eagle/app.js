@@ -597,7 +597,7 @@ const Eagle=(()=>{
   let eventPreviewId=0,eventBlob=null;
   const playbackRequests=new WeakMap();
   const speedControllers=new WeakMap();
-  const TRANSPORT_RATES=[-10,-5,-2,-1,1,2,5,10];
+  const TRANSPORT_RATES=[-10,-5,-2,-1,-.5,-.25,.25,.5,1,1.25,1.5,2,5,10];
   // Native reverse playback is inconsistent across browsers. A single
   // bounded seek loop is an honest, muted stepped reverse (not native reverse).
   function createSpeedController(v,{onState=()=>{},onBoundary=()=>{},onError=()=>{},
@@ -606,8 +606,8 @@ const Eagle=(()=>{
     const report=()=>onState({mode,rate});
     const clear=()=>{token++;if(timer!==null){cancel(timer);timer=null}stalledAt=null};
     const normalRate=()=>{try{if(v.playbackRate!==1)v.playbackRate=1}catch{}};
-    function stop({pause=true,restore=true}={}){
-      clear();mode='idle';rate=1;normalRate();
+    function stop({pause=true,restore=true,keepRate=false}={}){
+      clear();mode='idle';if(!keepRate){rate=1;normalRate();}
       if(pause)v.pause?.();
       if(savedMuted!==null){if(restore)v.muted=savedMuted;savedMuted=null}
       report();
@@ -652,21 +652,31 @@ const Eagle=(()=>{
       const id=token,source=v.src;
       try{Promise.resolve(v.play()).catch(err=>{
         if(id!==token||v.src!==source)return;
-        if(err?.name==='NotSupportedError'&&wanted>1)stepped(wanted);
+        if(err?.name==='NotSupportedError'&&wanted!==1)stepped(wanted);
         else{stop();onError(err?.name==='NotAllowedError'?'Browser blocked playback':'Playback failed')}
-      })}catch(err){if(wanted>1)stepped(wanted);else{stop();onError('Playback failed')}}
+      })}catch(err){if(wanted!==1)stepped(wanted);else{stop();onError('Playback failed')}}
       return true;
     }
     v.addEventListener('pause',()=>{
       // Stepped playback intentionally keeps the media paused. Its dedicated
       // Pause button stops it; a native play action switches back to normal.
-      if(mode==='native'&&v.paused&&!v.ended)stop({pause:false});
+      if(mode==='native'&&v.paused&&!v.ended)stop({pause:false,keepRate:true});
       else if(mode==='idle')report();
     });
     v.addEventListener('play',()=>{
       if(v.paused)return; // Ignore a queued play event from before a stepped pause.
       if(mode==='seek')stop({pause:false});
       if(mode==='idle'){mode='native';rate=TRANSPORT_RATES.includes(v.playbackRate)?v.playbackRate:1;report()}
+    });
+    // Native browser speed menus and our controls share HTMLMediaElement.playbackRate.
+    v.addEventListener('ratechange',()=>{
+      const actual=Number(v.playbackRate);
+      if(!TRANSPORT_RATES.includes(actual)||actual<=0)return;
+      if(mode==='seek'){
+        if(actual===1)return; // Internal normalRate while stepped playback is active.
+        clear();mode='idle';if(savedMuted!==null){v.muted=savedMuted;savedMuted=null}
+      }
+      rate=actual;report();
     });
     v.addEventListener('emptied',()=>reset());
     v.addEventListener('error',()=>stop({pause:false}));
@@ -698,7 +708,7 @@ const Eagle=(()=>{
   }
   function bindSpeedControls(v,root,onBoundary){
     if(!root)return null;
-    const state=root.querySelector('.playback-speed-state');
+    const state=root.querySelector('.playback-speed-state'),preset=root.querySelector('.playback-speed-preset');
     const directions=[...root.querySelectorAll('button[data-speed-direction]')];
     const playButton=root.querySelector('[data-speed-play]'),pause=root.querySelector('[data-speed-pause]'),stopButton=root.querySelector('[data-speed-stop]');
     let directionRate=0;
@@ -708,6 +718,7 @@ const Eagle=(()=>{
         const ready=v.readyState>=1&&Number.isFinite(v.duration)&&v.duration>0;
         if(mode==='idle')directionRate=0;
         else if(rate!==1)directionRate=rate;
+        if(preset){preset.disabled=!ready;preset.value=String(rate)}
         for(const button of directions){
           button.disabled=!ready;
           button.setAttribute('aria-pressed',String(mode!=='idle'&&directionRate!==0&&Math.sign(directionRate)===Number(button.dataset.speedDirection)));
@@ -715,15 +726,16 @@ const Eagle=(()=>{
         playButton.disabled=!ready;playButton.setAttribute('aria-pressed',String(mode!=='idle'&&rate===1&&directionRate===0));
         pause.disabled=!ready||mode==='idle';pause.setAttribute('aria-pressed',String(ready&&mode==='idle'));
         stopButton.disabled=!ready;
-        state.textContent=mode==='idle'?'Paused':(rate<0?'Reverse ':'Forward ')+Math.abs(rate)+'×'+(mode==='seek'?' · stepped':'');
+        state.textContent=mode==='idle'?'Paused':(rate<0?'Reverse':'Forward')+(mode==='seek'?' · stepped':'');
         if(mode==='seek'&&ready){if(v.id==='pbVideo')el('pbHint').hidden=true;else if(v.id==='evVideo')el('evError').textContent=''}
       }});
     for(const button of directions)button.onclick=()=>{
       cancelPendingPlayback(v);const next=nextDirectionRate(directionRate,Number(button.dataset.speedDirection));
       directionRate=next;if(!controller.start(next))directionRate=0;
     };
-    playButton.onclick=()=>{directionRate=0;cancelPendingPlayback(v);controller.start(1)};
-    pause.onclick=()=>{directionRate=0;cancelPendingPlayback(v);controller.stop()};
+    playButton.onclick=()=>{directionRate=0;cancelPendingPlayback(v);const rate=Number(preset?.value);controller.start(rate>0&&TRANSPORT_RATES.includes(rate)?rate:1)};
+    pause.onclick=()=>{directionRate=0;cancelPendingPlayback(v);controller.stop({keepRate:true})};
+    if(preset)preset.onchange=()=>{directionRate=0;cancelPendingPlayback(v);controller.start(Number(preset.value))};
     stopButton.onclick=()=>{
       directionRate=0;cancelPendingPlayback(v);controller.stop();
       try{if(v.readyState>=1&&Number.isFinite(v.duration))v.currentTime=0}catch{}
