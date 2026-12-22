@@ -745,3 +745,7 @@ tr[data-table-filter-hidden=true]{display:none!important}
 .table-head-options>strong{font-size:13px;padding:5px 8px}
 .table-head-options input[type=search]{width:100%;min-width:0}
 .table-head-values{display:grid;gap:2px}
+.event-table-column{display:flex;flex-direction:column;gap:7px;min-width:0}
+.event-page-controls{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:9px;font-size:12px;color:var(--muted);padding:6px 4px}
+.event-page-controls button{min-height:32px;min-width:72px;border-radius:9px}
+@media(max-width:760px){.event-page-controls button{min-height:40px}}
