@@ -219,7 +219,7 @@ body.wall-expanded{overflow:hidden}
   .topbar .e-logo{width:28px}.topbar .brand h1{font-size:14px}
 }
 @media(max-width:385px){
-  .topbar .brand h1{font-size:12px}.topbar .brand .e-logo{display:none}
+  .topbar .brand h1{font-size:12px}.topbar .brand .e-logo{width:24px;height:24px;display:block}
   #signedRole{display:none}.user-meta{max-width:48px}#userCenter .avatar{width:25px;height:25px}
   #videoWall #wallPager button,#videoWall .layouts [data-layout]:not([data-layout=auto]){min-width:28px;width:29px}
   #videoWall .layouts [data-layout] svg{width:23px;height:23px}
@@ -341,11 +341,11 @@ body[data-screen=live] .shell:not(.closedChannels) #channelsPane{position:fixed;
 #nvrSettings button svg{width:20px;height:20px;flex:none}
 #nvrSettings button.active{background:#08797a!important;color:#fff!important;box-shadow:inset 3px 0 #73e3d7}
 #nvrSettings button:hover{background:#27485b}
-body[data-screen=home] .e-hero{min-height:0;background:#173248}
-body[data-screen=home] .e-city{display:none}
+body[data-screen=home] .e-hero{min-height:152px;background:#173248}
+body[data-screen=home] .e-city{display:block;width:58%;height:100%;right:0;top:0}
 body[data-screen=home] .e-intro{width:100%;padding:21px 25px;background:none}
 body[data-screen=home] .e-intro h2{font-size:22px;max-width:none}
-body[data-screen=home] .e-kicker{display:none}
+body[data-screen=home] .e-kicker{display:block}
 body[data-screen=home] .e-counters{margin-top:14px}
 body[data-screen=home] .e-tiles{grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));max-width:1080px}
 body[data-screen=home] .e-tile{min-height:118px}
@@ -698,3 +698,15 @@ body[data-screen=live] .monitor-body #channelsPane{display:flex;flex-direction:c
 #page-install .install-platforms p{margin:0}
 #page-install #installApp:not([hidden]){display:inline-flex;padding:8px 16px;font-size:14px}
 @media(max-width:455px){.topbar #headerTime{font-size:14px}.topbar #headerDate{font-size:10px}.topbar #userCenter{padding:3px;gap:4px}.topbar #userCenter .avatar{width:25px;height:25px}}
+
+/* Preserve dashboard branding on every theme, including narrow phones. */
+@media(max-width:760px){
+ body[data-screen=home] .e-hero{min-height:140px}
+ body[data-screen=home] .e-intro{padding:17px 15px}
+ body[data-screen=home] .e-city{width:52%;opacity:.85;mask-image:linear-gradient(90deg,transparent,#000 45%)}
+ body[data-screen=home] .e-intro h2{font-size:22px}
+}
+@media(max-width:385px){
+ body[data-screen=home] .e-city{width:46%;opacity:.66}
+ body[data-screen=home] .e-intro h2{font-size:20px}
+}

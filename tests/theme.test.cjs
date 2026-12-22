@@ -31,3 +31,13 @@ test('theme is loaded before the application, profile controls use semantic pres
  assert.match(css,/prefers-reduced-transparency:reduce/);
  assert.match(css,/#videoGrid video[^}]+backdrop-filter:none!important/);
 });
+
+test('Home branding remains visible and legible in all themes and small viewports',()=>{
+ const html=fs.readFileSync('web.html','utf8'),base=fs.readFileSync('eagle/app.css','utf8'),css=fs.readFileSync('eagle/themes.css','utf8');
+ assert.match(html,/class="e-city"/);
+ assert.match(html,/EAGLE &nbsp; \/ &nbsp; CONTROL CENTER/);
+ assert.match(base,/body\[data-screen=home\] \.e-city\{display:block/);
+ assert.match(base,/body\[data-screen=home\] \.e-kicker\{display:block/);
+ assert.doesNotMatch(base,/\.brand \.e-logo\{display:none/);
+ assert.match(css,/\[data-theme=liquid\] #page-home \.e-kicker\{color:#17677b/);
+});
