@@ -122,3 +122,8 @@ class PassportTests(unittest.TestCase):
     def test_passport_missing_physical_device(self):
         with patch.object(h, "_block_disk", return_value=None):
             self.assertEqual(h.disk_passport({"filesystem":"ext4","device":"8:1"})["status"],"unavailable")
+
+    def test_offline_passport_is_explicit(self):
+        r=h.inspect_storage("/missing-eagle-test-volume",probe_smart=True)
+        self.assertEqual(r["passport"],{"status":"unavailable"})
+        self.assertFalse(r["ready"])

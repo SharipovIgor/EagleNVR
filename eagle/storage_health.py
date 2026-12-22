@@ -246,6 +246,8 @@ def inspect_storage(path, *, expected_mount=None, expected_source=None,
     """
     result = {"path": os.fspath(path), "status": "unavailable", "ready": False,
               "mount": None, "smart": {"status": "not_checked"}, "checked_at": int(time.time())}
+    if probe_smart:
+        result["passport"] = {"status": "unavailable"}
     try:
         actual = Path(path).resolve(strict=True)
         st = actual.stat()
@@ -287,6 +289,7 @@ def inspect_storage(path, *, expected_mount=None, expected_source=None,
             result.update(status="missing_mount", ready=False, reason="Storage mount changed during check", passport={"status":"unavailable"})
     except (OSError, ValueError, TypeError):
         result.update(status="unavailable", ready=False, reason="Storage unavailable or cannot be inspected")
+        if probe_smart: result["passport"] = {"status":"unavailable"}
     return result
 
 
