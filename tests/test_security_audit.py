@@ -38,3 +38,11 @@ class SecurityAuditTests(unittest.TestCase):
         self.assertIn('#page-security .maintenance-pane',css)
         js=(root/'eagle/workspaces.js').read_text()
         self.assertIn("'camera','storage','health','backup','security'",js)
+
+    def test_webssh_black_translucent_terminal_green_text(self):
+        root=Path(__file__).resolve().parent.parent
+        js=(root/'webssh/terminal.js').read_text()
+        css=(root/'webssh/terminal.css').read_text()
+        self.assertIn("allowTransparency:true",js)
+        self.assertIn("background:'#00000000',foreground:'#81ed98'",js)
+        self.assertIn("background:rgba(0,0,0,.82);color:#81ed98",css)
