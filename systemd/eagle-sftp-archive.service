@@ -1,0 +1,26 @@
+[Unit]
+Description=Eagle AI NVR SFTP Archive (opt-in)
+After=network-online.target eagle-nvr.service
+Wants=network-online.target
+ConditionPathExists=@ROOT@/eagle-sftp-archive.json
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/default/eagle-nvr
+User=@USER@
+WorkingDirectory=@ROOT@
+ExecStart=/usr/bin/python3 -u -m eagle.sftp_service
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=128M
+TasksMax=16
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=10
+KillMode=control-group
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+

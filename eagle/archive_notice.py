@@ -1,4 +1,4 @@
-"""A constant-cost MediaMTX segment callback. No video decoding or SQLite work."""
+"""MediaMTX segment callback. No video decoding or archive network work."""
 import json
 import os
 from pathlib import Path
@@ -19,6 +19,14 @@ def notify(path,segment,now=None):
     if not 0<=now-start<=1200:return False
     cam=channel[1]
     state.atomic(db.ROOT/('.eagle-archive-ready-'+cam),json.dumps({'start':start,'closed':now}).encode())
+    # The original local recognition notice always takes precedence.
+    # Avoid extra imports or DB work entirely when SFTP is not configured.
+    if (db.ROOT/'eagle-sftp-archive.json').is_file():
+        try:
+            from . import sftp_service
+            sftp_service.on_segment_complete(cam,segment)
+        except Exception:
+            pass  # optional archival failure never disrupts recording
     return True
 
 if __name__=='__main__':
