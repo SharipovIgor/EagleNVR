@@ -1009,6 +1009,7 @@ const settingsPages=['camera','system','storage','ai','account','security','back
 let settingsTabPage='settings',settingsCameraTab='registration',settingsCameraName='',settingsSecurityView='checks';
 function resetSettingsTab(){settingsTabPage='settings';settingsCameraTab='registration';settingsCameraName='';settingsSecurityView='checks'}
 function resumeSettingsTab(){
+ if(page===settingsTabPage)return;
  if(settingsTabPage==='camera'){
    configTab=settingsCameraTab;
    if(settingsCameraName&&Object.prototype.hasOwnProperty.call(cameras,settingsCameraName)){
