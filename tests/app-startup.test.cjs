@@ -112,12 +112,16 @@ test('Manually disabled channels are not reported as paused',()=>{
  assert.equal(f(undefined),'Checking…');
 });
 
-test('Settings opens an overview with tiles and sidebar, not last visited page',()=>{
+test('Settings opens an overview, remembers open tab state and resets only on close',()=>{
  assert.match(html,/id="page-settings" class="page" hidden/);
  for(const page of ['camera','system','storage','ai','account','security','backup'])assert.ok(html.includes('data-setting-open="'+page+'"'));
  assert.match(html,/data-workspace="settings"/);assert.doesNotMatch(html,/lastSettings/);
  assert.match(html,/inSettings=\(name==='settings'\|\|settingsPages\.includes\(name\)\)/);
  assert.match(html,/openSettingsSection\(b\.dataset\.settingOpen\)/);
+ assert.match(html,/let settingsTabPage='settings'/);assert.match(html,/if\(inSettings\)settingsTabPage=name/);
+ assert.match(html,/b\.dataset\.page==='settings'\)\{resumeSettingsTab\(\);return\}/);
+ assert.match(html,/if\(b\.dataset\.page==='settings'\)resetSettingsTab\(\)/);
+ assert.match(html,/configTab=settingsCameraTab/);assert.match(html,/selected=settingsCameraName/);
 });
 
 test('Live controls stay on the right when the camera title is hidden',()=>{

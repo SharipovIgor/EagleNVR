@@ -1006,6 +1006,17 @@ function renderTables(){
   $('metricRegistered').textContent=count;$('metricOnline').textContent=online;$('metricStreams').textContent=streams;$('metricRate').textContent=(total/1000).toFixed(2)+' Mbps';$('onlineCount').textContent=known?online+'/'+enabledCount+' receiving':'Checking channels';$('liveSummary').textContent=chosenNames().length+' selected · '+online+' channels receiving video';
 }
 const settingsPages=['camera','system','storage','ai','account','security','backup'];
+let settingsTabPage='settings',settingsCameraTab='registration',settingsCameraName='',settingsSecurityView='checks';
+function resetSettingsTab(){settingsTabPage='settings';settingsCameraTab='registration';settingsCameraName='';settingsSecurityView='checks'}
+function resumeSettingsTab(){
+ if(settingsTabPage==='camera'){
+   configTab=settingsCameraTab;
+   if(settingsCameraName&&Object.prototype.hasOwnProperty.call(cameras,settingsCameraName)){
+     selected=settingsCameraName;++seq;++imageSeq;
+   }
+ }
+ showPage(settingsTabPage,settingsTabPage==='system'?networkTab:settingsTabPage==='security'?settingsSecurityView:undefined);
+}
 function openSettingsSection(name){
  if(name==='camera')configTab='registration';
  showPage(name,name==='system'?'general':name==='security'?'checks':undefined);
@@ -1015,7 +1026,12 @@ function showPage(name,view){
   const inSettings=(name==='settings'||settingsPages.includes(name))&&currentRole==='admin';
   if(['settings','account','security','system','storage','ai','backup'].includes(name)&&currentRole!=='admin')return;
   if(['events','playback'].includes(name)&&currentRole==='viewer')return;
-  if(page!==name)Eagle.leave(page);
+  if(page!==name){
+    if(page==='camera'){settingsCameraTab=configTab;settingsCameraName=selected}
+    if(page==='security')settingsSecurityView=maintenanceView;
+    Eagle.leave(page);
+  }
+  if(inSettings)settingsTabPage=name;
   if(name==='system')selectNetwork(view||networkTab);
   if(page==='security'&&name!=='security'){
     GatewaySSH.leave();GatewayUpdates.leave();maintenanceView='checks';
@@ -1085,9 +1101,9 @@ async function readDevice(){if(!selected)return;const n=selected;$('deviceInfo')
 for(const b of document.querySelectorAll('.nav [data-page]:not([data-page="home"])')){
  const wrap=document.createElement('div');wrap.className='nav-tab';wrap.hidden=b.hidden;b.before(wrap);wrap.append(b);
  const close=document.createElement('button');close.type='button';close.className='tab-close';close.textContent='×';close.title='Close '+b.textContent.trim();close.setAttribute('aria-label',close.title);
- close.onclick=e=>{e.stopPropagation();if(page===b.dataset.page||(b.dataset.page==='settings'&&settingsPages.includes(page)))showPage('home');b.hidden=true;wrap.hidden=true};wrap.append(close);
+ close.onclick=e=>{e.stopPropagation();if(page===b.dataset.page||(b.dataset.page==='settings'&&settingsPages.includes(page)))showPage('home');if(b.dataset.page==='settings')resetSettingsTab();b.hidden=true;wrap.hidden=true};wrap.append(close);
 }
-for(const b of document.querySelectorAll('[data-page]'))b.onclick=()=>{if(b.dataset.page==='camera')configTab='registration';showPage(b.dataset.page)};for(const b of document.querySelectorAll('[data-home]'))b.onclick=()=>{if(b.dataset.tab)configTab=b.dataset.tab;showPage(b.dataset.home,b.dataset.home==='system'?'general':undefined)};
+for(const b of document.querySelectorAll('[data-page]'))b.onclick=()=>{if(b.dataset.page==='settings'){resumeSettingsTab();return}if(b.dataset.page==='camera')configTab='registration';showPage(b.dataset.page)};for(const b of document.querySelectorAll('[data-home]'))b.onclick=()=>{if(b.dataset.home==='settings'){resumeSettingsTab();return}if(b.dataset.tab)configTab=b.dataset.tab;showPage(b.dataset.home,b.dataset.home==='system'?'general':undefined)};
 for(const b of document.querySelectorAll('[data-config]'))b.onclick=()=>showConfig(b.dataset.config);
 for(const b of document.querySelectorAll('[data-setting-open]'))b.onclick=()=>openSettingsSection(b.dataset.settingOpen);
 
