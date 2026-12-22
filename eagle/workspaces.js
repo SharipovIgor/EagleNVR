@@ -93,7 +93,7 @@ const EagleWorkspaces=(()=>{
    const user=$('userArea');if(!user)return;
    const b=button('',()=>{const d=$('topAlertsDialog');if(!d.open)d.showModal();renderAlerts();refreshAlerts()},'top-alerts');b.id='topAlerts';b.hidden=true;b.title='Alerts';b.setAttribute('aria-label','Alerts');
    b.append(icons('alarm'));const badge=make('span','0','top-alert-badge');badge.id='topAlertCount';badge.hidden=true;b.append(badge);user.before(b);
-   const d=make('dialog','','pro-card alert-dialog');d.id='topAlertsDialog';const head=make('div','','pro-title');head.append(make('h2','Alerts'),button('Close',()=>d.close()));const l=make('div','','alert-list');l.id='topAlertList';const msg=make('p','','pro-status');msg.id='topAlertStatus';msg.setAttribute('role','status');d.append(head,make('p','Select an alert to mark it as read. The event remains in the Alarm and System logs.'),l,msg);document.body.append(d);
+   const d=make('dialog','','pro-card alert-dialog');d.id='topAlertsDialog';const head=make('div','','pro-title');head.append(make('h2','Alerts'),button('Close',()=>d.close()));const l=make('div','','alert-list');l.id='topAlertList';const msg=make('p','','pro-status');msg.id='topAlertStatus';msg.setAttribute('role','status');d.append(head,l,msg);document.body.append(d);
    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentRole==='admin')refreshAlerts()})
  }
  function setAlertRole(role){
