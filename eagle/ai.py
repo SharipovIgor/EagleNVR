@@ -73,6 +73,7 @@ class ObjectTracker:
     """Associate individual detections across frames, tolerating brief misses."""
     def __init__(self):
         self.tracks={}
+        self.observed={}
         self.serial=0
     def update(self,cam,objects,now,frame=None):
         tracks=self.tracks.setdefault(cam,{})
@@ -86,7 +87,7 @@ class ObjectTracker:
                     t['changed']=t.get('changed',0)+1
                     if t['changed']<5:continue
                 del tracks[k]
-        used=set();new=[]
+        used=set();new=[];observed=[]
         for e in sorted(objects,key=lambda e:e['score'],reverse=True):
             patch=self.patch(frame,e['box']) if frame is not None else None
             candidates=[]
@@ -106,7 +107,9 @@ class ObjectTracker:
             previous_binding=tracks.get(k,{}).get('trajectory')
             tracks[k]=dict(e,seen=now,patch=patch,changed=0)
             if previous_binding is not None:tracks[k]['trajectory']=previous_binding
+            observed.append(dict(e,track_id=k))
             used.add(k)
+        self.observed[cam]=observed
         return new
     @staticmethod
     def patch(frame,box):
@@ -144,7 +147,7 @@ def motion_score(np,buffer,previous,sensitivity,included=None,fmt="rgb24"):
 
 
 def run():
-    from . import semantic,deferred
+    from . import semantic,deferred,alarm_rules
     semantic.start(log_event)
     cfg=state.policy()
     import numpy as np
@@ -162,6 +165,7 @@ def run():
     pipes={};last={};recent={};next_try={};last_report=0
     gpu=vaapi_args();cpu_until={};using_gpu=set();received=set()
     previous={};triggers={};boxes={};motion_counts={};tracker=ObjectTracker()
+    alarm_runtime=alarm_rules.Runtime()
     track_maintenance=trajectory.Maintenance()
     def event(cam,e,now):
         key=(cam,e['label'])
@@ -194,6 +198,7 @@ def run():
                 diagnostics.log(cam,'ai_decode_cpu_fallback','VAAPI did not produce frames','warning')
             using_gpu.discard(cam);received.discard(cam)
             previous.pop(cam,None);motion_counts.pop(cam,None);boxes.pop(cam,None)
+            tracker.observed.pop(cam,None);alarm_runtime.reset_camera(cam)
             if cam in gates:gates[cam]=MotionGate(cfg['event_hold'])
 
         try:
@@ -238,6 +243,9 @@ def run():
                         if cam in detect and model:
                             moving=motion_regions(np,previous[cam],before,cfg['motion_sensitivity'],masks.get(cam))
                             due,active=gates[cam].step(time.monotonic(),moving)
+                            if not due and alarm_runtime.needs_refresh(cam,now):
+                                due=True;gates[cam].last=time.monotonic()
+                                stats['alarm_refreshes']=stats.get('alarm_refreshes',0)+1
                             if moving:stats['motion_frames']+=1
                             if not due:
                                 stats['inferences_skipped']+=1
@@ -277,6 +285,8 @@ def run():
                                     except (OSError,sqlite3.Error,state.Error):
                                         stats['enrichment_dropped']=stats.get('enrichment_dropped',0)+1
                             trajectory.capture(cam,tracker.tracks[cam],now,visible,cfg)
+                            alarms=alarm_runtime.observe(cam,tracker.observed.get(cam,[]),now)
+                            if alarms:stats['rule_alarms']=stats.get('rule_alarms',0)+len(alarms)
                             if new:
                                 try:semantic.submit(cam,state.event_volume(cfg),now)
                                 except (OSError,state.Error):pass
@@ -284,7 +294,7 @@ def run():
                 track_maintenance.tick(cfg,now)
                 if now-last_report>=3:
                     db.save('eagle-ai-status.json',dict(at=now,engine=engine,requested_engine=cfg['engine'],engine_note=engine_note,
-                        active=sorted(c for c,t in recent.items() if now-t<10),triggers=triggers,boxes=boxes,tamper={c:'suspected' for c,t in tamper.items() if t.alarm},pipeline={**stats,'frame_format':fmt},decode={c:('vaapi' if c in using_gpu else 'cpu') for c in received}))
+                        active=sorted(c for c,t in recent.items() if now-t<10),triggers=triggers,boxes=boxes,alarm_error=alarm_runtime.error,tamper={c:'suspected' for c,t in tamper.items() if t.alarm},pipeline={**stats,'frame_format':fmt},decode={c:('vaapi' if c in using_gpu else 'cpu') for c in received}))
                     last_report=now
         finally:
             received.update(pipes)  # Normal shutdown is not a device failure.
