@@ -20,7 +20,7 @@ const GatewayUpdates = (() => {
       const fragment = document.createDocumentFragment();
       for(const row of rows) {
         const tr=document.createElement('tr');
-        for(const value of [row.name,row.old||'—',row.new,row.old?'Обновить':'Установить',row.repository]) {
+        for(const value of [row.name,row.old||'—',row.new,row.old?'Update':'Install',row.repository]) {
           const td=document.createElement('td'); td.textContent=value; tr.append(td);
         }
         fragment.append(tr);
@@ -28,7 +28,7 @@ const GatewayUpdates = (() => {
       el('updateRows').replaceChildren(fragment);
       lastRows=changed;
     }
-    const meta = [s.host, s.checked ? 'Последняя проверка · '+new Date(s.checked*1000).toLocaleString('ru-RU') : ''].filter(Boolean);
+    const meta = [s.host, s.checked ? 'Last checked · '+new Date(s.checked*1000).toLocaleString('en-US') : ''].filter(Boolean);
     el('updateMeta').textContent=meta.join('  /  ');
     plan=s.phase==='ready'?s.plan:'';
     el('updateScan').disabled=pending;
@@ -37,15 +37,15 @@ const GatewayUpdates = (() => {
     el('updateApply').disabled=!plan || !rows.length;
     el('updateCancel').disabled=pending;
     const count=rows.filter(r=>r.old).length;
-    el('updateCount').textContent='Обновлений — '+count+' · Новых зависимостей — '+(rows.length-count)+' · Удалений — 0';
+    el('updateCount').textContent='Updates: '+count+' · New dependencies: '+(rows.length-count)+' · Removals: 0';
     const message=el('updateMessage');
     message.dataset.kind=s.phase;
-    const done=s.installed?'Обработано пакетов — '+s.installed+'. ':'';
-    message.textContent=s.message||done+(rows.length?'Доступны обновления системы.':'Обновлений для установки нет.');
+    const done=s.installed?'Packages processed: '+s.installed+'. ':'';
+    message.textContent=s.message||done+(rows.length?'System updates are available.':'No updates available.');
     el('updateNotice').textContent=[
-      s.held?'Отложено пакетов — '+s.held+'.':'',
-      plan?'Кнопка «Обновить» установит весь показанный список на сервере. Возможен краткий перезапуск служб.':'',
-      pending?'Можно закрыть вкладку. Служба продолжит операцию на сервере.':''
+      s.held?'Held packages: '+s.held+'.':'',
+      plan?'Install updates applies the displayed plan. Services may restart briefly.':'',
+      pending?'You may close this tab. The operation will continue on the server.':''
     ].filter(Boolean).join(' ');
     el('updateRestart').hidden=!s.reboot;
     const bar=el('updateProgress');bar.hidden=!pending;
@@ -57,7 +57,7 @@ const GatewayUpdates = (() => {
     el('updateScan').disabled=true;
     el('updateApply').disabled=true;
     try {
-      if(location.protocol!=='https:')throw Error('Для управления обновлениями откройте панель VMS по HTTPS.');
+      if(location.protocol!=='https:')throw Error('Use HTTPS to manage updates.');
       const result=await api('/api/updates',body);
       if(!active || generation!==id)return;
       if(auto && ['idle','expired'].includes(result.phase))return request({action:'scan'});
@@ -77,18 +77,18 @@ const GatewayUpdates = (() => {
       const r=await api('/api/updates/eagle',scan?{action:'scan'}:undefined);
       if(!active)return;
       const status=el('eagleReleaseStatus');
-      status.textContent='Установлено: '+r.current+' · '+(r.error?'Не удалось проверить GitHub':r.checked?'Проверено '+new Date(r.checked*1000).toLocaleString('ru-RU'):'Проверяем GitHub…');
+      status.textContent='Installed: '+r.current+' · '+(r.error?'GitHub check failed':r.checked?'Checked '+new Date(r.checked*1000).toLocaleString('en-US'):'Checking GitHub…');
       const box=el('eagleReleaseOffers'); box.replaceChildren();
-      for(const [channel,label] of [['stable','Стабильная версия'],['test','Тестовая версия']]){
+      for(const [channel,label] of [['stable','Stable release'],['test','Test release']]){
         const offer=r.offers?.[channel];
         if(!offer)continue;
         const a=document.createElement('a');
         a.href=offer.url;a.rel='noopener noreferrer';a.target='_blank';
-        a.textContent=label+': '+offer.tag+' · Открыть релиз';
+        a.textContent=label+': '+offer.tag+' · Open release';
         box.append(a,document.createElement('br'));
       }
       box.hidden=!box.childElementCount;
-      if(!scan&&!r.error&&r.checked&&box.hidden)status.textContent+=' · Новых версий нет';
+      if(!scan&&!r.error&&r.checked&&box.hidden)status.textContent+=' · No newer releases';
       if(scan||!r.checked)releaseTimer=setTimeout(()=>eagleRelease(),1800);
     }catch(e){if(active)el('eagleReleaseStatus').textContent=e.message}
   }
@@ -97,14 +97,14 @@ const GatewayUpdates = (() => {
   el('updateCancel').onclick=()=>maintenance('checks');
   el('updateApply').onclick=()=>{
     if(!plan||!active||el('updateApply').disabled)return;
-    if(!confirm('Установить показанные пакеты Debian? Некоторые службы могут перезапуститься.'))return;
+    if(!confirm('Install the displayed Debian packages? Some services may restart.'))return;
     const selected=plan; plan='';
     request({action:'apply',plan:selected});
   };
   return {
     enter(force) {
       stop();active=true;
-      draw({phase:'checking',message:'Запрос состояния службы…'});
+      draw({phase:'checking',message:'Checking update service…'});
       eagleRelease();
       request(force?{action:'scan'}:undefined,true);
     },

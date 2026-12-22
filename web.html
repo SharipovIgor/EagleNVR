@@ -224,35 +224,35 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <section id="page-security" class="page" hidden>
   <div class="page-head"><div><h2>Security Center</h2><p>System security &amp; maintenance</p></div></div>
   <nav id="maintenanceTabs" aria-label="Security Center">
-    <button id="securityChecks" data-view="checks" aria-pressed="true">Статус</button>
-    <button id="securityUpdates" data-view="updates" aria-pressed="false">Обновления</button>
+    <button id="securityChecks" data-view="checks" aria-pressed="true">Security Audit</button>
+    <button id="securityUpdates" data-view="updates" aria-pressed="false">Updates</button>
     <button id="securitySSH" data-view="terminal" aria-pressed="false">WebSSH</button>
   </nav>
-  <div id="updatesPane" class="maintenance-pane" hidden lang="ru">
+  <div id="updatesPane" class="maintenance-pane" hidden lang="en">
     <div class="updates-head">
-      <div><h3>Обновления Eagle NVR</h3><div id="eagleReleaseStatus" role="status"></div></div>
-      <button id="eagleReleaseScan" type="button">Проверить GitHub</button>
+      <div><h3>Eagle NVR Updates</h3><div id="eagleReleaseStatus" role="status"></div></div>
+      <button id="eagleReleaseScan" type="button">Check GitHub</button>
     </div>
     <p id="eagleReleaseOffers" hidden></p>
     <div class="updates-head">
-      <div><h3>Обновления Debian</h3><div id="updateMeta" class="muted"></div></div>
-      <button id="updateScan">Проверить обновления</button>
+      <div><h3>Debian Updates</h3><div id="updateMeta" class="muted"></div></div>
+      <button id="updateScan">Check updates</button>
     </div>
     <p id="updateMessage" role="status" aria-live="polite"></p>
     <progress id="updateProgress" max="100" hidden></progress>
     <div class="update-list" id="updateList" hidden>
-      <table aria-label="Доступные обновления">
-        <thead><tr><th>Пакет</th><th>Текущая версия</th><th>Новая версия</th><th>Действие</th><th>Репозиторий</th></tr></thead>
+      <table aria-label="Available updates">
+        <thead><tr><th>Package</th><th>Current version</th><th>New version</th><th>Action</th><th>Repository</th></tr></thead>
         <tbody id="updateRows"></tbody>
       </table>
     </div>
     <div id="updateFoot" hidden>
-      <button id="updateApply" class="primary" disabled>Обновить</button>
-      <button id="updateCancel">Отмена</button>
+      <button id="updateApply" class="primary" disabled>Install updates</button>
+      <button id="updateCancel">Cancel</button>
       <strong id="updateCount"></strong>
     </div>
     <p id="updateNotice"></p>
-    <p id="updateRestart" hidden>Система сообщает, что требуется перезагрузка. Запланируйте её отдельно.</p>
+    <p id="updateRestart" hidden>The system requires a reboot. Schedule it separately.</p>
   </div>
   <div id="terminalPane" class="maintenance-pane" hidden>
     <div class="ssh-bar">
@@ -273,10 +273,24 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
       <button id="sshConfigure">System Config</button><button id="sshManage">My SSH key</button></div>
   </div>
   <div id="checksPane" class="maintenance-pane">
-  <div class="updates-head"><h3>Security checks</h3><div class="ssh-bar">
-    <button id="securityRefresh">Run security check</button>
-    <button class="primary" id="quickUpdate">Проверить обновления</button>
-  </div></div><p id="securityStatus"></p><pre id="securityPlan" hidden style="white-space:pre-wrap"></pre><dialog id="securityReview"><h3 id="securityReviewTitle"></h3><p id="securityReviewDetail"></p><p id="securityUpdateNotice"></p><div class="form-actions"><button type="button" id="securityReviewClose">Close</button></div></dialog><dialog id="securityConfirm"><form id="securityFixForm"><h3>Confirm security action</h3><p id="securityFixLabel"></p><label>VMS administrator password<input id="securityPassword" type="password" autocomplete="current-password" required></label><button type="submit">Confirm</button><button type="button" id="securityCancel">Cancel</button></form></dialog><div class="table-scroll"><table class="device-table"><thead><tr><th>Check</th><th>Status</th><th>Details</th><th>Recommendation</th><th>Action</th></tr></thead><tbody id="securityRows"></tbody></table></div></div></section>
+  <div class="updates-head"><h3>Security Audit</h3><div class="ssh-bar">
+    <button id="securityRefresh">Run audit</button>
+    <button class="primary" id="quickUpdate">Check updates</button>
+  </div></div><p id="securityStatus" role="status"></p>
+  <div class="security-overview">
+    <div class="security-stat"><span>Checks passed</span><strong id="securityPassed">—</strong></div>
+    <div class="security-stat"><span>Needs attention</span><strong id="securityAttention">—</strong></div>
+    <div class="security-stat"><span>Review / unknown</span><strong id="securityReviewCount">—</strong></div>
+  </div>
+  <div class="security-feed">
+    <div class="updates-head"><div><h3>CVE Database</h3><small>Debian Security Tracker</small></div><span class="security-feed-state" id="securityFeedStatus">—</span></div>
+    <div class="security-feed-grid">
+      <div><small>Last refreshed</small><strong id="securityFeedDate">—</strong></div>
+      <div><small>Source package coverage</small><strong id="securityFeedCoverage">—</strong></div>
+      <div><small>Potential matches</small><strong id="securityFeedMatches">—</strong></div>
+    </div><p id="securityFeedNote" class="muted">Matches require review against Debian backports; they are not confirmed vulnerabilities.</p>
+  </div>
+  <pre id="securityPlan" hidden style="white-space:pre-wrap"></pre><dialog id="securityReview"><h3 id="securityReviewTitle"></h3><p id="securityReviewDetail"></p><p id="securityUpdateNotice"></p><div class="form-actions"><button type="button" id="securityReviewClose">Close</button></div></dialog><dialog id="securityConfirm"><form id="securityFixForm"><h3>Confirm security action</h3><p id="securityFixLabel"></p><label>VMS administrator password<input id="securityPassword" type="password" autocomplete="current-password" required></label><button type="submit">Confirm</button><button type="button" id="securityCancel">Cancel</button></form></dialog><div class="table-scroll security-results"><table class="device-table"><thead><tr><th>Check</th><th>Status</th><th>Details</th><th>Recommendation</th><th>Action</th></tr></thead><tbody id="securityRows"></tbody></table></div></div></section>
 <section id="page-system" class="page" hidden><div class="page-head"><h2>System Configuration</h2></div>
 <section id="networkConfig" aria-labelledby="networkHeading">
 <div class="net-head"><h3 id="networkHeading">Network Configuration</h3>
@@ -1137,7 +1151,19 @@ function securityAction(c){
 }
 $('securityCancel').onclick=()=>{$('securityPassword').value='';$('securityConfirm').close()};
 $('securityFixForm').onsubmit=async e=>{e.preventDefault();const password=$('securityPassword').value;$('securityPassword').value='';$('securityConfirm').close();try{const d=await api('/api/security/fix',{action:pendingSecurity.action,password});await loadSecurity();$('securityPlan').hidden=false;$('securityPlan').textContent=[d.message,d.plan,d.command].filter(Boolean).join('\n')}catch(e){$('securityStatus').textContent=e.message}};
-async function loadSecurity(){const b=$('securityRefresh');b.disabled=true;$('securityStatus').textContent='Checking…';try{const d=await api('/api/security');$('securityRows').replaceChildren();for(const c of d.checks){const tr=document.createElement('tr');for(const [i,v] of [c.name,c.state.toUpperCase(),c.detail,c.recommendation].entries()){const td=document.createElement('td');if(i>=2){const d=document.createElement('div');d.className='security-short';d.textContent=v;d.title=v;td.append(d);if(i===2){const more=document.createElement('button');more.type='button';more.className='security-more';more.textContent='Details';more.onclick=()=>showSecurityReview(c);td.append(more)}}else td.textContent=v;tr.append(td)}const td=document.createElement('td');if(c.action){const b=document.createElement('button');b.textContent=c.button;b.onclick=()=>securityAction(c);td.append(b)}tr.append(td);$('securityRows').append(tr)}$('securityStatus').textContent='Last checked: '+new Date(d.checked_at).toLocaleString()}catch(e){$('securityStatus').textContent=e.message}finally{b.disabled=false}}
+function renderSecuritySummary(d){
+  const checks=d.checks||[],c=d.cve||{};
+  $('securityPassed').textContent=checks.filter(x=>x.state==='pass').length;
+  $('securityAttention').textContent=checks.filter(x=>['critical','high','update'].includes(x.state)).length;
+  $('securityReviewCount').textContent=checks.filter(x=>!['pass','critical','high','update'].includes(x.state)).length;
+  $('securityFeedStatus').textContent=({current:'Current',refreshing:'Refreshing',stale:'Stale',unavailable:'Unavailable'})[c.status]||'Unknown';
+  $('securityFeedStatus').dataset.state=c.status||'unknown';
+  $('securityFeedDate').textContent=c.checked_at?new Date(c.checked_at*1000).toLocaleString():'Not checked';
+  $('securityFeedCoverage').textContent=c.checked_at?c.matched+' / '+c.total:'—';
+  $('securityFeedMatches').textContent=c.checked_at?c.potential_matches.toLocaleString():'—';
+  $('securityFeedNote').textContent=c.error||'Potential matches require review against Debian backports. They are not confirmed vulnerabilities.';
+}
+async function loadSecurity(){const b=$('securityRefresh');b.disabled=true;$('securityStatus').textContent='Checking…';try{const d=await api('/api/security');renderSecuritySummary(d);$('securityRows').replaceChildren();for(const c of d.checks){const tr=document.createElement('tr');for(const [i,v] of [c.name,c.state.toUpperCase(),c.detail,c.recommendation].entries()){const td=document.createElement('td');if(i>=2){const d=document.createElement('div');d.className='security-short';d.textContent=v;d.title=v;td.append(d);if(i===2){const more=document.createElement('button');more.type='button';more.className='security-more';more.textContent='Details';more.onclick=()=>showSecurityReview(c);td.append(more)}}else if(i===1){const x=document.createElement('span');x.className='security-status-chip';x.dataset.state=c.state;x.textContent=v;td.append(x)}else td.textContent=v;tr.append(td)}const td=document.createElement('td');if(c.action){const b=document.createElement('button');b.textContent=c.button;b.onclick=()=>securityAction(c);td.append(b)}tr.append(td);for(const [i,cell] of [...tr.cells].entries())cell.dataset.col=['Check','Status','Details','Recommendation','Action'][i];$('securityRows').append(tr)}$('securityStatus').textContent='Last checked: '+new Date(d.checked_at).toLocaleString()}catch(e){$('securityStatus').textContent=e.message}finally{b.disabled=false}}
 $('securityRefresh').onclick=loadSecurity;
 let maintenanceView='checks';
 function maintenance(view,scan=false){

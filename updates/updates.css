@@ -27,3 +27,29 @@
 #updateNotice,#updateRestart {color:#51647a;font-size:13px;margin-top:10px}
 #updateRestart {color:#9a4e12}
 @media(max-width:700px){.maintenance-pane{padding:10px}#maintenanceTabs button{padding-inline:11px}#updateFoot{padding:10px}}
+
+/* Security Audit layout, consistent with Eagle Settings. */
+#maintenanceTabs{gap:6px;padding:5px;border:1px solid var(--line);background:var(--surface);border-radius:14px;margin-bottom:12px;width:max-content;max-width:100%}
+#maintenanceTabs button{border:1px solid transparent;border-radius:10px;padding:9px 14px;color:var(--text)}
+#maintenanceTabs button[aria-pressed=true]{background:#176bd7;color:#fff;border:1px solid #176bd7;padding:9px 14px}
+.maintenance-pane{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:18px;box-shadow:var(--elevated);padding:18px}
+.security-overview,.security-feed-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.security-stat,.security-feed-grid>div{padding:13px 15px;background:var(--surface);border:1px solid var(--line);border-radius:12px;display:grid;gap:5px;align-content:start;min-width:0}
+.security-stat span,.security-feed-grid small,.security-feed small{color:var(--muted);font-size:12px}
+.security-stat strong{font-size:25px;line-height:1.15;color:var(--text);font-variant-numeric:tabular-nums}
+.security-feed{margin:13px 0;padding:15px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.security-feed-grid{margin-top:12px}
+.security-feed-grid>div{background:transparent;padding:7px 10px;border:0}
+.security-feed-grid strong{overflow-wrap:anywhere;font-size:14px}
+#securityFeedNote{margin-top:9px;font-size:12px}
+.security-feed-state,.security-status-chip{display:inline-flex;align-items:center;justify-content:center;white-space:normal;text-align:center;border:1px solid var(--line);border-radius:999px;padding:4px 9px;font-size:11px;font-weight:650;color:var(--muted)}
+.security-feed-state[data-state=current],.security-status-chip[data-state=pass]{color:var(--good);border-color:var(--good)}
+.security-status-chip:is([data-state=high],[data-state=critical]),.security-feed-state[data-state=unavailable]{color:var(--bad);border-color:var(--bad)}
+.security-status-chip:is([data-state=update],[data-state=review]),.security-feed-state:is([data-state=stale],[data-state=refreshing]){color:var(--warn);border-color:var(--warn)}
+.security-results{max-height:57vh;overflow:auto;border:1px solid var(--line);border-radius:12px}
+#page-security .security-results thead th{position:sticky;top:0;z-index:2;text-align:center}
+#page-security .update-list th{text-align:center}
+#updatesPane>.updates-head{margin:8px 0 12px}
+#updatesPane>.updates-head:nth-of-type(2){padding-top:14px;border-top:1px solid var(--line)}
+#eagleReleaseOffers a{color:var(--accent)}
+@media(max-width:700px){.security-overview{gap:6px}.security-stat{padding:9px}.security-stat strong{font-size:21px}.security-feed-grid{grid-template-columns:1fr}.security-feed-grid>div{padding:3px}.maintenance-pane{padding:10px}.security-results{max-height:55vh}}

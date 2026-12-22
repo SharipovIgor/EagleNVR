@@ -37,15 +37,16 @@ def report(https=False):
             newer=subprocess.run(['dpkg','--compare-versions',a[1],'lt',b[1]],timeout=2).returncode==0
             add(pkg,'update' if newer else 'review','Installed version: '+a[1]+'. Repository candidate: '+b[1]+'. '+('A newer package is available in the local APT index. This does not by itself confirm a known vulnerability.' if newer else 'No newer candidate detected in the local APT index. This does not prove the installed version is free of vulnerabilities.'),'Review vendor advisories and install supported security updates.')
         except (OSError,subprocess.TimeoutExpired):add(pkg,'unknown','Package check failed','Check package manager.')
-    add('CVE database',*feed_status())
+    cache,cache_error=cached_feed()
+    add('CVE database',*feed_status(cache,cache_error))
     for c in checks:
         n=c['name'];state=c['state']
         if n=='Camera credential vault' and state!='pass':c.update(action='vault',button='Fix')
         elif n.startswith('File permissions: ') and state!='pass':c.update(action='permissions:'+n.split(': ',1)[1],button='Fix')
-        elif n in PACKAGES and state=='update':c.update(action='update:'+n,button='Обновления')
+        elif n in PACKAGES and state=='update':c.update(action='update:'+n,button='Updates')
         elif n=='Bootstrap password' and state=='high':c.update(action='account',button='Configure')
         elif n in ('RTSP access','Web transport','CVE database') and state!='pass':c.update(action='guide',button='View solution')
-    return {'checked_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'checks':checks}
+    return {'checked_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'checks':checks,'cve':feed_summary(cache,cache_error)}
 
 FIX_FILES=('webssh-vault.key','camera-vault.key','stream-secret.key','camera-auth.json','panel-auth.json','users.json')
 PACKAGES=('ffmpeg','python3.13','python3-cryptography','openssl')
@@ -68,7 +69,7 @@ def remediate(action):
         pkg=action.split(':',1)[1]
         if pkg not in PACKAGES:raise ValueError('Unsupported package')
         plan=update_plan(pkg)
-        return {'message':'Use Security Center → Обновления to review and install the system update plan','plan':'\n'.join(plan['changes']),'command':plan['command']}
+        return {'message':'Use Security Center → Updates to review and install the system update plan','plan':'\n'.join(plan['changes']),'command':plan['command']}
     raise ValueError('Unsupported remediation')
 
 def update_plan(package):
@@ -85,7 +86,7 @@ def update_plan(package):
 # Stream the Debian tracker one source package at a time, without uploading inventory.
 import json, threading, time, urllib.request
 from pathlib import Path
-from credentials import save
+from eagle import data_store, state
 feed_lock=threading.Lock()
 feed_error=''
 feed_started=0
@@ -163,14 +164,34 @@ def refresh_feed():
                             hits.append([pkg,version,ident,row.get('urgency','unknown'),fixed or 'pending'])
         if count<100 or not matched:raise ValueError('No usable coverage')
         hits.sort(key=lambda row:({'high':0,'medium':1,'low':2}.get(row[3],3),row[0]))
-        save('cve-report.json',dict(at=int(time.time()),suite=suite,matched=matched,total=len(installed),hits=hits))
+        folder=data_store.directory()
+        state.atomic(folder/'cve-report.json',json.dumps(dict(at=int(time.time()),suite=suite,matched=matched,total=len(installed),hits=hits)).encode())
         feed_error=''
     except Exception as exc:feed_error='Feed check failed ('+type(exc).__name__+').'
     finally:feed_lock.release()
 
-def feed_status():
+def cached_feed():
+    try:
+        p=data_store.directory()/'cve-report.json'
+        if p.is_symlink():return {},'Unsafe CVE cache path.'
+        if not p.exists():return {},''
+        row=json.loads(p.read_text())
+        if not isinstance(row,dict) or not isinstance(row.get('hits'),list) or not isinstance(row.get('at'),(int,float)):return {},'Invalid CVE cache.'
+        return row,''
+    except (OSError,ValueError):return {},'CVE cache is unavailable on the configured data store.'
+
+def feed_summary(cached,error=''):
+    refreshing=feed_lock.locked()
+    stale=not cached or time.time()-cached['at']>86400
+    return {'source':'Debian Security Tracker','checked_at':cached.get('at'),'suite':cached.get('suite',''),
+            'matched':cached.get('matched',0),'total':cached.get('total',0),'potential_matches':len(cached.get('hits',[])),
+            'status':'unavailable' if error else 'refreshing' if refreshing else 'stale' if stale else 'current',
+            'error':error or feed_error}
+
+def feed_status(cached=None,storage_error=''):
     global feed_started
-    cached=read('cve-report.json',{})
+    if cached is None:cached,storage_error=cached_feed()
+    if storage_error:return 'unknown',storage_error,'Verify the configured data disk.'
     stale=time.time()-cached.get('at',0)>86400
     if stale and time.time()-feed_started>300 and feed_lock.acquire(False):
         feed_started=time.time()

@@ -193,3 +193,29 @@ html[data-theme=liquid]{
 :root[data-theme=liquid] :is(#page-home,#page-storage,#page-events,#page-health,#page-live,#page-camera,#page-settings,#nvrSettings,#videoWall,#userMenu,.workspace,.topbar,dialog) button,
 :root[data-theme=liquid] :is(#page-home,#page-storage,#page-events,#page-health,#page-live,#page-camera,#page-settings,#nvrSettings,#videoWall,#userMenu,.workspace,.topbar,dialog) button:is(:hover,:active,:focus-visible,.active,[aria-pressed=true],[aria-expanded=true],:disabled),
 :root[data-theme=liquid] body button :is(strong,small,.button-label){color:#ffffff!important}
+
+/* Network and Security used legacy white surfaces; make them theme-aware. */
+:root:is([data-theme=liquid],[data-theme=dark]) #networkConfig .net-head,
+:root:is([data-theme=liquid],[data-theme=dark]) #page-security .maintenance-pane{
+ background:var(--panel);color:var(--text);border-color:var(--line);box-shadow:var(--elevated);
+}
+:root[data-theme=liquid] #networkConfig .net-head,
+:root[data-theme=liquid] #page-security .maintenance-pane{background:var(--glass-regular);border-color:var(--glass-edge)}
+:root:is([data-theme=liquid],[data-theme=dark]) :is(#maintenanceTabs,#page-security #updateFoot,#page-security .update-list,#page-security .security-feed,.security-stat){background:var(--surface);border-color:var(--line);color:var(--text)}
+:root:is([data-theme=liquid],[data-theme=dark]) #maintenanceTabs button{color:var(--text);background:transparent}
+:root:is([data-theme=liquid],[data-theme=dark]) #maintenanceTabs button[aria-pressed=true]{color:#fff;background:#176bd7;border-color:#70afff}
+:root:is([data-theme=liquid],[data-theme=dark]) :is(#page-security .update-list td,#page-security .update-list th,#page-security .security-results th){color:var(--text);border-color:var(--line)}
+:root:is([data-theme=liquid],[data-theme=dark]) :is(#page-security .update-list th,#page-security .security-results th){background:var(--theme-soft)}
+:root:is([data-theme=liquid],[data-theme=dark]) #page-security .update-list tbody tr:nth-child(even){background:var(--surface)}
+:root:is([data-theme=liquid],[data-theme=dark]) #page-security .update-list tbody tr:hover{background:var(--theme-hover)}
+:root:is([data-theme=liquid],[data-theme=dark]) #page-security .update-list td:nth-child(3){color:var(--good)}
+:root:is([data-theme=liquid],[data-theme=dark]) #page-security .update-list td:nth-child(4){color:var(--text)}
+:root:is([data-theme=liquid],[data-theme=dark]) #page-security #updateMessage{background:var(--theme-soft);color:var(--text);border-color:var(--line);border-radius:10px}
+:root:is([data-theme=liquid],[data-theme=dark]) #page-security #updateMessage[data-kind=error]{color:var(--bad)}
+:root:is([data-theme=liquid],[data-theme=dark]) #page-security #updateMessage[data-kind=done]{color:var(--good)}
+:root:is([data-theme=liquid],[data-theme=dark]) :is(#page-security #updateNotice,#page-security .ssh-card p,#page-security .ssh-endpoint small){color:var(--muted)}
+:root:is([data-theme=liquid],[data-theme=dark]) #page-security #updateRestart{color:var(--warn)}
+:root:is([data-theme=liquid],[data-theme=dark]) :is(#page-security .ssh-card output,#page-security #sshPublic,#networkConfig .e-link code){background:var(--theme-control);color:var(--text);border-color:var(--line)}
+:root:is([data-theme=liquid],[data-theme=dark]) #networkConfig .net-head [role=group]{background:var(--theme-soft)}
+:root:is([data-theme=liquid],[data-theme=dark]) #networkConfig .net-head button{color:var(--text);background:transparent}
+:root:is([data-theme=liquid],[data-theme=dark]) #networkConfig .net-head button[aria-pressed=true]{background:#176bd7;color:#fff}

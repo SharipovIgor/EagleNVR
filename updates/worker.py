@@ -43,12 +43,12 @@ def parse_plan(output):
     seen = set()
     for line in output.splitlines():
         if line.startswith(('Remv ', 'Purg ')):
-            raise Failure('План требует удаления пакетов. Автоматическая установка запрещена.')
+            raise Failure('The plan would remove packages. Automatic installation is blocked.')
         if not line.startswith('Inst '):
             continue
         m = INSTALL_LINE.fullmatch(line)
         if not m or m[1] in seen:
-            raise Failure('Не удалось проверить список пакетов APT.')
+            raise Failure('Could not validate the APT package list.')
         seen.add(m[1])
         repo = re.sub(r'\s*\[[^]]*\]$', '', m[4] or '').strip()
         # Never expose repository URLs that may contain credentials.
@@ -58,9 +58,9 @@ def parse_plan(output):
     summary = re.search(r'(?m)^(\d+) upgraded, (\d+) newly installed, (\d+) to remove and (\d+) not upgraded\.', output)
     if (not summary or int(summary[3]) or int(summary[1]) != sum(bool(r['old']) for r in rows)
             or int(summary[2]) != sum(not r['old'] for r in rows)):
-        raise Failure('APT не подтвердил безопасный состав обновления.')
+        raise Failure('APT could not validate a safe update plan.')
     if len(json.dumps(rows).encode()) > MAX_BYTES:
-        raise Failure('Список обновлений слишком велик для панели.')
+        raise Failure('The update plan is too large for the console.')
     return sorted(rows, key=lambda r:r['name']), int(summary[4])
 
 
@@ -71,7 +71,7 @@ def digest(rows):
 def run(command, progress):
     """No browser input ever becomes a command, package, path or process environment."""
     if command not in (SCAN, PREVIEW, INSTALL):
-        raise Failure('Неизвестная операция.')
+        raise Failure('Unknown operation.')
     output = []
     with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, errors='replace',
@@ -88,9 +88,9 @@ def run(command, progress):
                     except (ValueError, OverflowError):
                         pass
         if proc.wait() != 0:
-            stage = {SCAN:'индексов', PREVIEW:'плана', INSTALL:'пакетов'}[command]
-            raise Failure('Ошибка APT при обработке ' + stage +
-                          '. Проверьте сеть, репозитории, блокировку APT и журнал /var/log/apt/term.log.')
+            stage = {SCAN:'indexes', PREVIEW:'plan', INSTALL:'packages'}[command]
+            raise Failure('APT error processing ' + stage +
+                          '. Check connectivity, repositories, the APT lock and /var/log/apt/term.log.')
     return ''.join(output)
 
 
@@ -107,7 +107,7 @@ class Updater:
             self.state.update(fields)
 
     def progress(self, stage, name, percent):
-        title = 'Загрузка' if stage == 'dlstatus' else 'Установка'
+        title = 'Downloading' if stage == 'dlstatus' else 'Installing'
         self.set(progress=max(0, min(100, percent)), message=title + (' · ' + name if name else ''))
 
     def preview(self):
@@ -118,19 +118,19 @@ class Updater:
             installed = 0
             if not plan:
                 self.runner(SCAN, self.progress)
-                self.set(message='Сравнение версий пакетов')
+                self.set(message='Comparing package versions')
             rows, held = self.preview()
             if plan:
                 if not rows or digest(rows) != plan or time.monotonic() > self.deadline:
-                    raise Failure('Список пакетов изменился. Выполните проверку ещё раз.')
-                self.set(phase='installing', message='Подготовка пакетов')
+                    raise Failure('Package list changed. Check again.')
+                self.set(phase='installing', message='Preparing packages')
                 self.runner(INSTALL, self.progress)
                 expected = {(row['name'],row['new']) for row in rows}
                 installed = len(expected)
-                self.set(phase='verifying', message='Проверка результата', progress=None)
+                self.set(phase='verifying', message='Verifying result', progress=None)
                 rows, held = self.preview()
                 if any((row['name'],row['new']) in expected for row in rows):
-                    raise Failure('APT не подтвердил установку. Проверьте состояние пакетов.')
+                    raise Failure('APT did not confirm installation. Check package status.')
             with self.lock:
                 self.deadline = time.monotonic() + PLAN_AGE
                 self.set(phase='ready' if rows else 'done', plan=digest(rows) if rows else '',
@@ -139,27 +139,27 @@ class Updater:
         except Failure as exc:
             self.set(phase='error', message=str(exc), plan='', progress=None)
         except Exception:
-            self.set(phase='error', message='Служба не смогла завершить операцию APT.', plan='', progress=None)
+            self.set(phase='error', message='The service could not complete APT.', plan='', progress=None)
 
     def request(self, command):
         with self.lock:
             if command == 'status':
                 if self.state['phase'] == 'ready' and time.monotonic() > self.deadline:
-                    self.set(phase='expired', plan='', message='Проверьте обновления ещё раз.')
+                    self.set(phase='expired', plan='', message='Check for updates again.')
                 return dict(self.state)
             if self.state['phase'] in BUSY:
-                raise Failure('Операция уже выполняется.')
+                raise Failure('An operation is already running.')
             plan = ''
             if command == 'scan':
-                self.set(phase='checking', message='Обновление индексов APT', rows=[], held=0)
+                self.set(phase='checking', message='Refreshing APT indexes', rows=[], held=0)
             elif re.fullmatch(r'apply [a-f0-9]{64}', command):
                 plan = command.split()[1]
                 if (self.state['phase'] != 'ready' or self.state['plan'] != plan
                         or not self.state['rows'] or time.monotonic() > self.deadline):
-                    raise Failure('Список устарел. Проверьте обновления ещё раз.')
-                self.set(phase='validating', message='Повторная проверка плана')
+                    raise Failure('The plan expired. Check again.')
+                self.set(phase='validating', message='Revalidating the plan')
             else:
-                raise Failure('Неизвестная операция.')
+                raise Failure('Unknown operation.')
             self.set(plan='', progress=None, installed=0)
             threading.Thread(target=self.work, args=(plan,), daemon=False).start()
             return dict(self.state)

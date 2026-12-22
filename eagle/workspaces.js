@@ -11,10 +11,11 @@ const EagleWorkspaces=(()=>{
  backup:'M4 8h24v17H4zM16 3v16m-5-5 5 5 5-5',
  health:'M3 17h6l4-11 6 20 4-9h6',
  camera:'M3 8h18v15H3zM21 13l8-5v15l-8-5',
- storage:'M4 5h24v9H4zm0 13h24v9H4zM8 10h2m-2 13h2'
+ storage:'M4 5h24v9H4zm0 13h24v9H4zM8 10h2m-2 13h2',
+ security:'M16 3l11 5v8c0 7-5 11-11 14C10 27 5 23 5 16V8zM11 16l3 3 7-7'
  };
  const icons=(kind)=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 32 32');s.setAttribute('aria-hidden','true');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d',paths[kind]);s.append(p);return s};
- const titles={alarm:['Alarm','Rules and activity'],display:['Display','Layout and automatic tour'],audio:['Audio','Live sound and alarm tones'],backup:['Backup & Restore','Export recorder settings'],health:['Operations','Diagnostics and maintenance'],camera:['Device Manager','Cameras and configuration'],storage:['Storage & Recording','Disk management and schedules']};
+ const titles={alarm:['Alarm','Rules and activity'],display:['Display','Layout and automatic tour'],audio:['Audio','Live sound and alarm tones'],backup:['Backup & Restore','Export recorder settings'],health:['Operations','Diagnostics and maintenance'],camera:['Device Manager','Cameras and configuration'],storage:['Storage & Recording','Disk management and schedules'],security:['Security','Audit, updates and WebSSH']};
  let requested=null, pageEpoch=0, poll=null, cfg=null, alarmSeen=null, audio=null, tour=null, soundPoll=null, tourPrefs=null,tourPrefsKey=null;
  const stateStatus=(e,msg,bad=false)=>{e.textContent=msg;e.classList.toggle('pro-error',bad)};
  function tile(key,group){const [title,desc]=titles[key];const t=make('button','','e-tile');t.type='button';t.dataset.home=key;if(group==='admin')t.dataset.proAdmin='';const i=make('span','','pro-tile-icon');i.append(icons(key));t.append(i,make('strong',title),make('small',desc));return t}
@@ -33,8 +34,8 @@ const EagleWorkspaces=(()=>{
    const aiTab=nav.querySelector('[data-page=events]');if(aiTab){for(const n of aiTab.childNodes)if(n.nodeType===3)n.textContent='AI'}
    for(const k of ['camera','health']){const old=op.querySelector('[data-home='+k+']');if(old)old.remove()}
    for(const k of ['alarm','display','audio']){op.append(tile(k,k==='alarm'?'admin':'operation'));const b=button(titles[k][0],null);b.dataset.page=k;b.hidden=true;b.prepend(icons(k));nav.append(b)}
-   groups[1].querySelector('h3').textContent='Management';
-   for(const k of ['camera','storage','health','backup']){if(!admin.querySelector('[data-home='+k+']'))admin.append(tile(k,'admin'))}
+   groups[1].querySelector('h3').textContent='Administration';
+   for(const k of ['camera','storage','health','backup','security']){if(!admin.querySelector('[data-home='+k+']'))admin.append(tile(k,'admin'))}
    const healthTab=nav.querySelector('[data-page=health]');if(healthTab)for(const n of healthTab.childNodes)if(n.nodeType===3)n.textContent='Operations';
    const events=$('page-events'), head=events.querySelector('.page-head'), tabs=make('div','','pro-tabs');
    const search=button('Smart Search',()=>{},'active');search.setAttribute('aria-current','page');

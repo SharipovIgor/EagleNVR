@@ -192,3 +192,5 @@ body[data-screen=storage] #recChannels .e-channel{max-width:620px}
 .pro-rule-editor .alarm-rule-help{margin:0}
 .pro-rule-editor [hidden]{display:none!important}
 @media(max-width:700px){.alarm-scroll{max-height:min(46vh,320px)}.alarm-panel{padding:12px}.alarm-tabs{width:100%}.alarm-table th,.alarm-table td{padding:7px 6px}}
+
+@media(min-width:1151px){body[data-screen=home] #page-home .e-tiles{grid-template-columns:repeat(6,minmax(0,1fr))}}

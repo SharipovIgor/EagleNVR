@@ -46,5 +46,5 @@ def api(handler, data, users):
     try:
         result = exchange(command)
     except (OSError, ValueError):
-        return handler.reply({'error':'Служба обновлений недоступна. Проверьте camera-gateway-updates.socket и права учётной записи VMS.'},503)
+        return handler.reply({'error':'The update service is unavailable. Check camera-gateway-updates.socket and the VMS account permissions.'},503)
     return handler.reply(result,409 if 'error' in result else 200)
