@@ -177,6 +177,77 @@ def registered_onvif(name,ip,credentials=None):
     if ident.get('serial') and cam.info()['serial']!=ident['serial']:raise ValueError('ONVIF serial mismatch.')
     return cam
 
+# Only verified ONVIF PTZ-capable profiles receive movement. Reuse a
+# short-lived client to avoid rediscovering capabilities for each held arrow.
+PTZ_CLIENTS={}
+PTZ_LOCKS={}
+PTZ_TIMERS={}
+PTZ_STATE_LOCK=threading.RLock()
+
+def camera_ptz_lock(name):
+    with PTZ_STATE_LOCK:return PTZ_LOCKS.setdefault(name,threading.RLock())
+
+def ptz_client(name,ip):
+    stamps=[]
+    for item in ('cameras.json','stream-sources.json','camera-auth.json'):
+        try:stamps.append((ROOT/item).stat().st_mtime_ns)
+        except OSError:stamps.append(0)
+    key=(ip,tuple(stamps));now=time.monotonic()
+    with PTZ_STATE_LOCK:
+        cached=PTZ_CLIENTS.get(name)
+        if cached and cached[0]==key and cached[1]>now:return cached[2]
+    client=registered_onvif(name,ip)
+    with PTZ_STATE_LOCK:
+        if len(PTZ_CLIENTS)>=64 and name not in PTZ_CLIENTS:PTZ_CLIENTS.pop(next(iter(PTZ_CLIENTS)))
+        PTZ_CLIENTS[name]=(key,now+45,client)
+    return client
+
+def ptz_cancel_timer(name):
+    with PTZ_STATE_LOCK:
+        entry=PTZ_TIMERS.pop(name,None)
+        if entry:entry[1].cancel()
+
+def ptz_watchdog(name,client):
+    # Independent Stop after a short movement lease. Even when a web browser
+    # drops its connection, the camera's own ONVIF timeout + this stop bound motion.
+    ptz_cancel_timer(name);token=object()
+    def halt():
+        with camera_ptz_lock(name):
+            with PTZ_STATE_LOCK:
+                current=PTZ_TIMERS.get(name)
+                if not current or current[0] is not token:return
+                PTZ_TIMERS.pop(name,None)
+            try:client.ptz({'action':'stop'})
+            except Exception as e:print('PTZ watchdog stop:',name,type(e).__name__,flush=True)
+    timer=threading.Timer(2.2,halt);timer.daemon=True
+    with PTZ_STATE_LOCK:PTZ_TIMERS[name]=(token,timer)
+    timer.start()
+
+def camera_ptz(name,ip,changes=None):
+    if changes is not None and (not isinstance(changes,dict) or type(changes.get('action')) is not str):
+        raise ValueError('Invalid PTZ command.')
+    paused=name in eagle_state.policy().get('paused',[])
+    if paused and not (changes and changes['action']=='stop'):
+        if changes is not None:raise ValueError('Camera is disabled.')
+        return {'supported':False,'reason':'Camera disabled.'}
+    if protocol(name)!='onvif':
+        if changes is not None:raise ValueError('No verified PTZ capability for this camera protocol.')
+        return {'supported':False,'reason':'No compatible ONVIF PTZ capability.'}
+    with camera_ptz_lock(name):
+        client=ptz_client(name,ip)
+        if changes is None:return client.ptz()
+        action=changes['action']
+        # Watchdog is armed only for valid bounded-movement calls. The ONVIF
+        # adapter rejects unsupported axes and malformed numerical input.
+        if action=='move':
+            try:result=client.ptz(changes)
+            except Exception:raise
+            if result.get('ok'):ptz_watchdog(name,client)
+            return result
+        result=client.ptz(changes)
+        if action=='stop' and result.get('ok'):ptz_cancel_timer(name)
+        return result
+
 def native_camera_osd(name,ip,changes=None):
     if protocol(name)=='onvif':
         out=registered_onvif(name,ip).osd(changes);out['name_writable']=bool(out.get('capabilities',{}).get('name'));return out
@@ -1113,7 +1184,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(public_users())
             if self.role!='admin':
                 allowed=path in ('/','/api/cameras','/api/grid','/api/status','/api/panel','/api/stream-health') or bool(re.fullmatch(r'/api/cam[0-9]+/(?:live|audio)-(main|sub)',path))
-                if self.role=='operator':allowed=allowed or bool(re.fullmatch(r'/api/cam[0-9]+/(main|sub|time|credentials|image|device|network)',path))
+                if self.role=='operator':allowed=allowed or bool(re.fullmatch(r'/api/cam[0-9]+/(main|sub|time|credentials|image|device|network|ptz)',path))
                 if not allowed:return self.reply({'error':'Forbidden'},403)
             if path=='/':
                 self.csp_nonce=secrets.token_urlsafe(24)
@@ -1134,10 +1205,11 @@ class Handler(BaseHTTPRequestHandler):
                 if self.role!='admin':return self.reply({'error':'Forbidden'},403)
                 return self.reply({**recorder_ntp.upstream(),**recorder_ntp.probe('127.0.0.1'),'can_configure':bool(users().get(self.user,{}).get('linux')) and linux_auth.available(),'configured':read('panel-settings.json',{}).get('ntp_upstream','')})
             if path=='/api/panel':return self.reply({'username':self.user,'role':self.role,'linux':bool(users().get(self.user,{}).get('linux')),'initialPassword':self.role=='admin' and self.user==read('panel-auth.json',{}).get('username') and (ROOT/'.web-password').exists(),'webrtc':webrtc_enabled(),'overlays':read('panel-settings.json',{}).get('overlays',{}),'channelNames':read('panel-settings.json',{}).get('channel_names',{}),'ntp':read('panel-settings.json',{}).get('ntp','')})
-            m=re.fullmatch('/api/(cam[0-9]+)/(main|sub|time|credentials|image|device|network|live-main|live-sub|camera-osd)',path)
+            m=re.fullmatch('/api/(cam[0-9]+)/(main|sub|time|credentials|image|device|network|live-main|live-sub|camera-osd|ptz)',path)
             if not m:return self.reply({'error':'Not found'},404)
             name,action=m.groups();ip=cams()[name]
             if action=='camera-osd':return self.reply(native_camera_osd(name,ip))
+            if action=='ptz':return self.reply(camera_ptz(name,ip))
             if action.startswith('live-'):return self.live(name,action[5:])
             if action in ('main','sub') and protocol(name)=='onvif':
                 return self.reply(registered_onvif(name,ip).video(action))
@@ -1191,7 +1263,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path.startswith('/api/webssh/'):
                 return webssh.api(self,self.path,data,users,LOCK)
             if self.role=='viewer':return self.reply({'error':'Forbidden'},403)
-            if self.role!='admin' and not re.fullmatch(r'/api/cam[0-9]+/(main|sub|ntp|sync|image)',self.path):return self.reply({'error':'Forbidden'},403)
+            if self.role!='admin' and not re.fullmatch(r'/api/cam[0-9]+/(main|sub|ntp|sync|image|ptz)',self.path):return self.reply({'error':'Forbidden'},403)
             if self.path=='/api/updates/eagle':return eagle_releases.api(self,data,users)
             if self.path=='/api/updates':
                 return updates.api(self,data,users)
@@ -1293,6 +1365,9 @@ class Handler(BaseHTTPRequestHandler):
                         if out.get('ntpEnabled') is not True or out.get('ntpServerDomain')!=ntp:raise ValueError('NTP configuration not confirmed')
                         return 'NTP enabled and server verified'
                     return self.reply({'message':'Default saved','cameras':batch('all',set_default)})
+                ptz=re.fullmatch('/api/(cam[0-9]+)/ptz',self.path)
+                if ptz:
+                    name=ptz.group(1);return self.reply(camera_ptz(name,cams()[name],data))
                 osd=re.fullmatch('/api/(cam[0-9]+)/camera-osd',self.path)
                 if osd:
                     name=osd.group(1);return self.reply(native_camera_osd(name,cams()[name],data))

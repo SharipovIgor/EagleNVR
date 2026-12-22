@@ -3,11 +3,14 @@ import base64
 import datetime as dt
 import hashlib
 import ipaddress
+import math
+import threading
+import time
 import os
 import re
 import urllib.parse
 import xml.etree.ElementTree as ET
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape, quoteattr
 from .link import normalize
 
 DEVICE='http://www.onvif.org/ver10/device/wsdl'
@@ -48,6 +51,149 @@ def interface_kind(row):
     if kind=='6' or re.search(r'\b(eth[0-9]*|ethernet|enp[0-9]+|eno[0-9]+|lan[0-9]*)\b',name):
         return 'ethernet'
     return 'unknown'
+
+
+PTZ='http://www.onvif.org/ver20/ptz/wsdl'
+_PTZ_CACHE={}
+_PTZ_LOCK=threading.Lock()
+
+
+def _ptz_token(value,limit=128):
+    return (isinstance(value,str) and 0<len(value)<=limit and value.strip() and
+            not any(ord(c)<32 or 0xD800<=ord(c)<=0xDFFF or ord(c) in (0xFFFE,0xFFFF) for c in value))
+
+
+def _ptz_number(value,low,high,label):
+    if type(value) not in (int,float) or not math.isfinite(value) or not low<=value<=high:
+        raise ValueError('Invalid PTZ '+label+'.')
+    return float(value)
+
+
+def _ptz_text_number(value):
+    try:
+        number=float(value)
+        return number if math.isfinite(number) and abs(number)<=1_000_000 else None
+    except (ValueError,TypeError):
+        return None
+
+
+def _ptz_range(node,key,signed=False):
+    r=node.find('./{*}'+key)
+    if r is None:return None
+    low=_ptz_text_number(text(r,'Min'));high=_ptz_text_number(text(r,'Max'))
+    if low is None or high is None or low>=high:return None
+    if signed is True and not low<0<high:return None
+    if signed is False and low<0:return None
+    return (low,high)
+
+
+def _ptz_space(spaces,kind,preferred='',signed=False,axes=('XRange',)):
+    if spaces is None:return None
+    candidates=[]
+    for node in spaces.findall('./{*}'+kind):
+        uri=text(node,'URI')
+        ranges=tuple(_ptz_range(node,key,signed) for key in axes)
+        if _ptz_token(uri,320) and all(r is not None for r in ranges):
+            candidates.append((uri,ranges))
+    if not candidates:return None
+    return next((row for row in candidates if row[0]==preferred),candidates[0])
+
+
+def _ptz_duration(value):
+    # ONVIF timeouts are XML durations; refuse calendar units or negative values.
+    m=re.fullmatch(r'PT(?:(\d{1,6})H)?(?:(\d{1,6})M)?(?:(\d{1,6}(?:\.\d{1,6})?)S)?',value or '')
+    if not m or not any(m.groups()):return None
+    h,mn,sec=m.groups()
+    return 3600*int(h or 0)+60*int(mn or 0)+float(sec or 0)
+
+
+def _ptz_timeout(options):
+    node=options.find('./{*}PTZTimeout') if options is not None else None
+    if node is None:return None
+    low=_ptz_duration(text(node,'Min'));high=_ptz_duration(text(node,'Max'))
+    if low is None or high is None:return None
+    low=max(.2,low);high=min(2.,high)
+    return (low,high) if low<=high else None
+
+
+def _ptz_xml_number(value):
+    return format(value,'.6f').rstrip('0').rstrip('.') or '0'
+
+
+def _ptz_signed(value,limits,speed):
+    return _ptz_xml_number(value*speed*(limits[1] if value>=0 else -limits[0]))
+
+
+def _ptz_absolute(value,limits):
+    return _ptz_xml_number(limits[0]+(value+1)/2*(limits[1]-limits[0]))
+
+
+def _ptz_absolute_limits(space,cfg,kind,axes):
+    if space is None:return None
+    node=cfg.find('./{*}'+kind+'/{*}Range')
+    if node is None:return space
+    uri,ranges=space
+    if text(node,'URI')!=uri:return None  # Do not guess a transform between coordinate systems.
+    intersect=[]
+    for key,(low,high) in zip(axes,ranges):
+        r=node.find('./{*}'+key)
+        if r is None:return None
+        l=text(r,'Min');h=text(r,'Max')
+        a=low if l=='-INF' else _ptz_text_number(l)
+        b=high if h in ('INF','+INF') else _ptz_text_number(h)
+        if a is None or b is None:return None
+        a=max(a,low);b=min(b,high)
+        if a>=b:return None
+        intersect.append((a,b))
+    return uri,tuple(intersect)
+
+
+def _ptz_speed_element(space,name,speed):
+    if space is None:return ''
+    uri,ranges=space
+    low,high=ranges[0];value=_ptz_xml_number(low+speed*(high-low))
+    axes=' x="'+value+'"'+(' y="'+value+'"' if name=='PanTilt' else '')
+    return '<tt:'+name+axes+' space='+quoteattr(uri)+'/>'
+
+
+def _ptz_validate(changes):
+    if not isinstance(changes,dict) or not isinstance(changes.get('action'),str):
+        raise ValueError('Choose a PTZ action.')
+    action=changes['action']
+    fields={'move':{'pan','tilt','zoom','speed','timeout'},'relative':{'pan','tilt','zoom','speed'},
+            'absolute':{'pan','tilt','zoom','speed'},'stop':{'pan_tilt','zoom'},
+            'goto_preset':{'token','speed'},'set_preset':{'name','token'},'remove_preset':{'token'},
+            'goto_home':{'speed'},'set_home':set()}
+    if action not in fields or not set(changes)<=(fields[action]|{'action'}):
+        raise ValueError('Unsupported PTZ action or field.')
+    result=dict(changes)
+    if action=='move':
+        for name in ('pan','tilt','zoom'):
+            result[name]=_ptz_number(changes.get(name,0),-1,1,name)
+        if not any(result[name] for name in ('pan','tilt','zoom')):raise ValueError('Choose a PTZ direction or zoom.')
+        result['speed']=_ptz_number(changes.get('speed',.5),.1,1,'speed')
+        result['timeout']=_ptz_number(changes.get('timeout',.75),.2,2,'timeout')
+    if action=='relative':
+        for name in ('pan','tilt','zoom'):
+            result[name]=_ptz_number(changes.get(name,0),-1,1,name)
+        if not any(result[name] for name in ('pan','tilt','zoom')):raise ValueError('Choose a relative PTZ displacement.')
+    if action=='absolute':
+        if ('pan' in changes)!=('tilt' in changes):raise ValueError('Absolute pan and tilt must be set together.')
+        if not any(name in changes for name in ('pan','tilt','zoom')):raise ValueError('Choose an absolute PTZ position.')
+        for name in ('pan','tilt','zoom'):
+            if name in changes:result[name]=_ptz_number(changes[name],-1,1,name)
+    if action=='stop':
+        for name in ('pan_tilt','zoom'):
+            if name in changes and type(changes[name]) is not bool:raise ValueError('Invalid PTZ stop axis.')
+        if any(name in changes for name in ('pan_tilt','zoom')) and not any(changes.get(name) is True for name in ('pan_tilt','zoom')):raise ValueError('Choose a PTZ stop axis.')
+    if action in ('goto_preset','remove_preset') or action=='set_preset' and 'token' in changes:
+        if not _ptz_token(changes.get('token')):raise ValueError('Invalid PTZ preset token.')
+    if action=='set_preset':
+        if not _ptz_token(changes.get('name'),64):raise ValueError('Enter a preset name of at most 64 printable characters.')
+        result['name']=changes['name'].strip()
+    if action in ('goto_preset','goto_home','relative','absolute') and 'speed' in changes:
+        result['speed']=_ptz_number(changes['speed'],.1,1,'speed')
+    return result
 
 
 class Camera:
@@ -197,6 +343,252 @@ class Camera:
             if key in settings and int(text(actual,tag) or -1)!=changes.get(key,settings[key]):
                 raise ValueError('Camera did not confirm '+key+'. Reload settings.')
         return 'ONVIF verified'
+
+    def _ptz_discover(self):
+        discovery_error=None
+        try:caps=self.call('GetCapabilities','<d:Category>All</d:Category>')
+        except (ValueError,OSError) as exc:caps=None;discovery_error=exc
+        media_addr=(caps.findtext('.//{*}Media/{*}XAddr') or '').strip() if caps is not None else ''
+        ptz_addr=(caps.findtext('.//{*}PTZ/{*}XAddr') or '').strip() if caps is not None else ''
+        # Some devices only publish GetServices or per-category capabilities.
+        # Do not guess an endpoint; if every discovery request fails, report the failure.
+        discovery_ok=caps is not None
+        if not media_addr or not ptz_addr:
+            try:
+                services=self.call('GetServices','<d:IncludeCapability>false</d:IncludeCapability>')
+                discovery_ok=True
+            except (ValueError,OSError):services=None
+            if services is not None:
+                for row in services.findall('./{*}Service'):
+                    ns=text(row,'Namespace');addr=text(row,'XAddr')
+                    if ns==MEDIA and not media_addr:media_addr=addr
+                    elif ns==PTZ and not ptz_addr:ptz_addr=addr
+        if not ptz_addr:
+            try:
+                response=self.call('GetCapabilities','<d:Category>PTZ</d:Category>')
+                ptz_addr=(response.findtext('.//{*}PTZ/{*}XAddr') or '').strip();discovery_ok=True
+            except (ValueError,OSError):pass
+        if not discovery_ok and discovery_error is not None:raise discovery_error
+        if not ptz_addr:return None
+        if not media_addr:
+            try:
+                response=self.call('GetCapabilities','<d:Category>Media</d:Category>')
+                media_addr=(response.findtext('.//{*}Media/{*}XAddr') or '').strip()
+            except (ValueError,OSError):pass
+        if not media_addr:raise ValueError('Camera did not advertise its ONVIF Media endpoint.')
+        # endpoint() forbids outbound hosts, credentials, URL tricks, and unknown schemes.
+        media=endpoint(media_addr,self.link.host);ptz=endpoint(ptz_addr,self.link.host)
+        profiles=[]
+        for row in self.call('GetProfiles',media=media).findall('./{*}Profiles'):
+            enc=row.find('./{*}VideoEncoderConfiguration')
+            if enc is None or not _ptz_token(row.get('token')) or text(enc,'Encoding')=='JPEG':continue
+            try:size=int(text(enc,'Width') or 0)*int(text(enc,'Height') or 0)
+            except ValueError:continue
+            source=(row.findtext('./{*}VideoSourceConfiguration/{*}SourceToken') or '').strip()
+            cfg=row.find('./{*}PTZConfiguration')
+            profiles.append((source,size,row.get('token'),cfg))
+        if not profiles:return None
+        # Match streams()/video() physical source selection; do not move another sensor.
+        selected=[p for p in profiles if p[0]==profiles[0][0] and p[3] is not None and _ptz_token(p[3].get('token'))]
+        if not selected:return None
+        _,_,profile,cfg=max(selected,key=lambda row:row[1])
+        token=cfg.get('token')
+        def call(name,body=''):return self.call(name,body,media=ptz,namespace=PTZ)
+        try:configured=call('GetConfigurations')
+        except (ValueError,OSError):configured=None
+        if configured is not None:
+            matching=[row for row in configured if row.tag.split('}')[-1] in ('PTZConfiguration','PTZConfigurations','Configurations') and row.get('token')==token]
+            if len(matching)!=1:raise ValueError('PTZ profile configuration did not match the camera.')
+            cfg=matching[0]
+        node_token=text(cfg,'NodeToken')
+        if not _ptz_token(node_token):raise ValueError('Invalid ONVIF PTZ node token.')
+        query='<d:ConfigurationToken>'+escape(token)+'</d:ConfigurationToken>'
+        try:opts_response=call('GetConfigurationOptions',query)
+        except (ValueError,OSError):opts_response=None
+        options=opts_response.find('./{*}PTZConfigurationOptions') if opts_response is not None else None
+        if options is None and opts_response is not None:options=opts_response.find('./{*}ConfigurationOptions')
+        spaces=options.find('./{*}Spaces') if options is not None else None
+        bounds=_ptz_timeout(options)
+        pan=_ptz_space(spaces,'ContinuousPanTiltVelocitySpace',text(cfg,'DefaultContinuousPanTiltVelocitySpace'),True,('XRange','YRange')) if bounds else None
+        zoom=_ptz_space(spaces,'ContinuousZoomVelocitySpace',text(cfg,'DefaultContinuousZoomVelocitySpace'),True) if bounds else None
+        rel_pan=_ptz_space(spaces,'RelativePanTiltTranslationSpace',text(cfg,'DefaultRelativePanTiltTranslationSpace'),True,('XRange','YRange'))
+        rel_zoom=_ptz_space(spaces,'RelativeZoomTranslationSpace',text(cfg,'DefaultRelativeZoomTranslationSpace'),True)
+        abs_pan=_ptz_space(spaces,'AbsolutePanTiltPositionSpace',text(cfg,'DefaultAbsolutePantTiltPositionSpace') or text(cfg,'DefaultAbsolutePanTiltPositionSpace'),None,('XRange','YRange'))
+        abs_zoom=_ptz_space(spaces,'AbsoluteZoomPositionSpace',text(cfg,'DefaultAbsoluteZoomPositionSpace'),None)
+        abs_pan=_ptz_absolute_limits(abs_pan,cfg,'PanTiltLimits',('XRange','YRange'))
+        abs_zoom=_ptz_absolute_limits(abs_zoom,cfg,'ZoomLimits',('XRange',))
+        pan_speed=_ptz_space(spaces,'PanTiltSpeedSpace')
+        zoom_speed=_ptz_space(spaces,'ZoomSpeedSpace')
+        node=None
+        try:
+            response=call('GetNode','<d:NodeToken>'+escape(node_token)+'</d:NodeToken>')
+            node=response.find('./{*}PTZNode')
+            if node is None:node=response.find('./{*}Node')
+            if node is None or node.get('token')!=node_token:raise ValueError('Unexpected ONVIF PTZ node.')
+        except (ValueError,OSError):
+            try:
+                response=call('GetNodes')
+                matches=[row for row in response if row.tag.split('}')[-1] in ('PTZNode','PTZNodes','Nodes') and row.get('token')==node_token]
+                node=matches[0] if len(matches)==1 else None
+            except (ValueError,OSError):node=None
+        presets=0;home=False;set_home=False
+        if node is not None:
+            try:presets=max(0,min(10000,int(text(node,'MaximumNumberOfPresets') or 0)))
+            except ValueError:pass
+            home=text(node,'HomeSupported').lower() in ('1','true')
+            # Absent FixedHomePosition is optional in the standard, default false.
+            set_home=home and node.get('FixedHomePosition','false').lower() in ('0','false')
+        return dict(endpoint=ptz,profile=profile,pan=pan,zoom=zoom,rel_pan=rel_pan,rel_zoom=rel_zoom,
+                    abs_pan=abs_pan,abs_zoom=abs_zoom,pan_speed=pan_speed,zoom_speed=zoom_speed,
+                    timeout=bounds,max_presets=presets,home=home,set_home=set_home)
+
+    def _ptz_context(self):
+        # Read-only verified advertisement is cached briefly for responsive hold-to-move.
+        # Bind cache to selected hardware address, device endpoint and credentials.
+        secret=hashlib.sha256(repr(self.auth).encode()).digest()
+        key=(self.link.host,getattr(self.link,'mac',''),tuple(self.device),secret)
+        now=time.monotonic()
+        with _PTZ_LOCK:
+            item=_PTZ_CACHE.get(key)
+            if item and item[0]>now:return key,item[1]
+        context=self._ptz_discover()
+        with _PTZ_LOCK:
+            for old,item in list(_PTZ_CACHE.items()):
+                if item[0]<=now:_PTZ_CACHE.pop(old,None)
+            if len(_PTZ_CACHE)>=64:_PTZ_CACHE.pop(next(iter(_PTZ_CACHE)))
+            _PTZ_CACHE[key]=(time.monotonic()+(45 if context else 10),context)
+        return key,context
+
+    def ptz(self,changes=None):
+        """Profile-specific ONVIF PTZ with bounded continuous movement and verified presets."""
+        request=_ptz_validate(changes) if changes is not None else None
+        key,context=self._ptz_context()
+        empty=dict(supported=False,pan_tilt=False,zoom=False,stop=False,presets=[],
+                   relative_pan_tilt=False,relative_zoom=False,absolute_pan_tilt=False,absolute_zoom=False,
+                   can_set_preset=False,can_remove_preset=False,home=False,can_set_home=False,
+                   status=None,maximum_presets=0,timeout_min=None,timeout_max=None)
+        if context is None:
+            if request is not None:raise ValueError('Selected camera has no verified ONVIF PTZ profile.')
+            return empty
+        pan=context['pan'];zoom=context['zoom'];timeout=context['timeout']
+        rel_pan=context['rel_pan'];rel_zoom=context['rel_zoom'];abs_pan=context['abs_pan'];abs_zoom=context['abs_zoom']
+        can_move=bool(pan or zoom or rel_pan or rel_zoom or abs_pan or abs_zoom)
+        profile='<d:ProfileToken>'+escape(context['profile'])+'</d:ProfileToken>'
+        def call(name,body=''):
+            return self.call(name,profile+body,media=context['endpoint'],namespace=PTZ)
+        def read_presets():
+            try:response=call('GetPresets')
+            except (ValueError,OSError):return None
+            rows=[];seen=set()
+            for row in response:
+                if row.tag.split('}')[-1] not in ('Preset','PTZPreset'):continue
+                token=row.get('token')
+                if not _ptz_token(token) or token in seen:return None
+                seen.add(token)
+                if len(seen)>10000:return None
+                name=text(row,'Name')[:128]
+                rows.append(dict(token=token,name=name or token))
+            return rows
+        def read_status():
+            try:response=call('GetStatus')
+            except (ValueError,OSError):return None
+            status=response.find('./{*}PTZStatus')
+            if status is None:return None
+            p=status.find('./{*}Position/{*}PanTilt');z=status.find('./{*}Position/{*}Zoom')
+            move=status.find('./{*}MoveStatus')
+            moving=None
+            if move is not None:
+                modes=[text(move,n).upper() for n in ('PanTilt','Zoom')];known=[m for m in modes if m in ('MOVING','IDLE','UNKNOWN')]
+                if 'MOVING' in known:moving=True
+                elif known and all(m=='IDLE' for m in known):moving=False
+            return dict(pan=_ptz_text_number(p.get('x')) if p is not None else None,
+                        tilt=_ptz_text_number(p.get('y')) if p is not None else None,
+                        zoom=_ptz_text_number(z.get('x')) if z is not None else None,moving=moving)
+        def speed_body():
+            if 'speed' not in request:return ''
+            entries=_ptz_speed_element(context['pan_speed'],'PanTilt',request['speed'])+_ptz_speed_element(context['zoom_speed'],'Zoom',request['speed'])
+            return '<d:Speed>'+entries+'</d:Speed>' if entries else ''
+        if request is None:
+            presets=read_presets() if context['max_presets'] else None
+            support=bool(can_move or context['home'] or presets is not None)
+            return dict(supported=support,pan_tilt=bool(pan),zoom=bool(zoom),stop=support,
+                        relative_pan_tilt=bool(rel_pan),relative_zoom=bool(rel_zoom),
+                        absolute_pan_tilt=bool(abs_pan),absolute_zoom=bool(abs_zoom),
+                        presets=presets or [],can_set_preset=presets is not None and context['max_presets']>0,
+                        can_remove_preset=presets is not None and context['max_presets']>0,
+                        home=context['home'],can_set_home=context['set_home'],status=read_status(),
+                        maximum_presets=context['max_presets'],timeout_min=timeout[0] if timeout else None,
+                        timeout_max=timeout[1] if timeout else None)
+        action=request['action']
+        try:
+            if action=='move':
+                if not timeout or not (pan or zoom):raise ValueError('Camera has no bounded continuous PTZ capability.')
+                if (request['pan'] or request['tilt']) and not pan:raise ValueError('Camera does not support continuous Pan/Tilt.')
+                if request['zoom'] and not zoom:raise ValueError('Camera does not support continuous Zoom.')
+                velocity=''
+                # Send zeros on other supported axes so a prior movement is stopped immediately.
+                if pan:
+                    x=_ptz_signed(request['pan'],pan[1][0],request['speed']);y=_ptz_signed(request['tilt'],pan[1][1],request['speed'])
+                    velocity+='<tt:PanTilt x="'+x+'" y="'+y+'" space='+quoteattr(pan[0])+'/>'
+                if zoom:
+                    x=_ptz_signed(request['zoom'],zoom[1][0],request['speed'])
+                    velocity+='<tt:Zoom x="'+x+'" space='+quoteattr(zoom[0])+'/>'
+                duration=max(timeout[0],min(timeout[1],request['timeout']))
+                call('ContinuousMove','<d:Velocity>'+velocity+'</d:Velocity><d:Timeout>PT'+_ptz_xml_number(duration)+'S</d:Timeout>')
+                return dict(ok=True,timeout=duration)
+            if action in ('relative','absolute'):
+                absolute=action=='absolute';p_space=abs_pan if absolute else rel_pan;z_space=abs_zoom if absolute else rel_zoom
+                send_pan=('pan' in request) if absolute else bool(request['pan'] or request['tilt'])
+                send_zoom=('zoom' in request) if absolute else bool(request['zoom'])
+                if send_pan and not p_space:raise ValueError('Camera does not advertise this Pan/Tilt mode.')
+                if send_zoom and not z_space:raise ValueError('Camera does not advertise this Zoom mode.')
+                def coordinate(value,bounds):
+                    return _ptz_absolute(value,bounds) if absolute else _ptz_signed(value,bounds,1.)
+                vector=''
+                if send_pan:
+                    x=coordinate(request['pan'],p_space[1][0]);y=coordinate(request['tilt'],p_space[1][1])
+                    vector+='<tt:PanTilt x="'+x+'" y="'+y+'" space='+quoteattr(p_space[0])+'/>'
+                if send_zoom:
+                    x=coordinate(request['zoom'],z_space[1][0])
+                    vector+='<tt:Zoom x="'+x+'" space='+quoteattr(z_space[0])+'/>'
+                tag='Position' if absolute else 'Translation'
+                call('AbsoluteMove' if absolute else 'RelativeMove','<d:'+tag+'>'+vector+'</d:'+tag+'>'+speed_body())
+                return dict(ok=True)
+            if action=='stop':
+                # With no axis flags the standard stops every movement of this profile.
+                body=''
+                if 'pan_tilt' in request or 'zoom' in request:
+                    body='<d:PanTilt>'+('true' if request.get('pan_tilt',False) else 'false')+'</d:PanTilt>'
+                    body+='<d:Zoom>'+('true' if request.get('zoom',False) else 'false')+'</d:Zoom>'
+                if not can_move and not context['home'] and not context['max_presets']:
+                    raise ValueError('Camera has no verified PTZ movement capability.')
+                call('Stop',body)
+            elif action in ('goto_preset','set_preset','remove_preset'):
+                if not context['max_presets']:raise ValueError('Camera does not advertise PTZ presets.')
+                presets=read_presets()
+                if presets is None:raise ValueError('PTZ presets unavailable. Reload the camera settings.')
+                token=request.get('token');found={item['token'] for item in presets}
+                if token is not None and token not in found:raise ValueError('Unknown PTZ preset token.')
+                token_xml='<d:PresetToken>'+escape(token)+'</d:PresetToken>' if token is not None else ''
+                if action=='goto_preset':call('GotoPreset',token_xml+speed_body())
+                elif action=='remove_preset':call('RemovePreset',token_xml)
+                else:
+                    if token is None and len(presets)>=context['max_presets']:raise ValueError('Camera preset capacity reached.')
+                    response=call('SetPreset','<d:PresetName>'+escape(request['name'])+'</d:PresetName>'+token_xml)
+                    saved=text(response,'PresetToken')
+                    if not _ptz_token(saved):raise ValueError('Camera did not return a valid preset token. Reload presets.')
+                    return dict(ok=True,token=saved)
+            elif action=='goto_home':
+                if not context['home']:raise ValueError('Camera does not advertise a home position.')
+                call('GotoHomePosition',speed_body())
+            elif action=='set_home':
+                if not context['set_home']:raise ValueError('Camera home position is not adjustable.')
+                call('SetHomePosition')
+            return dict(ok=True)
+        except (ValueError,OSError):
+            # Never retry an actuation; rediscover on the next explicit request.
+            with _PTZ_LOCK:_PTZ_CACHE.pop(key,None)
+            raise
 
     def osd(self,changes=None):
         """Native camera Media1 OSD, scoped to the selected Main source config.

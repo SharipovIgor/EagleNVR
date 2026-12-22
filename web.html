@@ -25,7 +25,7 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 </head><body>
 <header class="topbar"><div class="brand"><img class="e-logo" src="/eagle.svg" width="49" height="49" alt=""><div><h1>Eagle AI NVR</h1><small>VIDEO MANAGEMENT</small></div></div><nav class="nav" aria-label="Main menu"><button data-page="home" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v11H3z M9 21v-7h6v7"/></svg>Home</button><button data-page="live" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>Monitor</button><button data-page="camera" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/></svg>Device Manager</button><button data-page="settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/></svg>Settings</button><button data-page="system" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M19 5l-3 3M8 16l-3 3"/></svg>System Config</button><button data-page="health" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Diagnostics</button><button data-page="account" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3"/></svg>Users &amp; Permissions</button><button data-page="security" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 6v6c0 5-4 8-9 10-5-2-9-5-9-10V6z"/><path d="m8 12 3 3 5-6"/></svg>Security Center</button><button data-page="playback" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M28 16a12 12 0 1 1-4-9M28 3v8h-8M13 10l9 6-9 6z"/></svg>Playback</button><button data-page="events" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3v5M16 24v5M3 16h5M24 16h5M7 7l4 4M21 21l4 4M7 25l4-4M21 11l4-4"/><circle cx="16" cy="16" r="5"/></svg>AI Events</button><button data-page="storage" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 5h24v9H4zm0 13h24v9H4zM8 9.5h2m4 0h1m-7 13h2m4 0h1m6-13h3m-3 13h3"/></svg>Recording</button><button data-page="ai" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 8h16v16H8zM12 12h8v8h-8zM12 3v5m8-5v5M12 24v5m8-5v5M3 12h5m-5 8h5m16-8h5m-5 8h5"/></svg>AI Settings</button><button data-page="backup" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 28V12m-6 6 6-6 6 6M9 23H7a6 6 0 0 1-1-12 10 10 0 0 1 19-1 7 7 0 0 1 0 13h-2"/></svg>Backup & Restore</button></nav><div class="top-right">
 <button id="installApp" type="button" title="Install app" aria-label="Install app"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15v5h14v-5M12 3v12m-4-4 4 4 4-4"/></svg><span>Install app</span></button>
-<span id="onlineCount" class="top-count">Checking channels</span>
+
 <time id="systemClock" class="clock"><strong id="headerTime"></strong><span id="headerDate"></span></time>
 <div id="userArea">
 <button type="button" id="userCenter" aria-label="User Center" aria-expanded="false" aria-controls="userMenu" disabled>
@@ -147,7 +147,21 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <button id="captureFrame" title="Save current preview frame" aria-label="Snapshot"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg><span>Snapshot</span></button>
 <button id="fullScreen" aria-pressed="false" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg><span id="screenText">Full screen</span></button>
 </div></div></div>
-<aside id="channelsPane" aria-label="Device channels"><div class="select-tools"><button id="selectAll">Select all</button><button id="clearAll">Clear</button><small id="checkedCount">0 selected</small></div><div id="list" tabindex="0" role="group" aria-label="Scrollable camera list"></div><p id="signalHelp" class="signal-help" hidden></p></aside></div>
+<aside id="channelsPane" aria-label="Device channels"><div class="select-tools"><button id="selectAll">Select all</button><button id="clearAll">Clear</button><small id="checkedCount">0 selected</small></div><div id="list" tabindex="0" role="group" aria-label="Scrollable camera list"></div><p id="signalHelp" class="signal-help" hidden></p>
+<section id="ptzPanel" class="ptz-panel" aria-label="PTZ camera controls">
+<div class="ptz-heading"><strong>PTZ</strong><small id="ptzTarget">Select camera</small></div>
+<p id="ptzStatus" role="status" class="ptz-status">Select a camera.</p>
+<div class="ptz-pad" role="group" aria-label="Pan and tilt">
+<button type="button" data-ptz-move="-1,1,0" aria-label="Pan left and tilt up" disabled>↖</button><button type="button" data-ptz-move="0,1,0" aria-label="Tilt up" disabled>↑</button><button type="button" data-ptz-move="1,1,0" aria-label="Pan right and tilt up" disabled>↗</button>
+<button type="button" data-ptz-move="-1,0,0" aria-label="Pan left" disabled>←</button><button type="button" id="ptzStop" aria-label="Stop PTZ" title="Stop" disabled>■</button><button type="button" data-ptz-move="1,0,0" aria-label="Pan right" disabled>→</button>
+<button type="button" data-ptz-move="-1,-1,0" aria-label="Pan left and tilt down" disabled>↙</button><button type="button" data-ptz-move="0,-1,0" aria-label="Tilt down" disabled>↓</button><button type="button" data-ptz-move="1,-1,0" aria-label="Pan right and tilt down" disabled>↘</button>
+</div>
+<div class="ptz-zoom" role="group" aria-label="Optical zoom"><button type="button" data-ptz-move="0,0,-1" aria-label="Zoom out" disabled>−</button><span>Zoom</span><button type="button" data-ptz-move="0,0,1" aria-label="Zoom in" disabled>+</button></div>
+<label class="ptz-speed">Speed <input id="ptzSpeed" type="range" min="10" max="100" step="10" value="50" aria-label="PTZ speed" disabled><output id="ptzSpeedValue">50%</output></label>
+<details id="ptzPosition" hidden><summary>Absolute position</summary>
+<div class="ptz-position-fields"><label>Pan<input id="ptzPan" type="number" min="-1" max="1" step=".1" value="0"></label><label>Tilt<input id="ptzTilt" type="number" min="-1" max="1" step=".1" value="0"></label><label>Zoom<input id="ptzAbsZoom" type="number" min="-1" max="1" step=".1" value="0"></label></div><button type="button" id="ptzPositionGo" disabled>Go to position</button></details>
+<details id="ptzPresets" hidden><summary>Presets &amp; home</summary><select id="ptzPreset" aria-label="PTZ preset"><option value="">Select preset</option></select><div class="ptz-preset-actions"><button type="button" id="ptzGo" disabled>Go</button><button type="button" id="ptzRemove" disabled>Delete</button></div><input id="ptzPresetName" aria-label="Preset name" maxlength="64" placeholder="Preset name"><button type="button" id="ptzSet" disabled>Save preset</button><div class="ptz-preset-actions"><button type="button" id="ptzHome" disabled>Home</button><button type="button" id="ptzSetHome" disabled>Set home</button></div></details>
+</section></aside></div>
 </section>
 <section id="page-camera" class="page" hidden><div class="page-head"><div><h2>Camera configuration</h2><p>Manage registered channels and camera parameters</p></div></div>
 <div class="panel">
@@ -419,6 +433,7 @@ function render(){
   if(selected){$('configCameraName').textContent=channelName(selected)+' · '+cameras[selected];$('selectionNote').hidden=true}
   renderTables();renderReference();
   $('signalHelp').hidden=true;
+  if(page==='live')ptzRefresh();
 }
 let signalHealthBusy=false;
 async function refreshSignalHealth(){
@@ -438,12 +453,131 @@ function markLayout(){
     b.setAttribute('aria-pressed',String(layout===b.dataset.layout));
   }
 }
+/* PTZ controls always target the focused, enabled camera. A hold renews a
+   short, time-bounded move; release queues STOP after any in-flight move. */
+let ptzTarget='',ptzCaps=null,ptzRequestId=0,ptzHold=null,ptzQueue=Promise.resolve(),ptzBusy=false;
+const ptzCache=new Map(),ptzButtons=Array.from(document.querySelectorAll('[data-ptz-move]'));
+function ptzEnqueue(n,data){
+ const task=ptzQueue.catch(()=>{}).then(()=>api('/api/'+n+'/ptz',data));
+ ptzQueue=task.catch(()=>{});return task;
+}
+function ptzMoveVector(button){return button.dataset.ptzMove.split(',').map(Number)}
+function ptzDraw(){
+ $('ptzPanel').hidden=currentRole==='viewer';
+ $('ptzTarget').textContent=ptzTarget?channelName(ptzTarget):'Select camera';
+ const c=ptzCaps,allowed=!!c?.supported;
+ for(const b of ptzButtons){
+  const [p,t,z]=ptzMoveVector(b);
+  b.disabled=!allowed||!((p||t)?(c.pan_tilt||c.relative_pan_tilt):z?(c.zoom||c.relative_zoom):false)||ptzBusy;
+ }
+ $('ptzStop').disabled=!allowed||!c.stop;
+ $('ptzSpeed').disabled=!allowed||!(c.pan_tilt||c.zoom||c.relative_pan_tilt||c.relative_zoom||c.absolute_pan_tilt||c.absolute_zoom);
+ $('ptzPosition').hidden=!allowed||!(c.absolute_pan_tilt||c.absolute_zoom);
+ $('ptzPan').disabled=$('ptzTilt').disabled=!allowed||!c.absolute_pan_tilt||ptzBusy;
+ $('ptzAbsZoom').disabled=!allowed||!c.absolute_zoom||ptzBusy;
+ $('ptzPositionGo').disabled=!allowed||!(c.absolute_pan_tilt||c.absolute_zoom)||ptzBusy;
+ const presets=$('ptzPreset'),prior=presets.value;presets.replaceChildren(new Option('Select preset',''));
+ for(const p of c?.presets||[])presets.add(new Option(p.name||p.token,p.token));
+ if((c?.presets||[]).some(p=>p.token===prior))presets.value=prior;
+ $('ptzPresets').hidden=!allowed||!(c.presets?.length||c.can_set_preset||c.home||c.can_set_home);
+ $('ptzGo').disabled=!allowed||!presets.value||ptzBusy;
+ $('ptzRemove').disabled=!allowed||!c.can_remove_preset||!presets.value||ptzBusy;
+ $('ptzSet').disabled=!allowed||!c.can_set_preset||ptzBusy;
+ $('ptzHome').disabled=!allowed||!c.home||ptzBusy;
+ $('ptzSetHome').disabled=!allowed||!c.can_set_home||ptzBusy;
+}
+function ptzEnd(){
+ const hold=ptzHold;if(!hold)return;
+ ptzHold=null;clearInterval(hold.timer);hold.button.classList.remove('ptz-pressed');
+ ptzEnqueue(hold.camera,{action:'stop'}).catch(e=>{if(ptzTarget===hold.camera)$('ptzStatus').textContent='Stop not confirmed · movement timeout applies'});
+}
+function ptzDeactivate(){
+ ptzEnd();ptzTarget='';ptzCaps=null;ptzRefresh.loading='';++ptzRequestId;
+ if(page==='live'){$('ptzStatus').textContent='Select a camera.';ptzDraw()}
+}
+async function ptzRefresh(force=false){
+ if(page!=='live'||currentRole==='viewer'||document.querySelector('.shell').classList.contains('closedChannels')){
+  ptzDeactivate();return;
+ }
+ const n=selected&&checked.has(selected)&&Object.prototype.hasOwnProperty.call(cameras,selected)&&!stats[selected]?.paused?selected:'';
+ if(!n){ptzDeactivate();return}
+ if(n!==ptzTarget){ptzEnd();ptzTarget=n;ptzCaps=null;ptzRefresh.loading='';ptzDraw()}
+ if(ptzHold&&!force)return;
+ const cached=ptzCache.get(n);
+ if(!force&&cached&&Date.now()-cached.at<300000){
+  if(ptzCaps===cached.cap)return;ptzCaps=cached.cap;$('ptzStatus').textContent=ptzCaps.supported?(ptzCaps.pan_tilt||ptzCaps.zoom?'Ready · hold to move':ptzCaps.relative_pan_tilt||ptzCaps.relative_zoom?'Ready · tap to move':'PTZ position and presets ready'):ptzCaps.reason||'Camera does not support PTZ';ptzDraw();return;
+ }
+ if(!force&&ptzCaps===null&&ptzRefresh.loading===n)return;
+ const id=++ptzRequestId;ptzRefresh.loading=n;ptzCaps=null;ptzDraw();$('ptzStatus').textContent='Checking PTZ…';
+ try{
+  const c=await api('/api/'+n+'/ptz');if(id!==ptzRequestId||ptzTarget!==n)return;
+  ptzCache.set(n,{at:Date.now(),cap:c});ptzCaps=c;
+  $('ptzStatus').textContent=c.supported?(c.pan_tilt||c.zoom?'Ready · hold to move':c.relative_pan_tilt||c.relative_zoom?'Ready · tap to move':'PTZ position and presets ready'):c.reason||'Camera does not support PTZ';ptzDraw();
+ }catch(e){if(id===ptzRequestId){ptzCaps=null;$('ptzStatus').textContent=e.message;ptzDraw()}}
+ finally{if(id===ptzRequestId)ptzRefresh.loading=''}
+}
+function ptzStart(button){
+ if(button.disabled||!ptzTarget||!ptzCaps?.supported)return;
+ ptzEnd();const [pan,tilt,zoom]=ptzMoveVector(button);
+ const continuous=(pan||tilt)?ptzCaps.pan_tilt:ptzCaps.zoom;
+ if(!continuous){
+  const speed=Number($('ptzSpeed').value)/100,step=.06+speed*.14,data={speed};
+  if(pan||tilt){data.pan=pan*step;data.tilt=tilt*step}
+  if(zoom)data.zoom=zoom*step;
+  ptzAction('relative',data);return;
+ }
+ const hold={camera:ptzTarget,button,pending:false,timer:null};ptzHold=hold;button.classList.add('ptz-pressed');
+ const pulse=async()=>{
+  if(ptzHold!==hold||hold.pending)return;hold.pending=true;
+  try{await ptzEnqueue(hold.camera,{action:'move',pan,tilt,zoom,speed:Number($('ptzSpeed').value)/100,timeout:.8})}
+  catch(e){if(ptzHold===hold){$('ptzStatus').textContent=e.message;ptzEnd()}}
+  finally{hold.pending=false}
+ };
+ pulse();hold.timer=setInterval(pulse,400);
+}
+function ptzStopNow(){
+ if(ptzHold){ptzEnd();return}
+ if(ptzTarget&&ptzCaps?.stop)ptzEnqueue(ptzTarget,{action:'stop'}).catch(e=>$('ptzStatus').textContent=e.message);
+}
+for(const b of ptzButtons){
+ b.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();b.setPointerCapture(e.pointerId);ptzStart(b)};
+ b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{if(ptzHold?.button===b)ptzEnd()};
+ b.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();if(!e.repeat)ptzStart(b)}};
+ b.onkeyup=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();if(ptzHold?.button===b)ptzEnd()}};
+ b.onblur=()=>{if(ptzHold?.button===b)ptzEnd()};
+}
+$('ptzStop').onclick=ptzStopNow;
+$('ptzSpeed').oninput=()=>{$('ptzSpeedValue').textContent=$('ptzSpeed').value+'%'};
+$('ptzPreset').onchange=ptzDraw;
+async function ptzAction(action,data={}){
+ const n=ptzTarget;if(!n||!ptzCaps?.supported||ptzBusy)return;
+ ptzEnd();ptzBusy=true;ptzDraw();
+ try{await ptzEnqueue(n,{action,...data});if(ptzTarget===n){$('ptzStatus').textContent='PTZ command accepted';if(['set_preset','remove_preset','set_home'].includes(action))await ptzRefresh(true)}}
+ catch(e){if(ptzTarget===n)$('ptzStatus').textContent=e.message}
+ finally{ptzBusy=false;ptzDraw()}
+}
+$('ptzGo').onclick=()=>ptzAction('goto_preset',{token:$('ptzPreset').value,speed:Number($('ptzSpeed').value)/100});
+$('ptzSet').onclick=()=>{const name=$('ptzPresetName').value.trim();if(name)ptzAction('set_preset',{name})};
+$('ptzRemove').onclick=()=>{if($('ptzPreset').value&&confirm('Delete selected camera preset?'))ptzAction('remove_preset',{token:$('ptzPreset').value})};
+$('ptzHome').onclick=()=>ptzAction('goto_home',{speed:Number($('ptzSpeed').value)/100});
+$('ptzSetHome').onclick=()=>{if(confirm('Save current camera position as Home?'))ptzAction('set_home')};
+$('ptzPositionGo').onclick=()=>{
+ const data={speed:Number($('ptzSpeed').value)/100};
+ if(ptzCaps?.absolute_pan_tilt){data.pan=Number($('ptzPan').value);data.tilt=Number($('ptzTilt').value)}
+ if(ptzCaps?.absolute_zoom)data.zoom=Number($('ptzAbsZoom').value);
+ if(Object.entries(data).some(([key,v])=>key!=='speed'&&(!Number.isFinite(v)||v< -1||v>1))){$('ptzStatus').textContent='Enter a position between −1 and +1.';return}
+ ptzAction('absolute',data);
+};
+window.addEventListener('blur',ptzEnd);window.addEventListener('pagehide',ptzEnd);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)ptzEnd()});
+
 function initChannels(user){
   const channelsKey='channels.'+user+(matchMedia('(max-width:760px)').matches?'.mobile':'.desktop');
   function channels(on){
     document.querySelector('.shell').classList.toggle('closedChannels',!on);
     $('openChannels').classList.toggle('active',on);
     $('openChannels').setAttribute('aria-expanded',String(on));
+    if(!on)ptzDeactivate();else if(page==='live')ptzRefresh();
     try{localStorage.setItem(channelsKey,on?'open':'closed')}catch{}
   }
   let saved;try{saved=localStorage.getItem(channelsKey)}catch{}
@@ -1018,7 +1152,7 @@ function renderTables(){
   }
   const count=Object.keys(cameras).length,enabledCount=monitorNames(cameras,stats).length,known=Object.keys(cameras).every(n=>Object.prototype.hasOwnProperty.call(stats,n));$('registeredCount').textContent=count+' registered channels';
   $('eCount').textContent=known?enabledCount:'—';
-  $('metricRegistered').textContent=count;$('metricOnline').textContent=online;$('metricStreams').textContent=streams;$('metricRate').textContent=(total/1000).toFixed(2)+' Mbps';$('onlineCount').textContent=known?online+'/'+enabledCount+' receiving':'Checking channels';$('liveSummary').textContent=chosenNames().length+' selected · '+online+' channels receiving video';
+  $('metricRegistered').textContent=count;$('metricOnline').textContent=online;$('metricStreams').textContent=streams;$('metricRate').textContent=(total/1000).toFixed(2)+' Mbps';$('liveSummary').textContent=chosenNames().length+' selected · '+online+' channels receiving video';
 }
 const settingsPages=['camera','system','storage','ai','account','security','backup'];
 let settingsTabPage='settings',settingsCameraTab='registration',settingsCameraName='',settingsSecurityView='checks';
@@ -1043,6 +1177,7 @@ function showPage(name,view){
   if(['settings','account','security','system','storage','ai','backup'].includes(name)&&currentRole!=='admin')return;
   if(['events','playback'].includes(name)&&currentRole==='viewer')return;
   if(page!==name){
+    if(page==='live')ptzDeactivate();
     if(page==='camera'){settingsCameraTab=configTab;settingsCameraName=selected}
     if(page==='security')settingsSecurityView=maintenanceView;
     Eagle.leave(page);
@@ -1071,7 +1206,7 @@ function showPage(name,view){
     b.onclick=()=>openSettingsSection(b.dataset.workspace);
   }
   Eagle.enter(name);
-  if(name==='live')buildGrid(selected);else {stopGrid();tiles.clear();setExpanded(false);if(name==='camera')showConfig(configTab);if(name==='system'&&networkTab==='general'){loadPanel();readHostNetwork();GatewaySSH.settings()}if(name==='account'){closeUserEditor();window.scrollTo(0,0);loadPanel();loadUsers();GatewaySSH.keys()}if(name==='security')maintenance(view||maintenanceView)}
+  if(name==='live'){buildGrid(selected);ptzRefresh()}else {stopGrid();tiles.clear();setExpanded(false);if(name==='camera')showConfig(configTab);if(name==='system'&&networkTab==='general'){loadPanel();readHostNetwork();GatewaySSH.settings()}if(name==='account'){closeUserEditor();window.scrollTo(0,0);loadPanel();loadUsers();GatewaySSH.keys()}if(name==='security')maintenance(view||maintenanceView)}
 }
 function showConfig(name){
   if(name==='streams'){showPage('system','rtsp');return}

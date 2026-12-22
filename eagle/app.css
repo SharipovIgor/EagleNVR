@@ -638,3 +638,26 @@ body[data-screen=live] .monitor-body #channelsPane{display:flex;flex-direction:c
    including when the configured NVR name label is empty. */
 #videoGrid .tile-head .tile-actions{margin-left:auto;justify-content:flex-end;flex-shrink:0}
 #videoGrid .tile-head .tile-actions button{flex-shrink:0}
+
+/* Compact PTZ control block at the bottom of the channel card. */
+#ptzPanel{flex:none;margin-top:10px;padding:10px 6px 5px;border-top:1px solid var(--line);min-width:0}
+#ptzPanel[hidden]{display:none!important}
+.ptz-heading{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px}
+.ptz-heading strong{font-size:14px}.ptz-heading small{color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ptz-status{font-size:11px;color:var(--muted);min-height:15px;margin:4px 0 8px;overflow-wrap:anywhere}
+.ptz-pad{width:min(128px,100%);aspect-ratio:1;margin:0 auto 7px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:4px}
+.ptz-pad button,.ptz-zoom button{display:grid;place-items:center;padding:0;min-width:0;min-height:30px;border-radius:10px;font-size:18px;color:#1c5da9;touch-action:none;user-select:none}
+.ptz-pad #ptzStop{font-size:14px;color:#ad3441}
+.ptz-pad button:disabled,.ptz-zoom button:disabled{color:#8995a5;background:#f3f5f8;opacity:.63}
+.ptz-pad button.ptz-pressed,.ptz-zoom button.ptz-pressed{background:#176bd7;color:white;border-color:#176bd7}
+.ptz-zoom{display:grid;grid-template-columns:36px minmax(0,1fr) 36px;gap:5px;align-items:center;text-align:center;font-size:12px}
+.ptz-speed{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px;align-items:center;margin-top:8px;font-size:11px;white-space:nowrap}
+.ptz-speed input{min-width:0;width:100%;margin:0}
+#ptzPresets{font-size:12px;margin-top:10px;max-height:172px;overflow:auto;scrollbar-width:none}
+#ptzPresets::-webkit-scrollbar{display:none}#ptzPresets summary{cursor:pointer;font-weight:600}
+#ptzPresets select,#ptzPresets input,#ptzSet{width:100%;margin-top:5px;font-size:12px}
+.ptz-preset-actions{display:flex;gap:5px;margin-top:5px}.ptz-preset-actions button{flex:1;min-width:0;padding:5px 6px;font-size:12px}
+@media(max-width:760px){body[data-screen=live] .shell:not(.closedChannels) .monitor-body #channelsPane{max-height:none}#channelsPane #list{max-height:30dvh}.ptz-pad{width:145px}.ptz-zoom{max-width:175px;margin:auto}.ptz-speed{max-width:220px;margin-inline:auto}}
+@media(max-height:650px) and (min-width:761px){body[data-screen=live] .monitor-body #channelsPane{max-height:none;align-self:start}#channelsPane #list{max-height:25dvh}}
+
+#ptzPosition{font-size:12px;margin-top:8px}#ptzPosition summary{cursor:pointer;font-weight:600}.ptz-position-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:5px}.ptz-position-fields label{font-size:11px;min-width:0}.ptz-position-fields input{width:100%;min-width:0;padding:4px;font-size:12px}#ptzPositionGo{width:100%;margin-top:5px;padding:5px;font-size:12px}

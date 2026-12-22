@@ -77,7 +77,7 @@ test('System overview counts enabled channels and shows only the actual daily AI
  assert.match(html,/id="eCount"/);assert.match(html,/id="eEventsBox" hidden/);assert.match(html,/id="eEventsToday">—<\/strong><span>AI Events today/);
  for(const id of ['eOnline','eRecBox','eRecording','eAiBox','eDetect']){assert.doesNotMatch(html,new RegExp('id="'+id+'"'));assert.doesNotMatch(src,new RegExp("el\('"+id+"'\)"))}
  assert.match(html,/enabledCount=monitorNames\(cameras,stats\)\.length/);
- assert.match(html,/online\+'\/'\+enabledCount\+' receiving'/);
+ assert.doesNotMatch(html,/id="onlineCount"/);assert.doesNotMatch(html,/\$\('onlineCount'\)/);
  assert.match(src,/el\('eEventsBox'\)\.hidden=r==='viewer'/);
  assert.match(src,/run===id&&page==='home'&&!document\.hidden&&currentRole!=='viewer'/);
  assert.match(src,/homeEventLast<60000/);
@@ -133,4 +133,13 @@ test('Camera time uses one clear sync status and daily managed sync',()=>{
  assert.match(html,/Eagle-managed sync · every 24 hours/);
  assert.doesNotMatch(html,/Sync with browser \(NTP off\)|Eagle-managed sync \(every 5 min\)/);
  assert.match(html,/if\(r.mode==='managed'\)parts.push/);
+});
+
+test('PTZ panel exposes bounded movement, stop, position and preset controls',()=>{
+ assert.match(html,/id="ptzPanel"/);assert.equal((html.match(/data-ptz-move="[^"]+"/g)||[]).length,10);
+ assert.match(html,/id="ptzStop"/);assert.match(html,/id="ptzPosition"/);assert.match(html,/id="ptzPresets"/);
+ assert.match(html,/timeout:\.8/);assert.match(html,/onpointerup=b.onpointercancel=b.onlostpointercapture/);
+ assert.match(html,/window.addEventListener\('blur',ptzEnd\)/);assert.match(html,/visibilitychange[^\n]*ptzEnd/);
+ assert.match(html,/ptzEnqueue\(hold.camera,\{action:'stop'\}\)/);assert.match(html,/if\(page==='live'\)ptzDeactivate\(\)/);
+ assert.match(html,/c.pan_tilt\|\|c.relative_pan_tilt/);assert.match(html,/ptzAction\('relative',data\)/);assert.match(html,/ptzAction\('absolute',data\)/);
 });
