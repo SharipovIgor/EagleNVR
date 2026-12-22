@@ -33,3 +33,8 @@ test('Desktop event list matches the player panel height and scrolls internally'
  assert.match(layout,/#page-events \.event-table-column>\.ev-table\{flex:1 1 0;min-height:0;max-height:none;overflow:auto\}/);
  assert.match(layout,/#page-events \.event-page-controls\{flex:0 0 auto\}/);
 });
+
+test('AI search and calendar controls align to the right above the event table',()=>{
+ assert.match(layout,/#page-events \.event-search-toolbar\{justify-content:flex-end;margin-inline-start:auto;width:max-content;max-width:100%\}/);
+ assert.match(layout,/#page-events \.event-search-toolbar>\.bar\{justify-content:flex-end;flex-wrap:wrap;margin:0\}/);
+});
