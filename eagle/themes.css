@@ -6,9 +6,9 @@ html[data-theme=liquid]{
  color-scheme:dark;
  --bg:#081b31;--text:#f5f5f5;--muted:#b7cde2;--accent:#82dcff;--blue:#82dcff;--active:#145681;--night:#061321;--teal:#79e9de;--good:#80e4b5;--warn:#ffd394;--bad:#ff9aa7;
  --line:#82dcff42;--e-ink:var(--text);--e-secondary:var(--muted);
- --panel:linear-gradient(145deg,rgba(15,65,120,.25),rgba(3,20,50,.40));
+ --panel:linear-gradient(145deg,rgba(255,255,255,.13),rgba(0,0,0,.16));
  --surface:rgba(12,39,71,.62);--theme-control:rgba(8,33,64,.58);--theme-hover:rgba(53,125,183,.32);--theme-selected:rgba(37,112,168,.58);--theme-soft:rgba(10,39,71,.78);--theme-header:rgba(8,28,53,.58);
- --glass-edge:rgba(130,220,255,.74);--glass-clear:linear-gradient(145deg,rgba(15,65,120,.25),rgba(3,20,50,.40));--glass-regular:linear-gradient(145deg,rgba(16,55,93,.60),rgba(3,20,50,.71));
+ --glass-edge:rgba(215,240,255,.73);--glass-clear:linear-gradient(145deg,rgba(255,255,255,.13),rgba(0,0,0,.16));--glass-regular:linear-gradient(145deg,rgba(255,255,255,.11),rgba(0,0,0,.27));
  --elevated:0 0 12px #00beff27,inset 0 1px 1px #c2f0ff75,inset 0 0 18px #50b4ff20,0 8px 22px #0005;
 }
 :root:is([data-theme=dark],[data-theme=liquid]) body{background:var(--bg);color:var(--text)}
@@ -40,7 +40,7 @@ html[data-theme=liquid]{
 :root[data-theme=dark] :is(.primary,button.primary){background:#176bd7;border-color:#367fea;color:white}
 :root[data-theme=dark] :is(.calendar-days button:not(.active),.calendar-days button:not(.active):hover){color:var(--text)}
 :root[data-theme=liquid] :is(.panel,.pro-card,.e-box,.metric,.e-tile,.ev-table,.ev-preview,.pb-left,.pb-side,.nvr-nav,.workspace.settings-mode>#nvrSettings,dialog,#userMenu,.date-popover,#channelsPane){border-radius:21px;border:1px solid var(--glass-edge);box-shadow:var(--elevated)}
-:root[data-theme=liquid] :is(.e-tile>span,.avatar){background:linear-gradient(145deg,#4187ba40,#0d345d44);border:1px solid #82dcff74;color:#b9ecff;box-shadow:inset 0 1px 0 #c8f5ff75,0 2px 5px #05152965}
+:root[data-theme=liquid] :is(.e-tile>span,.avatar){background:linear-gradient(145deg,#ffffff23,#00000024);border:1px solid #82dcff74;color:#b9ecff;box-shadow:inset 0 1px 0 #c8f5ff75,0 2px 5px #05152965}
 :root[data-theme=liquid] .topbar{background:var(--theme-header);border-bottom:1px solid #82dcff70;box-shadow:0 3px 18px #008edf26;color:var(--text)}
 :root[data-theme=liquid] :is(.topbar .brand h1,.topbar .brand small,.topbar .clock,.topbar #signedName,.topbar #signedRole,.topbar #headerDate,.topbar #headerTime){color:var(--text)}
 :root[data-theme=liquid] .brand .e-logo{background:transparent;border-radius:13px;padding:3px;box-shadow:none}
@@ -69,7 +69,7 @@ html[data-theme=liquid]{
 .theme-preview{display:grid;grid-template-rows:13px 1fr;gap:5px;height:78px;border-radius:9px;padding:6px;overflow:hidden;background:#e9eff6;border:1px solid #c7d3e0}
 .theme-preview i{background:#243a55;border-radius:4px}.theme-preview b{display:grid;grid-template-columns:24% 1fr;gap:5px}.theme-preview b:before,.theme-preview b:after{content:'';border-radius:5px;background:#fff;border:1px solid #dce3ed}
 .theme-preview.dark{background:#101925;border-color:#45556b}.theme-preview.dark i{background:#2c4057}.theme-preview.dark b:before,.theme-preview.dark b:after{background:#1c2b3d;border-color:#3a4b60}
-.theme-preview.liquid{background:linear-gradient(145deg,#145b8e,#07172b);border-color:#82dcff80}.theme-preview.liquid i,.theme-preview.liquid b:before,.theme-preview.liquid b:after{background:linear-gradient(145deg,#0f417840,#03143266);border:1px solid #82dcffb0;box-shadow:inset 0 1px #9ceaff77,0 0 6px #00beff55}
+.theme-preview.liquid{background:linear-gradient(145deg,#145b8e,#07172b);border-color:#82dcff80}.theme-preview.liquid i,.theme-preview.liquid b:before,.theme-preview.liquid b:after{background:linear-gradient(145deg,#ffffff21,#00000029);border:1px solid #d7f0ffb0;box-shadow:inset 0 1px #9ceaff77,0 0 6px #00beff55}
 .theme-preview.system{background:linear-gradient(90deg,#edf2f8 50%,#172435 50%)}.theme-preview.system b:after{background:#22374a;border-color:#466078}
 @media(max-width:480px){.theme-grid{gap:9px}.theme-choice{padding:8px}}
 /* Strong selected indicator and final overrides for legacy high-specificity cards. */
@@ -131,7 +131,7 @@ html[data-theme=liquid]{
  box-shadow:0 0 13px #00beff30,inset 0 1px 1px #b4edff9c,inset 0 0 22px #50b4ff24,0 9px 24px #0006;color:var(--text);
 }
 :root[data-theme=liquid] :is(button.e-tile,button.settings-tile,button.home-tile):not(:disabled):hover{
- background:linear-gradient(145deg,#2c6ba65e,#08294f80)!important;border-color:#b7efff!important;box-shadow:0 0 18px #00beff55,inset 0 1px 1px #e2fcffbe,0 8px 22px #0006;color:#fff;
+ background:linear-gradient(145deg,#ffffff33,#00000024)!important;border-color:#b7efff!important;box-shadow:0 0 18px #00beff55,inset 0 1px 1px #e2fcffbe,0 8px 22px #0006;color:#fff;
 }
 :root[data-theme=liquid] :is(.panel,.pro-card,.e-box,.metric,.home-group,.ev-table,.ev-preview,.pb-left,.pb-side,.nvr-nav,.workspace.settings-mode>#nvrSettings,#channelsPane,.camera-settings-card,.network-iface-card,.rec-card){
  background:var(--glass-regular);border-color:var(--glass-edge);box-shadow:var(--elevated);color:var(--text);
@@ -160,4 +160,15 @@ html[data-theme=liquid]{
  :root[data-theme=liquid] :is(#userMenu,.date-popover,dialog,.topbar){background:#10243b!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
  :root[data-theme=liquid] :is(button.e-tile,button.settings-tile,button.home-tile){background:#142d49!important}
  :root[data-theme=liquid] :is(.panel,.pro-card,.e-box){background:#142d49}
+}
+
+/* Neutral frosted glass samples its surrounding wallpaper. The blue comes
+   from the background, not an opaque blue or white painted tile. */
+@supports ((-webkit-backdrop-filter:blur(8px)) or (backdrop-filter:blur(8px))){
+ :root[data-theme=liquid] body:is([data-screen=home],[data-screen=settings]) :is(button.e-tile,button.settings-tile,button.home-tile){
+  -webkit-backdrop-filter:blur(12px) saturate(125%);backdrop-filter:blur(12px) saturate(125%);
+ }
+}
+@media(prefers-reduced-transparency:reduce){
+ :root[data-theme=liquid] body:is([data-screen=home],[data-screen=settings]) :is(button.e-tile,button.settings-tile,button.home-tile){-webkit-backdrop-filter:none;backdrop-filter:none}
 }
