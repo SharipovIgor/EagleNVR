@@ -39,14 +39,10 @@ const EagleWorkspaces=(()=>{
    const events=$('page-events'), head=events.querySelector('.page-head'), tabs=make('div','','pro-tabs');
    const search=button('Smart Search',()=>{},'active');search.setAttribute('aria-current','page');
    const library=button('Recognition Library',()=>$('evLibrary').click());library.dataset.proAdmin='';
-   const rules=button('Detection Rules',()=>showPage('ai','ai-workspace'));rules.dataset.proAdmin='';
-   tabs.append(search,library,rules);head.before(tabs);
+   tabs.append(search,library);head.before(tabs);
    const aiTitle=head.querySelector('h2');if(aiTitle)aiTitle.textContent='Smart Search';
    const libraryTitle=$('evLibraryDialog')?.querySelector('h2');if(libraryTitle)libraryTitle.textContent='Recognition Library';
    const storage=$('page-storage');if(storage){
-      const aiTabs=make('div','','pro-tabs');aiTabs.id='proAiTabs';aiTabs.hidden=true;
-      aiTabs.append(button('Smart Search',()=>showPage('events')),button('Recognition Library',()=>{showPage('events');$('evLibrary').click()}),button('Detection Rules',()=>{},'active'));
-      storage.prepend(aiTabs);
       const tabs=make('div','','pro-tabs storage-tabs');tabs.id='proStorageTabs';tabs.hidden=true;tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Storage and recording sections');
       for(const [id,title] of [['disks','Storage Manager'],['recording','Recording'],['archive','SFTP Archive']]){
         const b=button(title,()=>selectStorageTab(id));b.dataset.storageTab=id;b.setAttribute('aria-pressed','false');tabs.append(b)
@@ -155,8 +151,7 @@ const EagleWorkspaces=(()=>{
    if(name==='disks')selectStorageKind(storageKind,false);
    if(name==='archive'&&!storageArchiveLoaded){storageArchiveLoaded=true;sftpPage()}
  }
- function enter(name,aiWorkspace=false){
-   const tab=$('proAiTabs');if(tab)tab.hidden=!aiWorkspace;
+ function enter(name){
    const storageTabs=$('proStorageTabs');if(storageTabs)storageTabs.hidden=name!=='storage';
    if(name==='ai'){const p=$('proRecordingPolicy');if(p)p.hidden=false;for(const id of ['proStorageManager','proStorageArchive']){const e=$(id);if(e)e.hidden=true}if($('diskReload'))$('diskReload').hidden=true}
    if(name==='storage'){$('storageTitle').textContent='Storage & Recording';$('storageDesc').textContent='Recording volumes, camera schedules and archives';storageArchiveLoaded=false;selectStorageTab(storageTab)}

@@ -177,3 +177,12 @@ test('Every navigation tile centers its icon and label, including Settings',()=>
  assert.match(css,/\.e-tile strong,\.e-tile small\{width:100%;text-align:center/);
  assert.match(html,/class="settings-tiles e-tiles"/);
 });
+
+test('AI menu has Smart Search and Recognition Library; detection configuration lives only in Settings',()=>{
+ const workspaces=readFileSync(new URL('../eagle/workspaces.js','file://'+__filename),'utf8');
+ assert.match(workspaces,/tabs\.append\(search,library\)/);
+ assert.doesNotMatch(workspaces,/button\('Detection Rules'|proAiTabs|ai-workspace/);
+ assert.doesNotMatch(html,/aiWorkspace|ai-workspace/);
+ assert.match(html,/data-setting-open="ai"/);
+ assert.match(html,/data-workspace="ai"/);
+});
