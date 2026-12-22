@@ -47,6 +47,7 @@ test("single page never churns or schedules extra streams; invalid requests reje
   const tour = new Tour({apply:p=>pages.push(p),clock,document:doc()});
   assert.throws(()=>tour.start({cameras:[]}),RangeError);
   assert.throws(()=>tour.start({cameras:[1],size:3}),RangeError);
+  assert.throws(()=>tour.start({cameras:[1],size:8}),RangeError);
   tour.start({cameras:[1,2],size:4,dwellSeconds:5}); clock.tick(1000000);
   assert.equal(pages.length,1); assert.equal(clock.pending.size,0); tour.dispose();
 });
