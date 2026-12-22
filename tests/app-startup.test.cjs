@@ -169,3 +169,11 @@ test('Install App is a Settings page, not a header button or modal',()=>{
  assert.match(src,/addEventListener\('beforeinstallprompt'/);
  assert.match(src,/addEventListener\('appinstalled',installed\)/);
 });
+
+test('Every navigation tile centers its icon and label, including Settings',()=>{
+ const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.match(css,/\.e-tile\{[^}]*align-items:center;justify-content:flex-start;text-align:center/);
+ assert.match(css,/\.e-tile>span\{[^}]*place-items:center;align-self:center;flex-shrink:0;margin-inline:auto/);
+ assert.match(css,/\.e-tile strong,\.e-tile small\{width:100%;text-align:center/);
+ assert.match(html,/class="settings-tiles e-tiles"/);
+});
