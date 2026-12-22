@@ -90,3 +90,11 @@ test('camera appearances split into separate time-bounded chains',()=>{
  const chains=fn([{at:0},{at:100},{at:230},{at:240},{at:86400}],120);
  assert.equal(JSON.stringify(chains.map(c=>c.map(e=>e.at))),JSON.stringify([[0,100],[230,240],[86400]]));
 });
+
+test('date navigation uses local calendar days, including month/year boundaries',()=>{
+ const a=source.indexOf('  function localDay('),b=source.indexOf('  function prepareDate(',a);
+ const {shiftDay}=vm.runInNewContext(source.slice(a,b)+';({shiftDay});',{});
+ assert.equal(shiftDay('2026-12-22',-1),'2026-12-21');
+ assert.equal(shiftDay('2027-01-01',-1),'2026-12-31');
+ assert.equal(shiftDay('2026-12-31',1),'2027-01-01');
+});

@@ -397,6 +397,31 @@ const Eagle=(()=>{
     finally{btns.forEach(n=>n.disabled=false);el('eRestore').disabled=!verified;el('eAuto').disabled=!el('backupVolume').value}
   }
   let eventSearchId=0,eventFullBusy=0,eventPollBusy=false,lastEventSync=0,activeEventKey=null,activePreview=null,activeTrajectory=[];
+  function localDay(date=new Date()){return new Date(date-date.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+  function shiftDay(value,delta){
+    const d=new Date(value+'T12:00:00');if(!Number.isFinite(+d))return localDay();
+    d.setDate(d.getDate()+delta);return localDay(d);
+  }
+  function prepareDate(field,key){
+    const today=localDay();field.max=today;
+    if(field.value)return false;
+    let saved='';try{saved=sessionStorage.getItem(key)||''}catch{}
+    if(/^\d{4}-\d{2}-\d{2}$/.test(saved)&&saved<=today&&Number.isFinite(+new Date(saved+'T12:00:00'))){field.value=saved;return false}
+    field.value=today;return true;
+  }
+  function dateControls(prefix,field,key,load){
+    function remember(){try{sessionStorage.setItem(key,field.value)}catch{}}
+    function choose(v){field.value=v>localDay()?localDay():v;syncDateButtons(prefix,field);remember();load()}
+    el(prefix+'PrevDay').onclick=()=>choose(shiftDay(field.value,-1));
+    el(prefix+'NextDay').onclick=()=>choose(shiftDay(field.value,1));
+    el(prefix+'Today').onclick=()=>choose(localDay());
+    el(prefix+'Calendar').onclick=()=>{try{if(typeof field.showPicker==='function'){field.showPicker();return}}catch{}field.focus();field.click()};
+    field.onchange=()=>{syncDateButtons(prefix,field);remember();load()};
+    syncDateButtons(prefix,field);
+  }
+  function syncDateButtons(prefix,field){
+    field.max=localDay();el(prefix+'NextDay').disabled=field.value>=field.max;el(prefix+'Today').classList.toggle('active',field.value===field.max);
+  }
   function closeEvent(){
     activeEventKey=null;activePreview=null;activeTrajectory=[];el('evBoxOverlay').hidden=true;el('evBoxOverlay').replaceChildren();el('evDeleteEvent').hidden=true;el('evDeleteRecognition').hidden=true;eventPreviewId++;const v=el('evVideo');v.muted=true;v.defaultMuted=true;invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();if(eventBlob){URL.revokeObjectURL(eventBlob);eventBlob=null}
     el('evExport').hidden=true;el('evExport').removeAttribute('href');
@@ -906,14 +931,20 @@ const Eagle=(()=>{
   async function eventPage(){
     if(eventCameras===null){eventCameras=new Set(names());eventTypes=new Set(eventLabels)}
     syncEventCameras();cameraChecks();typeChecks();
-    const now=new Date();el('evDate').value||=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
-    el('evSearch').onclick=eventSearch;el('evDate').onchange=eventSearch;el('evQuery').oninput=renderEvents;
+    const field=el('evDate'),implicit=prepareDate(field,'eagle.events.date');dateControls('ev',field,'eagle.events.date',eventSearch);
+    el('evSearch').onclick=eventSearch;el('evQuery').oninput=renderEvents;
     el('evClose').onclick=closeEvent;
     const library=el('evLibrary'),dialog=el('evLibraryDialog');
     library.hidden=currentRole!=='admin';
     library.onclick=()=>{dialog.showModal();loadLibrary()};
     el('evLibraryClose').onclick=()=>dialog.close();
-    await eventSearch();
+    const initialId=eventSearchId+1;await eventSearch();
+    if(implicit&&eventSearchId===initialId&&field.value===localDay()&&!eventCache.length&&!eventFailures){
+      const today=field.value;field.value=shiftDay(today,-1);await eventSearch();
+      if(!eventCache.length&&!eventFailures){field.value=today;await eventSearch()}
+      else el('evStatus').textContent+=' · Previous day (no events today)';
+      syncDateButtons('ev',field);
+    }
   }
   async function eventSearch(){
     syncEventCameras();cameraChecks();const id=++eventSearchId;eventFullBusy=id;lastEventSync=0;eventCache=[];el('evRows').replaceChildren();el('evStatus').textContent='Loading events…';
@@ -965,7 +996,7 @@ const Eagle=(()=>{
       }
     }finally{eventPollBusy=false}
   }
-  let clips=[],events=[],current=-1,dayStart,dayEnd,byEvent=false,searchId=0,query,viewStart,viewEnd,cursor,archiveClipAt=()=>-1;
+  let clips=[],events=[],current=-1,dayStart,dayEnd,byEvent=false,searchId=0,query,viewStart,viewEnd,cursor,archiveClipAt=()=>-1,lastPlaybackLoadOk=false;
   const comparisons=new Set(), coverageCache=new Map();
   function coverageIntervals(records,start,end){
     return records.filter(c=>Number.isFinite(c.at)&&Number.isFinite(c.end)&&c.at<end&&c.end>start&&c.end>c.at)
@@ -1046,14 +1077,57 @@ const Eagle=(()=>{
     names().forEach(n=>cam.add(new Option(channelName(n),n)));
     if(names().includes(old))cam.value=old;
     for(const c of comparisons)if(!names().includes(c))comparisons.delete(c);
-    const now=new Date();el('pbDate').value||=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
-    await search();
+    const field=el('pbDate'),implicit=prepareDate(field,'eagle.playback.date');dateControls('pb',field,'eagle.playback.date',search);
+    const initialId=searchId+1;await search();
+    if(implicit&&searchId===initialId&&field.value===localDay()&&!clips.length&&lastPlaybackLoadOk){
+      const today=field.value;field.value=shiftDay(today,-1);await search();
+      if(!clips.length&&lastPlaybackLoadOk){field.value=today;await search()}
+      else el('archiveStatus').textContent+=' · Previous day (no completed recordings today)';
+      syncDateButtons('pb',field);
+    }
+  }
+  function fitArchiveWindow(lo,hi,center,anchor,requested){
+    const total=hi-lo;
+    if(!Number.isFinite(total)||total<=0||!Number.isFinite(center)||!Number.isFinite(requested))return null;
+    const span=Math.max(Math.min(60,total),Math.min(total,requested));
+    anchor=Math.max(0,Math.min(1,anchor));
+    const start=Math.min(hi-span,Math.max(lo,center-span*anchor));
+    return {start,end:start+span,span};
+  }
+  function archiveWheelSpan(span,amount){
+    return span*Math.exp(Math.max(-1,Math.min(1,amount*.003)));
+  }
+  function archiveTicks(start,end,target=6){
+    const spans=[1,2,5,10,15,30,60,120,300,600,900,1800,3600,7200,10800,14400,21600,43200,86400];
+    const step=spans.find(s=>s>=(end-start)/Math.max(1,target))||spans.at(-1);
+    const ticks=[];
+    for(let t=Math.ceil(start/step)*step;t<=end;t+=step)ticks.push(t);
+    return {step,ticks};
+  }
+  function archiveTickLabel(t,step){
+    return new Date(t*1000).toLocaleTimeString([], {hour12:false,hour:'2-digit',minute:'2-digit',...(step<60?{second:'2-digit'}:{})});
+  }
+  function archiveSpanLabel(span){
+    const seconds=Math.round(span),hours=Math.floor(seconds/3600),minutes=Math.floor(seconds%3600/60);
+    return [hours?hours+'h':'',minutes?minutes+'m':'',seconds%60?seconds%60+'s':''].filter(Boolean).join(' ')||'1s';
+  }
+  function chooseArchiveSpan(span){
+    const select=el('pbZoom');
+    const custom=select.querySelector('[data-wheel-scale]');
+    const preset=Array.from(select.options).find(option=>option!==custom&&
+      (Number(option.value)===86400?Math.abs(span-(dayEnd-dayStart))<.01:Math.abs(span-Number(option.value))<.01));
+    if(preset){if(custom)custom.remove();select.value=preset.value;return}
+    const option=custom||new Option();
+    option.dataset.wheelScale='1';option.value=String(span);option.textContent='Custom · '+archiveSpanLabel(span);
+    if(!custom)select.add(option);
+    select.value=option.value;
   }
   function mark(at){
     cursor=at;const line=el('pbMarker');if(line)line.setAttribute('x',at<viewStart||at>viewEnd?-10:Math.min(1197,Math.max(0,1200*(at-viewStart)/(viewEnd-viewStart))));
   }
   function timeline(){
     const svg=el('pbLine');svg.replaceChildren();
+    if(!Number.isFinite(viewStart)||!Number.isFinite(viewEnd)||viewEnd<=viewStart){el('pbTicks').replaceChildren();return}
     const rect=(x,width,color)=>{
       const r=document.createElementNS('http://www.w3.org/2000/svg','rect');
       r.setAttribute('x',x);r.setAttribute('y',0);r.setAttribute('width',width);r.setAttribute('height',44);r.setAttribute('fill',color);
@@ -1065,16 +1139,23 @@ const Eagle=(()=>{
       const r=rect((a-viewStart)*scale,Math.max(1,(b-a)*scale),'#20bfae');
       r.addEventListener('click',ev=>{ev.stopPropagation();const bounds=svg.getBoundingClientRect(),t=viewStart+(ev.clientX-bounds.left)/bounds.width*(viewEnd-viewStart);play(i,Math.max(0,Math.min(v.end-v.at-.05,t-v.at)))});
     }
-    for(let x=0;x<1200;x+=200){const r=rect(x,1,'#ffffff36');r.setAttribute('pointer-events','none')}
-    for(const e of events){if(e.at<viewStart||e.at>viewEnd)continue;const r=rect((e.at-viewStart)*scale,3,'#ffb953');r.addEventListener('click',ev=>{ev.stopPropagation();playEvent(e.at)})}
+    const {step,ticks}=archiveTicks(viewStart,viewEnd,Math.max(2,Math.min(7,Math.floor((svg.clientWidth||720)/100))));
+    for(const t of ticks){const r=rect((t-viewStart)*scale,1,'#ffffff45');r.setAttribute('pointer-events','none')}
+    for(const e of events){if(e.at<viewStart||e.at>=viewEnd)continue;const r=rect((e.at-viewStart)*scale,3,'#ffb953');r.addEventListener('click',ev=>{ev.stopPropagation();playEvent(e.at)})}
     rect(-10,3,'#fa4960').id='pbMarker';el('pbMarker').setAttribute('pointer-events','none');
-    el('pbTicks').replaceChildren(...Array.from({length:7},(_,i)=>node('span',clock(viewStart+(viewEnd-viewStart)*i/6))));
+    el('pbTicks').replaceChildren(...ticks.map(t=>{
+      const fraction=(t-viewStart)/(viewEnd-viewStart),label=node('span',archiveTickLabel(t,step));
+      label.style.left=(fraction*100)+'%';
+      label.style.transform=fraction<.045?'none':fraction>.955?'translateX(-100%)':'translateX(-50%)';
+      return label;
+    }));
     if(Number.isFinite(cursor))mark(cursor);
     drawCoverage();
   }
-  function zoom(center=cursor||dayStart,anchor=.5){
-    const span=Math.min(Number(el('pbZoom').value)||86400,dayEnd-dayStart);
-    viewStart=Math.min(dayEnd-span,Math.max(dayStart,center-span*anchor));viewEnd=viewStart+span;timeline();
+  function zoom(center=cursor||dayStart,anchor=.5,requested){
+    if(requested===undefined){const selected=Number(el('pbZoom').value)||86400;requested=selected===86400?dayEnd-dayStart:selected}
+    const window=fitArchiveWindow(dayStart,dayEnd,center,anchor,requested);if(!window)return;
+    viewStart=window.start;viewEnd=window.end;chooseArchiveSpan(window.span);timeline();
   }
   function playEvent(t){
     const v=el('pbVideo');v.defaultMuted=true;v.muted=true;
@@ -1116,7 +1197,7 @@ const Eagle=(()=>{
     if(!count)list.append(node('p',byEvent?'No matching AI events.':'No completed recordings.'));
   }
   async function search(_event,seek){
-    const id=++searchId;coverageCache.clear();el('pbCompareRows').replaceChildren();
+    const id=++searchId;lastPlaybackLoadOk=false;coverageCache.clear();el('pbCompareRows').replaceChildren();
     const a=new Date(el('pbDate').value+'T00:00:00'),b=new Date(a);b.setDate(b.getDate()+1);
     dayStart=a/1000;dayEnd=b/1000;cursor=dayStart;viewStart=dayStart;viewEnd=dayEnd;
     query={volume:'*',camera:el('pbCam').value};
@@ -1128,7 +1209,7 @@ const Eagle=(()=>{
       try{
         const result=await api('/api/eagle/day?'+new URLSearchParams({...query,begin:dayStart,end:dayEnd}));
         if(id!==searchId)return;
-        ({clips,events}=result);archiveClipAt=recordingLookup(clips);
+        ({clips,events}=result);lastPlaybackLoadOk=!result.offline?.length;archiveClipAt=recordingLookup(clips);
         el('archiveStatus').textContent=clips.length+' recordings · '+events.length+' AI events'+(result.offline?.length?' · Offline: '+result.offline.join(', '):'');
         el('pbHint').textContent=clips.length?'Select a recording or an event.':'No completed recording for this day.';
       }catch(e){if(id!==searchId)return;el('archiveStatus').textContent=e.message}
@@ -1221,27 +1302,27 @@ const Eagle=(()=>{
     for(const [target,action] of Object.entries({eExport:'export',eAuto:'schedule',eAutoStop:'stop',eInspect:'inspect',eRestore:'restore'}))el(target).onclick=()=>backup(action);
     el('eFile').onchange=resetBackup;el('ePhrase').oninput=resetBackup;
     el('pbList').onclick=()=>{byEvent=false;listing()};el('pbEvents').onclick=()=>{byEvent=true;listing()};el('pbFilter').onchange=listing;
-    for(const id of ['pbCam','pbDate'])el(id).onchange=search;
+    el('pbCam').onchange=search;
     el('pbCompareBox').ontoggle=()=>loadCoverage();
     el('pbLoad').onclick=search;el('pbPrev').onclick=()=>{zoom();play(current-1)};el('pbNext').onclick=()=>{zoom();play(current+1)};
     el('pbZoom').onchange=()=>zoom();
     const axis=el('pbLine');
-    let wheelSum=0,wheelAt=0;
+    let wheelPending=0,wheelFrame=0,wheelFraction=.5;
     axis.addEventListener('wheel',e=>{
-      if(!Number.isFinite(viewStart)||!Number.isFinite(viewEnd)||!axis.clientWidth)return;
+      if(!Number.isFinite(viewStart)||!Number.isFinite(viewEnd)||viewEnd<=viewStart||!axis.clientWidth)return;
       e.preventDefault();
       const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
       const amount=delta*(e.deltaMode===1?16:e.deltaMode===2?axis.clientWidth:1);
-      if(!amount)return;
-      if(performance.now()-wheelAt>180||Math.sign(amount)!==Math.sign(wheelSum))wheelSum=0;
-      wheelAt=performance.now();wheelSum+=amount;
-      if(Math.abs(wheelSum)<40)return;
-      const select=el('pbZoom'),next=Math.max(0,Math.min(select.options.length-1,select.selectedIndex+(wheelSum<0?1:-1)));
-      wheelSum=0;
-      if(next===select.selectedIndex)return;
-      const r=axis.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));
-      const at=viewStart+fraction*(viewEnd-viewStart);
-      select.selectedIndex=next;zoom(at,fraction);
+      if(!Number.isFinite(amount)||!amount)return;
+      const box=axis.getBoundingClientRect();
+      if(!box.width)return;
+      wheelFraction=Math.max(0,Math.min(1,(e.clientX-box.left)/box.width));wheelPending+=amount;
+      if(!wheelFrame)wheelFrame=requestAnimationFrame(()=>{
+        wheelFrame=0;const amount=wheelPending;wheelPending=0;
+        if(!Number.isFinite(viewStart)||!Number.isFinite(viewEnd)||viewEnd<=viewStart)return;
+        const span=viewEnd-viewStart,at=viewStart+wheelFraction*span;
+        zoom(at,wheelFraction,archiveWheelSpan(span,amount));
+      });
     },{passive:false});
     let drag=null,suppressClick=false;
     axis.addEventListener('pointerdown',e=>{

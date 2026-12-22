@@ -401,3 +401,28 @@ button.e-switch-button:focus-visible{outline:2px solid #2469c8;outline-offset:2p
 @media(max-width:600px){.face-trail-row{grid-template-columns:26px 1fr auto;gap:6px}.face-trail-row .stamp{grid-column:2;grid-row:2}.face-trail-row button{grid-column:3;grid-row:1/3}}
 
 .face-trail-heading{font-size:13px;font-weight:600;color:#3a526d;background:#e9eef5;padding:7px 9px;border-radius:4px;margin-top:8px}.face-trail-heading.selected{background:#dceaff;color:#17549d}
+
+
+/* Compact native calendar field, paired day navigation and stateful buttons. */
+button.e-state-button,#openChannels.e-state-button,#openChannels.e-state-button[aria-expanded=true]{
+ display:inline-flex!important;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:7px 12px;
+ border:1px solid #c5ccd5;border-radius:6px;background:#e7eaee;color:#495b6e;white-space:nowrap
+}
+button.e-state-button[aria-pressed=true],#openChannels.e-state-button[aria-expanded=true]{
+ color:#fff!important;background:#2469c8;border-color:#2469c8
+}
+button.e-state-button:focus-visible{outline:2px solid #76a8ea;outline-offset:2px}
+.date-nav{display:inline-flex;align-items:center;border:1px solid #cbd3dd;border-radius:9px;background:#f4f6f9;overflow:hidden;max-width:100%;min-height:38px;flex:none;box-shadow:0 1px 2px #152b3d0c}
+.date-nav>button{border:0;border-radius:0;background:transparent;color:#2469c8;font-size:21px;padding:2px 9px;min-width:34px;min-height:38px}
+.date-nav>button:disabled{color:#9ca8b5}
+.date-nav>button:not(:disabled):hover,.date-field button:hover{background:#deebfa}
+.date-field{display:inline-flex;align-items:center;border-inline:1px solid #d9dfe7;background:#fff;min-height:38px}
+.date-field input[type=date]{border:0;background:transparent;border-radius:0;margin:0;padding:7px 4px 7px 10px;color:#20354c;font-weight:500;font-variant-numeric:tabular-nums;min-height:38px;max-width:155px}
+.date-field input[type=date]::-webkit-calendar-picker-indicator{width:0;opacity:0;position:absolute}
+.date-field button{border:0;border-radius:0;background:transparent;color:#2469c8;display:grid;place-items:center;width:34px;min-height:38px;padding:7px;cursor:pointer}
+.date-field button svg{width:19px;height:19px}.date-today{min-height:38px;border-radius:9px;background:#eef4fc;color:#17549d;white-space:nowrap}
+.date-nav:focus-within{border-color:#6a9cde;box-shadow:0 0 0 2px #2469c825}
+
+/* Rounded local-time marks follow their exact timeline x coordinates. */
+.pb-ticks{position:relative;display:block;height:1.35em;min-width:0;margin-top:3px}
+.pb-ticks span{position:absolute;top:0;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.2;pointer-events:none}
