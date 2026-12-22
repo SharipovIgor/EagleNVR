@@ -72,16 +72,23 @@ body[data-screen=home] #page-home .e-tile strong,body[data-screen=home] #page-ho
 #diagAdmin .log-filter-bar input,#diagAdmin .log-filter-bar select,#diagAdmin .log-filter-bar button{min-height:40px}
 #diagAdmin .log-filter-bar #diagFilter{align-self:flex-end;margin:0}
 @media(max-width:760px){#diagAdmin .log-filter-bar label{max-width:100%;flex:1 1 150px}#diagAdmin .log-filter-bar select,#diagAdmin .log-filter-bar input{width:100%}}
-/* Storage workspace: individual compact groups, never stretch one disk across the page. */
+/* Storage workspace: full-width, compact disk rows. */
 body[data-screen=storage] #page-storage{max-width:1240px;margin-inline:auto}
 #proStorageTabs{margin:5px 0 18px;max-width:100%}
 .storage-section{display:grid;gap:14px;min-width:0;margin-bottom:15px}
 #proStorageManager>.pro-card{padding:16px 18px}
-#proStorageManager #eDisks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),320px));justify-content:start;align-items:start;margin:16px 0 10px;gap:12px}
+#proStorageManager #eDisks{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;margin:16px 0 10px;gap:12px}
 #proStorageManager #eDisks .storage-empty{grid-column:1/-1}
-#proStorageManager .storage-disk-card{padding:15px;display:grid;gap:8px;margin:0}
+#proStorageManager .storage-disk-card{padding:14px 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));align-items:center;gap:14px;margin:0;width:100%;min-width:0}
 .storage-disk-card h3,.storage-disk-card p{margin:0}
-.storage-disk-card>p{overflow-wrap:anywhere}
+.storage-disk-card>div{min-width:0;display:grid;gap:7px;align-content:center}
+.disk-path,.disk-smart-note{overflow-wrap:anywhere;font-size:12px}
+.disk-caption{font-size:11px;color:var(--muted);font-weight:650}
+.disk-badges{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.disk-capacity strong{font-size:14px}
+.disk-actions .e-toggle{min-height:30px;padding:3px 0}
+.disk-actions .disk-remove{font-size:11px;color:var(--muted);background:transparent}
+@media(max-width:600px){#proStorageManager .storage-disk-card{padding:12px;gap:12px;grid-template-columns:minmax(0,1fr)}.disk-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.disk-actions .e-toggle{grid-column:1/-1}.disk-actions button{width:100%}}
 .storage-data-badge{justify-self:start}
 .storage-disk-card progress{width:100%;height:10px}
 .storage-disk-card button{justify-self:start;min-height:34px}

@@ -285,10 +285,17 @@ const Eagle=(()=>{
     }
     for(const v of d.volumes){
       const card=node('div','','e-box storage-disk-card');card.dataset.diskKind=v.kind==='local'?'local':v.kind==='network'?'network':'unknown';
-      card.append(node('h3',v.name),node('p',v.path),node('strong',v.available?fmt(v.free)+' free of '+fmt(v.total)+(v.writable?'':' · read only'):'Offline'));
-      if(!ai)card.append(node('span',v.kind==='network'?'Network share'+(v.filesystem?' · '+v.filesystem:''):v.kind==='local'?'Local disk'+(v.filesystem?' · '+v.filesystem:''):'Storage type unavailable','pro-chip storage-kind-badge'));
-      if(!ai&&d.data_store?.available&&d.data_store.volume===v.name)card.append(node('span','Metadata & diagnostics','pro-chip storage-data-badge'));
-      if(v.available){const bar=node('progress');bar.max=v.total;bar.value=v.total-v.free;card.append(bar)}
+      const identity=node('div','','disk-identity'),capacity=node('div','','disk-capacity'),healthGroup=node('div','','disk-health-group'),actions=node('div','','disk-actions');
+      const badges=node('div','','disk-badges');
+      identity.append(node('h3',v.name),node('p',v.path,'disk-path'),badges);
+      if(!ai)badges.append(node('span',v.kind==='network'?'Network share'+(v.filesystem?' · '+v.filesystem:''):v.kind==='local'?'Local disk'+(v.filesystem?' · '+v.filesystem:''):'Storage type unavailable','pro-chip storage-kind-badge'));
+      if(!ai&&d.data_store?.available&&d.data_store.volume===v.name)badges.append(node('span','Metadata & diagnostics','pro-chip storage-data-badge'));
+      if(live.record_volume===v.name)badges.append(node('span','Recording','pro-chip pool-active'));
+      capacity.append(node('small','Capacity','disk-caption'),node('strong',v.available?fmt(v.free)+' free of '+fmt(v.total)+(v.writable?'':' · read only'):'Offline'));
+      if(v.available){const bar=node('progress');bar.max=v.total;bar.value=v.total-v.free;bar.setAttribute('aria-label','Storage space used');capacity.append(bar)}
+      healthGroup.append(node('small',v.kind==='network'?'Connection health':'Disk health','disk-caption'));
+      if(!v.available)healthGroup.append(node('p','Unavailable','disk-smart-note'));
+      card.append(identity,capacity,healthGroup,actions);
       if(!ai&&v.available){
         const net=v.kind==='network';const health=node('p',net?'Connection: checking…':'SMART: checking…','disk-smart-note');
         const check=node('button',net?'Check connection':'Check disk health');
@@ -306,15 +313,14 @@ const Eagle=(()=>{
           checked.textContent=stamp?'Last checked: '+new Date(stamp*1000).toLocaleString():'Not checked yet';
           health.classList.toggle('disk-smart-warning',smart.status==='warning'||d.ready===false);
         }catch(e){health.textContent=(net?'Connection':'SMART')+': unavailable · '+e.message}finally{check.disabled=false}};
-        const checked=node('small','','disk-health-checked');check.onclick=()=>read(true);card.append(health,checked,check);
+        const checked=node('small','','disk-health-checked');check.onclick=()=>read(true);healthGroup.append(health,checked);actions.append(check);
         healthReads=healthReads.then(()=>read(false));
       }
-      const include=toggle(card,'Include in recording pool',selectedPool.includes(v.name));include.name='pool';include.value=v.name;
-      if(live.record_volume===v.name)card.append(node('p','Current recording destination','pool-active'));
+      const include=toggle(actions,'Include in recording pool',selectedPool.includes(v.name));include.name='pool';include.value=v.name;
       const remove=node('button','Remove from Eagle');remove.onclick=async()=>{
         if(!confirm('Remove '+v.name+' from Eagle? Files and disk format will remain unchanged.'))return;
         remove.disabled=true;try{await setting({action:'remove-volume',name:v.name});await enter('storage')}catch(e){el('recStatus').textContent=e.message}finally{remove.disabled=false}
-      };card.append(remove);
+      };remove.classList.add('disk-remove');actions.append(remove);
       volumeCards.append(card);
     }
     if(!ai&&el('storagePoolSave')){

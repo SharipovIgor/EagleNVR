@@ -186,3 +186,12 @@ test('AI menu has Smart Search and Recognition Library; detection configuration 
  assert.match(html,/data-setting-open="ai"/);
  assert.match(html,/data-workspace="ai"/);
 });
+
+test('Storage Manager lays each recording volume out as a compact full-width row',()=>{
+ const css=readFileSync(new URL('../eagle/workspaces.css','file://'+__filename),'utf8');
+ assert.match(css,/#proStorageManager #eDisks\{[^}]*grid-template-columns:minmax\(0,1fr\)/);
+ assert.match(css,/#proStorageManager \.storage-disk-card\{[^}]*width:100%/);
+ assert.match(src,/card\.append\(identity,capacity,healthGroup,actions\)/);
+ assert.match(src,/toggle\(actions,'Include in recording pool'/);
+ assert.match(src,/healthGroup\.append\(health,checked\)/);
+});
