@@ -94,12 +94,13 @@ html[data-theme=liquid]{
 :root[data-theme=dark] #nvrSettings .e-menu-icon{color:#9ac8ff}
 :root[data-theme=liquid] #nvrSettings .e-menu-icon{color:#235c9c}
 
-/* Object recognition accents remain clear against every dashboard theme. */
-.e-city .hero-recognized{color:#c3d9eb}
-.e-city .hero-object{stroke:currentColor}
-.e-city .hero-detection{stroke:#74d4e0;stroke-width:1.45;opacity:.88}
-.e-city .hero-plate-box{stroke:#ffdc85;stroke-width:1.4}
-:root[data-theme=liquid] .e-city .hero-recognized{color:#385f80}
-:root[data-theme=liquid] .e-city .hero-detection{stroke:#257f98}
-:root[data-theme=liquid] .e-city .hero-plate-box{stroke:#a5680d}
-@media(max-width:760px){.e-city .hero-recognized{display:none}}
+
+/* Recognition artwork sits independently in the center of the banner. */
+.e-recognition-art{--det-outline:#8bdce9;--det-object:#9cb6cd;--det-label-bg:#24546b;--det-label:#def8ff}
+.e-recognition-art .hero-detection{stroke:var(--det-outline)}
+.e-recognition-art .hero-object{fill:var(--det-object)}
+.e-recognition-art .hero-label-bg{fill:var(--det-label-bg)}
+.e-recognition-art .hero-label{fill:var(--det-label)}
+:root[data-theme=dark] .e-recognition-art{--det-outline:#80c4d7;--det-object:#9fb4c9}
+:root[data-theme=liquid] .e-recognition-art{--det-outline:#3482a7;--det-object:#6687aa;--det-label-bg:#d2e5f6;--det-label:#204e73}
+:root[data-theme=liquid] .e-recognition-art .hero-plate-box{stroke:#ad700a}

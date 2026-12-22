@@ -879,5 +879,7 @@ tr[data-table-filter-hidden=true]{display:none!important}
 .pb-window-nav button{min-width:35px;min-height:30px;padding:4px 10px;font-size:18px;line-height:1}
 @media(max-width:760px){.pb-window-nav button{min-height:38px}}
 
-/* Leave a quiet central field for detected objects, using the original camera. */
-@media(min-width:761px){body[data-screen=home] .e-city{width:68%;mask-image:linear-gradient(90deg,transparent,#000 20%)}}
+
+/* Independent central artwork: about one third of the banner from the camera. */
+.e-recognition-art{position:absolute;left:35%;width:29%;top:0;height:100%;display:block;pointer-events:none}
+@media(max-width:900px){.e-recognition-art{display:none}}

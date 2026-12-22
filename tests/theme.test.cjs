@@ -55,6 +55,8 @@ test('Original Eagle and camera artwork remain, with separate recognition accent
  const html=fs.readFileSync('web.html','utf8'), svg=fs.readFileSync('eagle/eagle.svg','utf8');
  assert.ok(svg.includes('M5 12 52 5l38 10'));assert.ok(html.includes('M5 12 52 5l38 10'));
  assert.match(html,/translate\(451 127\) rotate\(-13\)/);
- assert.equal((html.match(/class="hero-detection"/g)||[]).length,3);
+ assert.match(html,/class="e-recognition-art"/);
+ for(const label of ["PERSON","CAR","PET"])assert.ok(html.includes(">"+label+"</text>"));
+ assert.match(html,/translate\(18 28\)/);assert.match(html,/translate\(149 84\)/);assert.match(html,/translate\(300 31\)/);
  assert.match(html,/class="hero-plate-box"/);
 });
