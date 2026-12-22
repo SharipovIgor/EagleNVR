@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS enrichment_results(
   job_id text primary key, camera text not null, volume text not null,
   captured real not null, data text not null);
 CREATE INDEX IF NOT EXISTS enrichment_result_time ON enrichment_results(camera,volume,captured);
+CREATE TABLE IF NOT EXISTS enrichment_reanalysis(job_id text primary key, requested real not null, focus real);
 """
 
 
@@ -104,11 +105,16 @@ def snapshot(kind,event,crop,vector,at):
         return store_crop(c,kind,event,crop,vector,at)
 
 
-def crop_image(frame,box,cv):
+def crop_image(frame,box,cv,face=False):
     h,w=frame.shape[:2]
     y,x,Y,X=[max(0,min(n,round(v*n))) for v,n in zip(box,(h,w,h,w))]
-    pad=max(3,round(max(Y-y,X-x)*.12))
-    cut=frame[max(0,y-pad):min(h,Y+pad),max(0,x-pad):min(w,X+pad)]
+    if face:
+        bw,bh=X-x,Y-y
+        cut=frame[max(0,y-max(3,round(.30*bh))):min(h,Y+max(3,round(.15*bh))),
+                  max(0,x-max(3,round(.20*bw))):min(w,X+max(3,round(.20*bw)))]
+    else:
+        pad=max(3,round(max(Y-y,X-x)*.12))
+        cut=frame[max(0,y-pad):min(h,Y+pad),max(0,x-pad):min(w,X+pad)]
     if not cut.size:return b''
     hh,ww=cut.shape[:2]
     if max(hh,ww)>256:
@@ -158,8 +164,18 @@ def face_write():
 
 def library():
     from .recognition import read_gallery
-    plates,_,_,profiles=public_index()
-    return dict(plates=[dict(code=k,name=v,note=note) for k,(v,note) in sorted(plates.items())],
+    plates,links,crops,profiles=public_index()
+    recent=[]
+    with index(False) as c:
+        if c is not None:
+            for ident,cam,volume,at,raw in c.execute("select job_id,camera,volume,captured,data from enrichment_results where captured>=? order by captured desc limit 500",(time.time()-WINDOW,)):
+                try:d=json.loads(raw)
+                except (ValueError,TypeError):continue
+                eid=d.get('recognition_id')
+                if d.get('label')=='face' and eid in crops and crops[eid][0] and not crops[eid][1] and eid not in links:
+                    recent.append(dict(id=eid,event_id=ident,camera=cam,volume=volume,at=at,sample_at=d.get('sample_at',at),quality=d.get('portrait_quality')))
+                    if len(recent)>=80:break
+    return dict(unknown_faces=recent,plates=[dict(code=k,name=v,note=note) for k,(v,note) in sorted(plates.items())],
                 faces=[dict(name=n,samples=len(v),note=profiles.get(n,('',False))[0],
                             portrait=profiles.get(n,('',False))[1]) for n,v in sorted(read_gallery().items())])
 

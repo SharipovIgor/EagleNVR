@@ -79,7 +79,7 @@ test('metadata seek restores event offset if a browser ignores media fragment',(
 });
 test('event open and full export never use obsolete short-clip endpoint',()=>{
   assert.equal(source.includes('/api/eagle/event-clip'),false);
-  assert.ok(source.includes("recordingUrl(e.camera,clip,e.at)"));
+  assert.ok(source.includes("startEventVideo(v,recordingUrl(e.camera,clip),"));
   assert.ok(source.includes("recordingUrl(e.camera,clip)+'&download=1'"));
 });
 test('comparison timeline merges overlapping clips without filling real gaps',()=>{
@@ -88,4 +88,23 @@ test('comparison timeline merges overlapping clips without filling real gaps',()
   const func=vm.runInContext(source.slice(a,b)+';coverageIntervals;',context);
   const intervals=func([{at:0,end:10},{at:8,end:12},{at:15,end:20},{at:14,end:11}],2,16);
   assert.equal(JSON.stringify(intervals),JSON.stringify([[2,12],[15,16]]));
+});
+
+test('event player makes one exact seek and plays only after seeked',()=>{
+  const v=video();v.duration=500;v.currentTime=0;v.pause=()=>{};
+  startEventVideo(v,'/clip',assert.fail,273.253);
+  assert.equal(v.src,'/clip');assert.equal(v.calls.length,0);
+  v.onloadedmetadata();assert.equal(v.currentTime,273.253);assert.equal(v.calls.length,0);
+  const seeked=v.onseeked;seeked();assert.equal(v.calls.length,1);seeked();assert.equal(v.calls.length,1);
+});
+test('a stale seek callback cannot start a newly selected clip',()=>{
+  const v=video();v.duration=50;v.currentTime=0;v.pause=()=>{};
+  startEventVideo(v,'/old',assert.fail,13);v.onloadedmetadata();const old=v.onseeked;
+  v.currentTime=0;startEventVideo(v,'/new',assert.fail,22);old();assert.equal(v.calls.length,0);
+  v.onloadedmetadata();v.onseeked();assert.equal(v.calls.length,1);assert.equal(v.calls[0].src,'/new');
+});
+test('passive timeline selection seeks without playing',()=>{
+  const v=video();v.duration=100;v.currentTime=0;v.pause=()=>{};
+  startEventVideo(v,'/clip',assert.fail,12,false);v.onloadedmetadata();v.onseeked();
+  assert.equal(v.currentTime,12);assert.equal(v.calls.length,0);
 });

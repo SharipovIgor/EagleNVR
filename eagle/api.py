@@ -18,6 +18,7 @@ import urllib.parse
 
 import credentials as db
 import webssh
+import math
 from . import backup, state, nas, diagnostics, model_catalog, semantic, identities, deferred
 
 ROOT=Path(__file__).parent
@@ -75,6 +76,8 @@ def event_value(row,volume,index):
         if identities.valid_id(row.get(key)):obj[key]=row[key]
     box=event_box(row.get('box'))
     if box:obj['box']=box
+    for key in ('sample_at','portrait_quality'):
+        if type(row.get(key)) in (int,float) and math.isfinite(row[key]):obj[key]=row[key]
     eid=row.get('recognition_id')
     if not identities.valid_id(eid):eid=''
     if label=='face':
@@ -95,7 +98,7 @@ def event_value(row,volume,index):
 def correlate_events(rows):
     import bisect
     linked={e['parent_event_id']:e for e in rows if 'parent_event_id' in e}
-    keys=('label','display_name','description','detail','plate','recognition_id','image_available','portrait_profile','can_name')
+    keys=('label','display_name','description','detail','plate','recognition_id','image_available','portrait_profile','can_name','sample_at','portrait_quality','parent_event_id')
     direct={kind:sorted([e for e in rows if e['label']==kind and 'box' in e and 'parent_event_id' not in e],
                         key=lambda e:e['at']) for kind in ('face','license_plate')}
     stamps={kind:[e['at'] for e in items] for kind,items in direct.items()}
@@ -319,6 +322,11 @@ def dispatch(h,web):
             if path=='/api/eagle/semantic':return h.reply(semantic.public())
             if path=='/api/eagle/models':return h.reply(model_catalog.catalog())
             if path=='/api/eagle/recognition-library':return h.reply(identities.library())
+            if path=='/api/eagle/reanalysis':
+                if not isinstance(h.connection,ssl.SSLSocket):return h.reply({'error':'Use HTTPS.'},403)
+                r=deferred.reanalysis_status(q.get('id'))
+                r['result']=event_value(r['result'],r['volume'],identities.public_index()) if r['result'] else None
+                return h.reply(r)
             if path=='/api/eagle/recognition-image':
                 if not isinstance(h.connection,ssl.SSLSocket):return h.reply({'error':'Use HTTPS.'},403)
                 img=identities.photos(q.get('id',''),q.get('profile',''))
@@ -336,7 +344,7 @@ def dispatch(h,web):
                 if h.role!='admin':
                     for row in result['events']:
                         if row['label']=='face':row['description']='Face detected'
-                        for key in ('display_name','detail','nearby','recognition_id','image_available','portrait_profile','can_name','event_id','parent_event_id'):
+                        for key in ('display_name','detail','nearby','recognition_id','image_available','portrait_profile','can_name','event_id','parent_event_id','sample_at','portrait_quality'):
                             row.pop(key,None)
                 return h.reply(result)
             if path=='/api/eagle/clip':return send_clip(h,q)
@@ -365,6 +373,9 @@ def dispatch(h,web):
                     if data.get('action')=='test':return h.reply({'result':semantic.request(semantic.config())})
                     return h.reply(semantic.save(data))
                 if path=='/api/eagle/models':return h.reply(model_catalog.change(data))
+                if path=='/api/eagle/reanalysis':
+                    if not isinstance(h.connection,ssl.SSLSocket):return h.reply({'error':'Use HTTPS.'},403)
+                    return h.reply(deferred.request_reanalysis(data))
                 if path=='/api/eagle/recognition-library':
                     if not isinstance(h.connection,ssl.SSLSocket):return h.reply({'error':'Use HTTPS.'},403)
                     return h.reply(identities.change(data))

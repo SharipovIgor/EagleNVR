@@ -401,29 +401,36 @@ const Eagle=(()=>{
     eventPreviewId++;const v=el('evVideo');v.muted=true;v.defaultMuted=true;invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();if(eventBlob){URL.revokeObjectURL(eventBlob);eventBlob=null}
     el('evExport').hidden=true;el('evExport').removeAttribute('href');
     el('evPosition').hidden=true;el('evPosition').onclick=null;
-    el('evHover').hidden=true;el('evRecognition').hidden=true;el('evRecognition').replaceChildren();el('evNameForm').hidden=true;el('evNameForm').onsubmit=null;
+    el('evHover').hidden=true;el('evRecognition').hidden=true;el('evRecognition').replaceChildren();el('evNameForm').hidden=true;el('evNameForm').onsubmit=null;el('evAnalysisControls').hidden=true;el('evAnalysisStatus').textContent='';el('evReanalyze').onclick=el('evReanalyzeFrame').onclick=null;
     el('evTitle').textContent='Event preview';el('evError').textContent='Select an event to preview its recording.';el('evRows').querySelectorAll('.selected').forEach(r=>r.classList.remove('selected'));
   }
   let eventPreviewId=0,eventBlob=null;
   const playbackRequests=new WeakMap();
   function invalidateVideo(v){
     playbackRequests.delete(v);
-    v.autoplay=false;
+    v.autoplay=false;v.onloadedmetadata=v.onseeked=v.oncanplay=null;
   }
-  function startEventVideo(v,url,onBlocked){
-    const request={};
+  function startEventVideo(v,url,onBlocked,offset=0,start=true){
+    invalidateVideo(v);
+    const request={started:false,source:null};
     playbackRequests.set(v,request);
-    v.autoplay=true;v.playsInline=true;v.preload='auto';
-    v.src=url;
-    const source=v.src;
-    const active=()=>playbackRequests.get(v)===request&&v.src===source;
-    v.play().catch(err=>{
-      if(!active()||err.name==='AbortError')return;
-      if(err.name==='NotAllowedError'&&!v.muted){
-        v.muted=true;
-        v.play().catch(e=>{if(active()&&e.name!=='AbortError')onBlocked(e)});
-      }else onBlocked(err);
-    });
+    v.playsInline=true;v.preload='auto';v.autoplay=false;
+    const active=()=>playbackRequests.get(v)===request&&(!request.source||v.src===request.source);
+    const begin=()=>{
+      if(!active()||!start||request.started)return;
+      request.started=true;
+      v.play().catch(err=>{
+        if(!active()||err.name==='AbortError')return;
+        if(err.name==='NotAllowedError'&&!v.muted){
+          v.muted=true;v.play().catch(e=>{if(active()&&e.name!=='AbortError')onBlocked(e)});
+        }else onBlocked(err);
+      });
+    };
+    if(Number.isFinite(offset)&&offset>0){
+      v.pause?.();
+      seekOnMetadata(v,offset,begin,active,onBlocked);
+      v.src=url;request.source=v.src;
+    }else{v.src=url;request.source=v.src;begin()}
   }
   function recordingLookup(list){
     const furthest=[];
@@ -445,17 +452,23 @@ const Eagle=(()=>{
     const base='/api/eagle/clip?'+new URLSearchParams({camera,volume:clip.volume,file:clip.file});
     return Number.isFinite(at)?base+'#t='+Math.max(0,at-clip.at).toFixed(3):base;
   }
-  function seekOnMetadata(v,offset){
+  function seekOnMetadata(v,offset,done=()=>{},active=()=>true,onError=()=>{}){
     v.onloadedmetadata=()=>{
-      if(!Number.isFinite(offset)||offset<=0)return;
+      if(!active())return;
+      v.onloadedmetadata=null;
       const target=Number.isFinite(v.duration)?Math.min(Math.max(0,v.duration-.05),offset):offset;
-      if(Math.abs(v.currentTime-target)>.06)v.currentTime=target;
+      let fired=false;
+      const finish=()=>{if(fired||!active())return;fired=true;v.onseeked=v.oncanplay=null;done()};
+      if(!Number.isFinite(target)||target<=0||Math.abs(v.currentTime-target)<=.06){finish();return}
+      v.onseeked=finish;
+      v.oncanplay=()=>{if(!v.seeking&&Math.abs(v.currentTime-target)<=.1)finish()};
+      try{v.currentTime=target}catch(e){v.onseeked=v.oncanplay=null;if(active())onError(e)}
     };
   }
   function eventResult(e){
     if(e.label==='license_plate'&&e.plate)return e.display_name?e.plate+' · '+e.display_name:e.plate;
     if(e.nearby)return eventResult(e.nearby);
-    const state={pending:'Recognition pending',no_footage:'No saved frames',no_match:'No confirmed match',disabled:'Recognition disabled'};
+    const state={pending:'Recognition pending',no_footage:'No saved frames',no_match:'No clear confirmed face',no_improvement:'No clearer portrait found',candidate:'Face candidate · review',disabled:'Recognition disabled'};
     return e.display_name||e.description||state[e.recognition_status]||'';
   }
   function recognitionRow(e){
@@ -477,7 +490,8 @@ const Eagle=(()=>{
     }
     info.append(node('strong',eventResult(r)||'No name assigned'));
     if(r.detail)info.append(node('p',r.detail));
-    if(r!==e)info.append(node('p',r.label==='face'?'Nearby face match · verify in the video':'Nearby plate read · verify in the video'));
+    if(r.label==='face'&&Number.isFinite(r.sample_at))info.append(node('p','Portrait frame '+clock(r.sample_at)+(Number.isFinite(r.portrait_quality)?' · quality '+Math.round(r.portrait_quality)+'%':'')));
+    if(r!==e)info.append(node('p',r.label==='face'?'Face from recorded event · verify in the video':'Nearby plate read · verify in the video'));
     parent.append(info);parent.hidden=false;return true;
   }
   function hoverEvent(e,target){
@@ -515,6 +529,42 @@ const Eagle=(()=>{
     };
     el('evAssignSave').hidden=false;
   }
+  function setupReanalysis(e,preview){
+    const parent=e.parent_event_id||e.event_id||e.nearby?.parent_event_id;
+    if(currentRole!=='admin'||!parent||!['person','face'].includes(e.label))return;
+    const box=el('evAnalysisControls'),run=el('evReanalyze'),focus=el('evReanalyzeFrame'),msg=el('evAnalysisStatus');
+    box.hidden=false;run.disabled=false;focus.disabled=!e.recording;
+    const action=async useFrame=>{
+      if(preview!==eventPreviewId)return;
+      const payload={id:parent,camera:e.camera,volume:e.volume};
+      if(useFrame){
+        const v=el('evVideo');if(!e.recording||v.readyState<1){msg.textContent='Open the original recording first.';return}
+        v.pause();payload.focus=e.recording.at+v.currentTime;
+        if(Math.abs(payload.focus-e.at)>30){msg.textContent='Choose a frame within 30 seconds of the event.';return}
+      }
+      run.disabled=true;focus.disabled=true;msg.textContent='Queued · analyzing the saved recording…';
+      try{
+        await api('/api/eagle/reanalysis',payload);
+        for(let i=0;i<48;i++){
+          await new Promise(resolve=>setTimeout(resolve,2500));
+          if(preview!==eventPreviewId)return;
+          const data=await api('/api/eagle/reanalysis?'+new URLSearchParams({id:parent}));
+          if(data.status==='pending')continue;
+          if(data.result){
+            const r={...data.result,camera:e.camera};
+            if(e.label==='face')Object.assign(e,r);else e.nearby=r;
+            recognitionCard(el('evRecognition'),e);assignEvent(recognitionRow(e)||e,preview);
+          }
+          e.recognition_status=data.status;
+          msg.textContent=({matched:'Portrait analysis complete.',candidate:'Best available face candidate · verify before naming.',no_improvement:'No clearer portrait found; previous result kept.',no_match:'No usable face found.',no_footage:'Saved footage unavailable.',disabled:'Recognition disabled.'})[data.status]||data.status;
+          await eventSearch();return;
+        }
+        msg.textContent='Still queued. Refresh events to see the result.';
+      }catch(err){if(preview===eventPreviewId)msg.textContent=err.message}
+      finally{if(preview===eventPreviewId){run.disabled=false;focus.disabled=!e.recording}}
+    };
+    run.onclick=()=>action(false);focus.onclick=()=>action(true);
+  }
   async function loadLibrary(){
     const rows=el('evLibraryRows'),msg=el('evLibraryStatus');
     rows.replaceChildren();msg.textContent='Loading…';
@@ -551,13 +601,29 @@ const Eagle=(()=>{
           form.append(name,note,save,remove);rows.append(form);
         }
       }
+      rows.append(node('h3','Recent unknown faces'));
+      if(!data.unknown_faces?.length)rows.append(node('p','No recent unnamed portraits.'));
+      for(const entry of data.unknown_faces||[]){
+        const item=node('div','','bar'),img=node('img'),open=node('button','View event');
+        img.alt='Unknown face candidate';img.width=72;img.height=72;img.src='/api/eagle/recognition-image?'+new URLSearchParams({id:entry.id});
+        open.type='button';open.onclick=async()=>{
+          try{
+            const date=new Date(entry.at*1000);el('evDate').value=new Date(date-date.getTimezoneOffset()*60000).toISOString().slice(0,10);
+            eventCameras.add(entry.camera);eventTypes.add('person');eventTypes.add('face');await eventSearch();
+            const e=eventCache.find(x=>x.camera===entry.camera&&x.volume===entry.volume&&(x.parent_event_id===entry.event_id||x.event_id===entry.event_id));
+            if(!e){msg.textContent='Event not found on the available recording disk.';return}
+            el('evLibraryDialog').close();openEvent(e)
+          }catch(err){msg.textContent=err.message}
+        };
+        item.append(img,node('span',channelName(entry.camera)+' · '+new Date(entry.at*1000).toLocaleString()+(Number.isFinite(entry.quality)?' · quality '+Math.round(entry.quality)+'%':'')),open);rows.append(item)
+      }
       msg.textContent='';
     }catch(e){msg.textContent=e.message}
   }
   function openEvent(e){
     closeEvent();const id=++eventPreviewId;
     el('evTitle').textContent=channelName(e.camera)+' · '+e.label.replaceAll('_',' ')+(eventResult(e)?' · '+eventResult(e):'')+' · '+clock(e.at);
-    recognitionCard(el('evRecognition'),e);assignEvent(recognitionRow(e)||e,id);
+    recognitionCard(el('evRecognition'),e);assignEvent(recognitionRow(e)||e,id);setupReanalysis(e,id);
     const v=el('evVideo'),msg=el('evError'),clip=e.recording;
     if(!clip){msg.textContent='No completed recording covers this event yet.';return}
     const offset=Math.max(0,e.at-clip.at),position=el('evPosition');
@@ -565,10 +631,9 @@ const Eagle=(()=>{
     position.onclick=()=>{if(v.readyState>=1)v.currentTime=Number.isFinite(v.duration)?Math.min(Math.max(0,v.duration-.05),offset):offset};
     el('evExport').href=recordingUrl(e.camera,clip)+'&download=1';el('evExport').hidden=false;
     msg.textContent='Opening original recording…';
-    seekOnMetadata(v,offset);
     v.onplaying=()=>{if(id===eventPreviewId)msg.textContent=''};
     v.onerror=()=>{if(id===eventPreviewId)msg.textContent='Recording unavailable.'};
-    startEventVideo(v,recordingUrl(e.camera,clip,e.at),err=>{if(id===eventPreviewId)msg.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Recording unavailable.'});
+    startEventVideo(v,recordingUrl(e.camera,clip),err=>{if(id===eventPreviewId)msg.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Recording unavailable.'},offset);
   }
   let eventCache=[],eventTypes=new Set(),eventCameras=null,knownEventCameras=new Set();
   const eventLabels=['person','car','truck','bus','motorcycle','bicycle','pet','motion','face','license_plate','semantic'];
@@ -766,14 +831,13 @@ const Eagle=(()=>{
     const c=clips[index],v=el('pbVideo'),hint=el('pbHint');
     invalidateVideo(v);
     current=index;
-    const url=recordingUrl(query.camera,{...c,volume:c.volume||query.volume},c.at+offset);
+    const url=recordingUrl(query.camera,{...c,volume:c.volume||query.volume});
     el('pbExport').href=recordingUrl(query.camera,{...c,volume:c.volume||query.volume})+'&download=1';
     el('pbExport').textContent='Export recording';el('pbExport').hidden=false;
     hint.textContent='Opening original recording…';hint.hidden=!start;v.hidden=false;
-    seekOnMetadata(v,offset);
     v.onplaying=()=>{hint.hidden=true};
     v.onerror=()=>{if(!v.hasAttribute('src'))return;hint.hidden=false;hint.textContent='Playback unavailable in this browser. Download the MP4 to view it locally.'};
-    if(start)startEventVideo(v,url,err=>{hint.hidden=false;hint.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Playback unavailable.'});else v.src=url;
+    startEventVideo(v,url,err=>{hint.hidden=false;hint.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Playback unavailable.'},offset,start);
     el('pbTime').textContent=clock(c.at+offset);mark(c.at+offset);
     el('pbPrev').disabled=!index;el('pbNext').disabled=index>=clips.length-1;
   }

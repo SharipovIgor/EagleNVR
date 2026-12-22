@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 import bisect
 import json
+import math
 import os
 import re
 import sqlite3
@@ -37,6 +38,8 @@ class Job:
     kind: str
     box: tuple
     deadline: float
+    manual: bool=False
+    focus: float|None=None
 
 
 def accepts(cfg,cam,at):
@@ -99,12 +102,49 @@ def ready(now):
         c.execute("""update enrichment_jobs set status='no_footage'
                      where status='pending' and deadline<=?""",(now,))
         c.execute("delete from enrichment_jobs where deadline<? and status!='pending'",(now-86400,))
-        row=c.execute("""select id,camera,volume,captured,kind,box,deadline
-                         from enrichment_jobs where status='pending' and next_try<=?
-                         order by next_try,captured limit 1""",(now,)).fetchone()
+        c.execute("delete from enrichment_reanalysis where job_id not in (select id from enrichment_jobs where status='pending')")
+        row=c.execute("""select j.id,j.camera,j.volume,j.captured,j.kind,j.box,j.deadline,
+                                r.job_id is not null,r.focus
+                         from enrichment_jobs j left join enrichment_reanalysis r on r.job_id=j.id
+                         where j.status='pending' and j.next_try<=?
+                         order by j.next_try,j.captured limit 1""",(now,)).fetchone()
     if row is None:return None
-    ident,cam,vol,at,kind,box,deadline=row
-    return Job(ident,cam,vol,at,kind,tuple(json.loads(box)),deadline)
+    ident,cam,vol,at,kind,box,deadline,manual,focus=row
+    return Job(ident,cam,vol,at,kind,tuple(json.loads(box)),deadline,bool(manual),focus)
+
+
+def request_reanalysis(data,now=None):
+    """Queue a recent stored face job; never accept arbitrary filenames or images."""
+    now=time.time() if now is None else now
+    ident=data.get('id')
+    if not identities.valid_id(ident):raise state.Error('Choose a recorded face or person event.')
+    with identities.index() as c:
+        c.execute('begin immediate')
+        row=c.execute("select camera,volume,captured,kind,status from enrichment_jobs where id=?",(ident,)).fetchone()
+        if not row:raise state.Error('No recent recognition job exists for this event.')
+        cam,volume,at,kind,status=row
+        if kind!='face' or data.get('camera')!=cam or data.get('volume')!=volume:raise state.Error('Choose the original person or face event.')
+        if not 0<=now-at<identities.WINDOW:raise state.Error('Face reanalysis is limited to the recent portrait retention window.')
+        if cam not in state.cameras() or cam in state.policy()['paused']:raise state.Error('Enable the registered camera before reanalysis.')
+        if 'face' not in state.policy()['labels']:raise state.Error('Enable face recognition in AI Settings.')
+        state.volume(volume)
+        focus=data.get('focus')
+        if focus is not None and (type(focus) not in (float,int) or not math.isfinite(focus) or abs(focus-at)>30 or focus>now):
+            raise state.Error('Pause within 30 seconds of the event to use the current frame.')
+        if status=='pending':return {'id':ident,'status':'pending'}
+        if c.execute("select count(*) from enrichment_jobs where status='pending'").fetchone()[0]>=MAX_PENDING:raise state.Error('Recognition queue is full; retry later.')
+        c.execute("insert or replace into enrichment_reanalysis values(?,?,?)",(ident,now,focus))
+        c.execute("update enrichment_jobs set status='pending', next_try=?,deadline=? where id=?",(now,now+JOB_TTL,ident))
+    return {'id':ident,'status':'pending'}
+
+def reanalysis_status(ident):
+    if not identities.valid_id(ident):raise state.Error('Invalid event.')
+    with identities.index(False) as c:
+        if c is None:raise state.Error('No recent recognition job.')
+        row=c.execute("select status,camera,volume,captured from enrichment_jobs where id=?",(ident,)).fetchone()
+        if row is None:raise state.Error('No recent recognition job.')
+        r=c.execute("select data from enrichment_results where job_id=?",(ident,)).fetchone()
+        return dict(id=ident,status=row[0],camera=row[1],volume=row[2],at=row[3],result=json.loads(r[0]) if r else None)
 
 
 def finish(job,status,result=None,crop=b'',vector=None):
@@ -114,13 +154,28 @@ def finish(job,status,result=None,crop=b'',vector=None):
         c.execute('begin immediate')
         if not c.execute("select 1 from enrichment_jobs where id=? and status='pending'",(job.id,)).fetchone():
             return
+        prior=c.execute("select data from enrichment_results where job_id=?",(job.id,)).fetchone()
+        old=json.loads(prior[0]) if prior else None
+        old_id=old.get('recognition_id') if old else None
+        if old:
+            # Unknown event portraits can improve, but confirmed identities and consent remain intact.
+            linked=c.execute("select name from face_links where id=?",(old_id,)).fetchone() if old_id else None
+            known=(linked[0] if linked else old.get('face_name',''))
+            if not result or (known and known!=result.get('face_name','')) or float(old.get('portrait_quality',-1))>=float(result.get('portrait_quality',-1)):
+                result=None;status='no_improvement'
         if result is not None:
             payload=dict(result,parent_event_id=job.id,at=job.captured)
             eid=identities.store_crop(c,job.kind,payload,crop,vector,job.captured)
-            if eid:payload['recognition_id']=eid
-            c.execute('insert into enrichment_results values(?,?,?,?,?)',
-                      (job.id,job.camera,job.volume,job.captured,json.dumps(payload)))
+            if job.kind=='face' and not eid:
+                result=None;status='no_improvement' if old else 'no_match'
+            else:
+                if eid:payload['recognition_id']=eid
+                c.execute('insert into enrichment_results values(?,?,?,?,?) on conflict(job_id) do update set data=excluded.data',
+                          (job.id,job.camera,job.volume,job.captured,json.dumps(payload)))
+                if old_id and eid and old_id!=eid:
+                    c.execute("delete from crops where id=? and not exists(select 1 from face_links where id=?) and coalesce(match_name,'')=''",(old_id,old_id))
         c.execute('update enrichment_jobs set status=? where id=?',(status,job.id))
+        c.execute('delete from enrichment_reanalysis where job_id=?',(job.id,))
 
 
 def retry(job,now,waiting_for_segment=False):
@@ -229,7 +284,65 @@ def match_key(kind,found):
     return found.get('face_name') or (int((y+Y)*3),int((x+X)*3))
 
 
+def face_offsets(job):
+    if not job.manual:return FRAME_OFFSETS
+    offsets=[-.5,0,.15,.4,.65,.9,1.1,1.25,1.3,1.5,1.8,2.5,3.85,5.15,-2.,3.,8.,10.]
+    if job.focus is not None:
+        t=job.focus-job.captured
+        offsets=[t,t-.2,t+.2,t-.5,t+.5,t-1.,t+1.]+offsets
+    return tuple(dict.fromkeys(round(x,3) for x in offsets if -30<=x<=30))[:24]
+
+def same_face(a,b):
+    na,nb=a.get('face_name',''),b.get('face_name','')
+    if na or nb:return bool(na and na==nb)
+    v,w=a.get('_vector'),b.get('_vector')
+    if identities.vector_ok(v) and identities.vector_ok(w):
+        norm=math.sqrt(sum(x*x for x in v)*sum(y*y for y in w))
+        return norm>0 and sum(x*y for x,y in zip(v,w))/norm>=.55
+    return match_key('face',a)==match_key('face',b)
+
+def analyze_face(job,cfg,load,now):
+    choices=[(job.captured+o,sources(job.camera,[job.volume,*state.pool(cfg)],job.captured+o,now)) for o in face_offsets(job)]
+    if sum(c is not None for _,c in choices)<2:retry(job,now,waiting_for_segment=True);return
+    engine=load(job.kind)
+    if engine is None:retry(job,now);return
+    groups=[];decoded=0
+    for target,candidate in choices:
+        if candidate is None:continue
+        try:frame=extract(candidate,target)
+        except (OSError,ValueError,subprocess.TimeoutExpired):continue
+        if frame is None:continue
+        decoded+=1
+        found=[r for r in engine.infer(frame) if r['label']=='face' and inside(job.box,r['box'])]
+        if not found and hasattr(engine,'infer_roi'):
+            found=[r for r in engine.infer_roi(frame,job.box) if r['label']=='face' and inside(job.box,r['box'])]
+        seen=set()
+        for hit in sorted(found,key=lambda r:r.get('_quality',r.get('score',0)),reverse=True):
+            group=next((g for g in groups if same_face(g['best'],hit)),None)
+            if group is None:
+                group={'best':hit,'quality':-1,'times':[],'crop':b'','at':target};groups.append(group)
+            key=id(group)
+            if key in seen:continue
+            seen.add(key)
+            quality=float(hit.get('_quality',hit.get('score',0)))
+            group['times'].append(target)
+            if quality>group['quality']:
+                crop=identities.crop_image(frame,hit['box'],engine.cv,face=True)
+                group.update(best=hit,quality=quality,crop=crop,at=target)
+    verified=[g for g in groups if len(g['times'])>=2 and max(g['times'])-min(g['times'])>=.25]
+    if verified or (job.manual and groups):
+        g=max(verified or groups,key=lambda g:g['quality'])
+        hit=dict(g['best']);hit.pop('_quality',None);vector=hit.pop('_vector',None)
+        confirmed=bool(verified)
+        if not confirmed:hit.update(face_name='',similarity=None,description='Unknown face · review')
+        if hit.get('face_name'):vector=None
+        hit.update(portrait_quality=g['quality'],sample_at=g['at'])
+        finish(job,'matched' if confirmed else 'candidate',hit,g['crop'],vector);return
+    if decoded<2:retry(job,now)
+    else:finish(job,'no_match')
+
 def analyze(job,cfg,load,now):
+    if job.kind=='face':return analyze_face(job,cfg,load,now)
     choices=[(target,sources(job.camera,[job.volume,*state.pool(cfg)],target,now))
              for target in (job.captured+offset for offset in FRAME_OFFSETS)]
     if sum(candidate is not None for _,candidate in choices)<2:
@@ -241,18 +354,15 @@ def analyze(job,cfg,load,now):
         return
     accepted=set()
     decoded=0
-    limit=len(FRAME_OFFSETS) if job.kind=='face' else 3
-    for target,candidate in [row for row in choices if row[1] is not None][:limit]:
+    for target,candidate in [row for row in choices if row[1] is not None][:3]:
         try:frame=extract(candidate,target)
         except (OSError,ValueError,subprocess.TimeoutExpired):continue
         if frame is None:continue
         decoded+=1
         # Matching must repeat in separate recorded frames, never two boxes in one frame.
         once=set()
-        eligible=[r for r in engine.infer(frame) if r['label']==job.kind and inside(job.box,r['box'])]
-        if not eligible and job.kind=='face' and hasattr(engine,'infer_roi'):
-            eligible=[r for r in engine.infer_roi(frame,job.box) if r['label']==job.kind and inside(job.box,r['box'])]
-        for found in eligible:
+        for found in engine.infer(frame):
+            if found['label']!=job.kind or not inside(job.box,found['box']):continue
             key=match_key(job.kind,found)
             if not key or key in once:continue
             once.add(key)

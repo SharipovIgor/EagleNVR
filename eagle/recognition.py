@@ -70,6 +70,38 @@ def read_gallery():
     return rows
 
 
+def portrait_quality(frame,row,cv):
+    """Return quality (0..100), or None when a head/profile is not a usable portrait."""
+    import numpy as np
+    h,w=frame.shape[:2]
+    a=np.asarray(row,dtype=float)
+    if a.size<15 or not np.isfinite(a[:15]).all():return None
+    x,y,bw,bh=a[:4];conf=float(a[14])
+    if min(bw,bh)<70 or conf<.70 or x<0 or y<0 or x+bw>w or y+bh>h:return None
+    pts=a[4:14].reshape(5,2)
+    if not ((pts[:,0]>=x)&(pts[:,0]<=x+bw)&(pts[:,1]>=y)&(pts[:,1]<=y+bh)).all():return None
+    eye0,eye1=sorted(pts[:2],key=lambda z:z[0]);nose=pts[2];mouth0,mouth1=sorted(pts[3:5],key=lambda z:z[0])
+    def symmetry(u,v):
+        d=v-u;den=float(d@d)
+        if den<1:return 0.
+        p=float((nose-u)@d/den)
+        return max(0.,1-2*abs(p-.5))
+    es,ms=symmetry(eye0,eye1),symmetry(mouth0,mouth1)
+    span=float(np.linalg.norm(eye1-eye0))/bw
+    tilt=math.degrees(math.atan2(abs(eye1[1]-eye0[1]),max(.0001,abs(eye1[0]-eye0[0]))))
+    eye_y=(eye0[1]+eye1[1])/2;mouth_y=(mouth0[1]+mouth1[1])/2
+    if es<.55 or ms<.25 or span<.22 or tilt>20 or not eye_y<nose[1]<mouth_y or mouth_y-eye_y<.20*bh:return None
+    left,top,right,bottom=x-.20*bw,y-.30*bh,x+1.20*bw,y+1.15*bh
+    coverage=max(0,min(w,right)-max(0,left))*max(0,min(h,bottom)-max(0,top))/((right-left)*(bottom-top))
+    if coverage<.95:return None
+    cut=frame[int(y):min(h,math.ceil(y+bh)),int(x):min(w,math.ceil(x+bw))]
+    if not cut.size:return None
+    normalized=cv.resize(cv.cvtColor(cut,cv.COLOR_BGR2GRAY),(112,112))
+    blur=float(cv.Laplacian(normalized,cv.CV_64F).var())
+    quality=.30*es+.12*ms+.12*min(1,span/.30)+.14*max(0,1-tilt/30)+.10*min(1,min(bw,bh)/100)+.08*min(1,math.log1p(blur)/math.log(121))+.08*conf+.06*min(1,coverage)
+    return round(quality*100,2)
+
+
 class Faces:
     def __init__(self):
         if not face_installed():raise state.Error('Face models not installed.')
@@ -127,13 +159,14 @@ class Faces:
         h,w=frame.shape[:2]
         for row in self.detections(frame):
             x,y,dw,dh=map(float,row[:4])
-            if min(dw,dh)<45:continue
+            quality=portrait_quality(frame,row,self.cv)
+            if quality is None:continue
             embedding=self.embedding(frame,row)
             name,similarity=self.match(embedding) if self.names else ('',None)
             loc=tuple(round(max(0,min(1,k)),3) for k in (y/h,x/w,(y+dh)/h,(x+dw)/w))
             yield dict(label='face',score=round(100*float(row[-1])),box=loc,
                        description=name or 'Unknown face',face_name=name,similarity=similarity,
-                       _vector=None if name else embedding.tolist())
+                       _quality=quality,_vector=embedding.tolist())
 
 
     def infer_roi(self,frame,parent):
@@ -157,13 +190,18 @@ class Faces:
         for row in rows:
             xx,yy,dw,dh=map(float,row[:4])
             # Upscaling must not make a too-small original face eligible.
-            if min(dw/sx,dh/sy)<45:continue
+            original=row.copy()
+            original[0],original[1],original[2],original[3]=x1+xx/sx,y1+yy/sy,dw/sx,dh/sy
+            original[4:14:2]=x1+original[4:14:2]/sx
+            original[5:14:2]=y1+original[5:14:2]/sy
+            quality=portrait_quality(frame,original,self.cv)
+            if quality is None:continue
             loc=tuple(round(max(0,min(1,k)),3) for k in ((y1+yy/sy)/h,(x1+xx/sx)/w,(y1+(yy+dh)/sy)/h,(x1+(xx+dw)/sx)/w))
             embedding=self.embedding(cut,row)
             name,similarity=self.match(embedding) if self.names else ('',None)
             yield dict(label='face',score=round(100*float(row[-1])),box=loc,
                        description=name or 'Unknown face',face_name=name,similarity=similarity,
-                       _vector=None if name else embedding.tolist())
+                       _quality=quality,_vector=embedding.tolist())
 
 
 def tesseract_args():
