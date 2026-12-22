@@ -129,7 +129,7 @@ const Eagle=(()=>{
     run++;clearInterval(timer);if(calendarField)closeDatePopover();
     if(name==='backup'){wipe();resetBackup();el('eFile').value=''}
     if(name==='playback'){clearVideo();el('archiveView').hidden=true;searchId++}
-    if(name==='events'){eventSearchId++;closeEvent()}
+    if(name==='events'){eventSearchId++;closeEventHead();closeEvent()}
   }
   function enter(name){
     const id=++run;clearInterval(timer);
@@ -757,7 +757,7 @@ const Eagle=(()=>{
           row.append(node('span',String(i+1),'step'),node('span',clock(e.at),'stamp'),node('strong',channelName(e.camera)),view);
           view.onclick=async()=>{
             faceTrailRun++;dialog.close();for(const d of [el('portraitDialog'),el('evLibraryDialog')])if(d.open)d.close();
-            el('evDate').value=date.value;eventCameras.add(e.camera);eventTypes.add('face');eventTypes.add('person');await eventSearch();
+            el('evDate').value=date.value;eventCameraFilter=e.camera;eventTypeFilter='';await eventSearch();
             const current=eventCache.find(x=>eventKey(x)===eventKey(e))||e;openEvent(current)
           };
           rows.append(row);
@@ -948,7 +948,7 @@ const Eagle=(()=>{
         open.type='button';open.onclick=async()=>{
           try{
             const date=new Date(entry.at*1000);el('evDate').value=new Date(date-date.getTimezoneOffset()*60000).toISOString().slice(0,10);
-            eventCameras.add(entry.camera);eventTypes.add('person');eventTypes.add('face');await eventSearch();
+            eventCameraFilter=entry.camera;eventTypeFilter='';await eventSearch();
             const e=eventCache.find(x=>x.camera===entry.camera&&x.volume===entry.volume&&(x.parent_event_id===entry.event_id||x.event_id===entry.event_id));
             if(!e){msg.textContent='Event not found on the available recording disk.';return}
             el('evLibraryDialog').close();openEvent(e)
@@ -975,33 +975,126 @@ const Eagle=(()=>{
     v.onerror=()=>{if(id===eventPreviewId)msg.textContent='Recording unavailable.'};
     startEventVideo(v,recordingUrl(e.camera,clip),err=>{if(id===eventPreviewId)msg.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Recording unavailable.'},offset);
   }
-  let eventCache=[],eventTypes=new Set(),eventCameras=null,knownEventCameras=new Set();
-  const eventLabels=['person','car','truck','bus','motorcycle','bicycle','pet','motion','face','license_plate','semantic'];
-  function eventChecks(parent,items,selected,change){
-    parent.replaceChildren();
-    const all=node('button','All'),none=node('button','None');
-    all.onclick=()=>change(new Set(items.map(x=>x[0])));
-    none.onclick=()=>change(new Set());
-    parent.append(all,none);
-    for(const [key,label] of items){
-      const wrap=node('label'),check=node('input');check.type='checkbox';check.checked=selected.has(key);
-      check.onchange=()=>{const next=new Set(selected);if(check.checked)next.add(key);else next.delete(key);change(next)};
-      wrap.style.cssText='display:inline-flex;align-items:center;gap:5px;padding:5px 8px';wrap.append(check,document.createTextNode(label));parent.append(wrap);
-    }
+  let eventCache=[],eventTypeFilter='',eventCameraFilter='',eventReady=false,eventLoadedDate='',eventPageIndex=0,eventCapped=0;
+  let eventSort={field:'at',direction:'desc',source:'default'},eventHeaders=null,eventHeadOpen=null,eventPager=null;
+  const EVENT_PAGE_SIZE=250,EVENT_RESPONSE_LIMIT=10000;
+  function eventChoices(cache,field){
+    return [...new Set(cache.map(e=>e[field]).filter(x=>typeof x==='string'&&x))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   }
-  function syncEventCameras(){
-    const current=new Set(names());
-    for(const n of eventCameras)if(!current.has(n))eventCameras.delete(n);
-    for(const n of current)if(!knownEventCameras.has(n))eventCameras.add(n);
-    knownEventCameras=current;
+  function eventTypeName(type){return type.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase())}
+  function normalizeEventFilters(){
+    if(eventTypeFilter&&!eventChoices(eventCache,'label').includes(eventTypeFilter)){eventTypeFilter='';eventPageIndex=0}
+    if(eventCameraFilter&&!eventChoices(eventCache,'camera').includes(eventCameraFilter)){eventCameraFilter='';eventPageIndex=0}
+  }
+  function eventFilter(field,value){
+    if(field==='camera')eventCameraFilter=value;else eventTypeFilter=value;
+    eventPageIndex=0;closeEventHead(true);renderEvents(true)
+  }
+  function eventSortBy(field,direction,source){
+    eventSort=direction==='default'?{field:'at',direction:'desc',source:'default'}:{field,direction,source};
+    eventPageIndex=0;closeEventHead(true);renderEvents(true)
+  }
+  function legacyEventChoices(parent,field,current,label){
+    if(!parent)return;parent.replaceChildren();
+    const pick=node('select');pick.setAttribute('aria-label',label);
+    for(const key of ['',...eventChoices(eventCache,field)]){const o=node('option',key?(field==='camera'?channelName(key):eventTypeName(key)):'All');o.value=key;pick.append(o)}
+    pick.value=current;pick.onchange=()=>eventFilter(field,pick.value);parent.append(pick);
   }
   function cameraChecks(){
-    eventChecks(el('evCam'),names().map(n=>[n,channelName(n)]),eventCameras,next=>{eventCameras=next;cameraChecks();eventSearch()});
-    el('evCameraPicker').textContent='Cameras ('+eventCameras.size+'/'+names().length+')';
+    if(!eventHeaders)legacyEventChoices(el('evCam'),'camera',eventCameraFilter,'Camera');
+    refreshEventHeaders()
   }
   function typeChecks(){
-    const types=[...new Set([...eventLabels,...eventCache.map(e=>e.label)])];
-    eventChecks(el('evTypes'),types.map(t=>[t,t.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase())]),eventTypes,next=>{eventTypes=next;typeChecks();renderEvents()});
+    if(!eventHeaders)legacyEventChoices(el('evTypes'),'label',eventTypeFilter,'Event type');
+    refreshEventHeaders()
+  }
+  function closeEventHead(refocus=false){
+    if(!eventHeadOpen)return;const old=eventHeadOpen;eventHeadOpen=null;
+    old.options.hidden=true;old.trigger.setAttribute('aria-expanded','false');
+    if(refocus&&old.trigger.isConnected)old.trigger.focus({preventScroll:true})
+  }
+  function positionEventHead(){
+    const menu=eventHeadOpen;if(!menu)return;
+    const rect=menu.trigger.getBoundingClientRect(),box=menu.options;
+    if(rect.bottom<0||rect.top>window.innerHeight){closeEventHead();return}
+    box.style.position='fixed';box.style.maxHeight=Math.max(80,Math.min(320,window.innerHeight-16))+'px';
+    const left=Math.max(8,Math.min(rect.left,window.innerWidth-box.offsetWidth-8)),below=rect.bottom+4;
+    const top=below+box.offsetHeight<=window.innerHeight-8?below:Math.max(8,rect.top-box.offsetHeight-4);
+    box.style.left=left+'px';box.style.top=top+'px';
+  }
+  function eventHeadChoices(menu){
+    if(menu.key==='camera'||menu.key==='label'){
+      const field=menu.key,current=field==='camera'?eventCameraFilter:eventTypeFilter;
+      return [{key:'',label:'All',checked:!current,run:()=>eventFilter(field,'')},...eventChoices(eventCache,field).map(value=>({key:value,label:field==='camera'?channelName(value):eventTypeName(value),checked:current===value,run:()=>eventFilter(field,value)}))]
+    }
+    const field=menu.key==='confidence'?'score':'at',kind=menu.key;
+    const opts=[{key:'default',label:'Default · newest first',checked:eventSort.source==='default',run:()=>eventSortBy(field,'default',kind)},
+      {key:'asc',label:field==='score'?'Low → high':'Oldest → newest',checked:eventSort.source===kind&&eventSort.direction==='asc',run:()=>eventSortBy(field,'asc',kind)},
+      {key:'desc',label:field==='score'?'High → low':'Newest → oldest',checked:eventSort.source===kind&&eventSort.direction==='desc',run:()=>eventSortBy(field,'desc',kind)}];
+    if(kind==='date')opts.push({key:'calendar',label:'Choose date…',run:()=>{closeEventHead();openDatePopover(el('evDate'),'ev')}});
+    return opts
+  }
+  function drawEventHead(menu,focus=false){
+    const choices=eventHeadChoices(menu),sig=JSON.stringify(choices.map(x=>[x.key,x.label,!!x.checked]));
+    if(menu.signature===sig&&!focus)return;
+    const active=menu.options.contains(document.activeElement)?document.activeElement?.dataset.headOption:undefined;
+    menu.signature=sig;menu.options.replaceChildren();
+    for(const c of choices){
+      const b=node('button',c.label);b.type='button';b.dataset.headOption=c.key;b.setAttribute('role','menuitemradio');
+      if(c.key==='calendar')b.setAttribute('role','menuitem');else b.setAttribute('aria-checked',String(!!c.checked));
+      b.classList.toggle('active',!!c.checked);b.onclick=c.run;menu.options.append(b)
+    }
+    if(focus||active!==undefined){
+      const buttons=[...menu.options.querySelectorAll('button')],target=buttons.find(b=>b.dataset.headOption===active)||buttons.find(b=>b.getAttribute('aria-checked')==='true')||buttons[0];
+      target?.focus({preventScroll:true})
+    }
+  }
+  function openEventHead(menu){
+    if(eventHeadOpen===menu){closeEventHead(true);return}
+    if(calendarField)closeDatePopover();closeEventHead();
+    eventHeadOpen=menu;menu.options.hidden=false;menu.trigger.setAttribute('aria-expanded','true');drawEventHead(menu,true);positionEventHead()
+  }
+  function refreshEventHeaders(){
+    if(!eventHeaders)return;
+    for(const menu of eventHeaders){
+      const value=menu.key==='camera'?eventCameraFilter:menu.key==='label'?eventTypeFilter:'';
+      const selected=menu.key==='camera'?value?channelName(value):'':menu.key==='label'?value?eventTypeName(value):'':'';
+      const sorted=eventSort.source===menu.key;
+      menu.label.textContent=menu.title+(selected?' · '+selected:'');
+      menu.indicator.textContent=sorted?(eventSort.direction==='asc'?'↑':'↓'):'▾';
+      menu.trigger.setAttribute('aria-label',menu.title+(selected?', '+selected:'')+(sorted?', '+eventSort.direction+'ending':''));
+      if(['date','time','confidence'].includes(menu.key)){if(sorted)menu.th.setAttribute('aria-sort',eventSort.direction==='asc'?'ascending':'descending');else menu.th.removeAttribute('aria-sort')}
+      if(menu===eventHeadOpen){drawEventHead(menu);positionEventHead()}
+    }
+  }
+  function mountEventHeaders(){
+    if(eventHeaders)return;
+    const table=el('evRows')?.closest('table'),scroll=el('evRows')?.closest('.ev-table'),heads=table?[...table.querySelectorAll('thead th')]:[];
+    const specs=[['date','Date'],['time','Time'],['camera','Camera'],['label','Event type'],['confidence','Detection confidence']];
+    if(!scroll||specs.some(([,title])=>!heads.some(th=>th.textContent.trim()===title)))return;
+    eventHeaders=[];
+    for(const [key,title] of specs){
+      const th=heads.find(h=>h.textContent.trim()===title),wrapper=node('div','','table-head-menu'),trigger=node('button','','table-head-trigger'),label=node('span',title),indicator=node('span','▾','table-head-indicator'),options=node('div','','table-head-options');
+      trigger.type='button';indicator.setAttribute('aria-hidden','true');trigger.append(label,indicator);
+      options.id='evHeadOptions-'+key;options.hidden=true;options.setAttribute('role','menu');options.setAttribute('aria-label',title+' choices');
+      trigger.setAttribute('aria-haspopup','menu');trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls',options.id);
+      const menu={key,title,th,wrapper,trigger,label,indicator,options,signature:''};eventHeaders.push(menu);
+      trigger.onclick=()=>openEventHead(menu);trigger.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(eventHeadOpen!==menu)openEventHead(menu);else menu.options.querySelector('button')?.focus()}};
+      options.onkeydown=e=>{
+        const buttons=[...options.querySelectorAll('button')],i=buttons.indexOf(document.activeElement);let next;
+        if(e.key==='ArrowDown')next=(i+1)%buttons.length;else if(e.key==='ArrowUp')next=(i-1+buttons.length)%buttons.length;else if(e.key==='Home')next=0;else if(e.key==='End')next=buttons.length-1;else return;
+        e.preventDefault();buttons[next]?.focus()
+      };
+      wrapper.append(trigger);th.replaceChildren(wrapper);document.body.append(options)
+    }
+    const old=el('evTypes')?.parentElement;if(old&&old.contains(el('evCam')))old.hidden=true;
+    const col=node('div','','event-table-column'),pager=node('div','','event-page-controls'),prev=node('button','Previous'),next=node('button','Next'),range=node('span','');
+    col.style.minWidth='0';prev.type=next.type='button';prev.onclick=()=>{if(eventPageIndex>0){eventPageIndex--;renderEvents(true)}};next.onclick=()=>{eventPageIndex++;renderEvents(true)};
+    range.setAttribute('aria-live','polite');pager.hidden=true;pager.append(prev,range,next);scroll.before(col);col.append(scroll,pager);eventPager={pager,prev,next,range};
+    document.addEventListener('pointerdown',e=>{const m=eventHeadOpen;if(m&&!m.options.contains(e.target)&&!m.wrapper.contains(e.target))closeEventHead()},true);
+    document.addEventListener('keydown',e=>{if(eventHeadOpen&&e.key==='Escape'){e.preventDefault();closeEventHead(true)}});
+    document.addEventListener('scroll',()=>{if(eventHeadOpen)positionEventHead()},true);window.addEventListener('resize',positionEventHead);
+    refreshEventHeaders()
   }
   function validEventBox(b){
     return Array.isArray(b)&&b.length===4&&b.every(x=>Number.isFinite(x)&&x>=0&&x<=1)&&b[0]<b[2]&&b[1]<b[3];
@@ -1105,13 +1198,49 @@ const Eagle=(()=>{
     for(const e of current)if(e.at>=floor&&(e.recognition_status==='pending'||!e.recording))from=Math.min(from,e.at-2);
     return Math.floor(Math.max(start,floor,from));
   }
-  function renderEvents(){
-    const rows=el('evRows'),scroll=rows.closest('.ev-table'),scrollTop=scroll?.scrollTop||0;rows.replaceChildren();
+  function eventViewRows(cache,type,camera,tokens,sort,nameOf,resultOf){
+    const rows=cache.filter(e=>(!type||e.label===type)&&(!camera||e.camera===camera)&&tokens.every(t=>(e.camera+' '+nameOf(e.camera)+' '+e.label+' '+resultOf(e)+' '+(e.nearby?resultOf(e.nearby):'')).toLowerCase().includes(t)));
+    const factor=sort.direction==='asc'?1:-1;
+    const numeric=v=>v===null||v===undefined||v===''||!Number.isFinite(Number(v))?null:Number(v);
+    rows.sort((a,b)=>{
+      const x=numeric(a[sort.field]),y=numeric(b[sort.field]);
+      if(x===null&&y!==null)return 1;if(y===null&&x!==null)return -1;
+      if(x!==null&&y!==null&&x!==y)return (x-y)*factor;
+      return Number(b.at)-Number(a.at)||eventKey(a).localeCompare(eventKey(b))
+    });
+    return rows;
+  }
+  function eventPageSlice(rows,page,size){
+    const pages=Math.max(1,Math.ceil(rows.length/size)),index=Math.max(0,Math.min(Math.trunc(page),pages-1)),begin=index*size,end=Math.min(begin+size,rows.length);
+    return {items:rows.slice(begin,end),index,pages,begin,end,total:rows.length};
+  }
+  async function collectEventRange(camera,begin,end,get,active=()=>true,maxRequests=64){
+    const queue=[[begin,end]],found=[],deleted=[];let failed=0,capped=false,requests=0;
+    while(queue.length){
+      if(!active())return null;
+      const [a,b]=queue.shift();requests++;
+      try{
+        const d=await get(camera,a,b);if(!active())return null;
+        const at=recordingLookup(d.clips);found.push(...d.events.map(e=>({...e,camera,recording:d.clips[at(e.at)]||null})));
+        if(Array.isArray(d.deleted))deleted.push(...d.deleted);if(d.offline?.length)failed=1;
+        // The server returns at most 10k events per camera/range. Only on saturation,
+        // subdivide with a small overlap and deduplicate by normal event identity.
+        if(d.events.length>=10000){
+          const mid=Math.floor((a+b)/2);
+          if(b-a>4&&requests+queue.length+2<=maxRequests){queue.unshift([a,mid+1],[mid-1,b])}else capped=true;
+        }
+      }catch{failed=1}
+    }
+    return {found,deleted,failed,capped}
+  }
+  function renderEvents(resetScroll=false){
+    const rows=el('evRows'),scroll=rows.closest('.ev-table'),scrollTop=resetScroll?0:scroll?.scrollTop||0;rows.replaceChildren();
     const raw=el('evQuery').value.toLowerCase().trim();
     const normalized=raw.replace(/(?:camera|cam|channel|камера|камере|камеры)\s*(\d+)/g,'cam$1').replace(/люди|человек|people|persons/g,'person').replace(/машины|машина|автомобиль|cars/g,'car').replace(/движение/g,'motion').replace(/собака|кошка|dog|cat/g,'pet');
     const tokens=normalized.split(/[\s,]+/).filter(t=>t&&!['and','on','in','show','events','event','и','на','покажи','события'].includes(t));
-    const found=eventCache.filter(e=>eventTypes.has(e.label)&&tokens.every(t=>(e.camera+' '+channelName(e.camera)+' '+e.label+' '+eventResult(e)+' '+(e.nearby?eventResult(e.nearby):'')).toLowerCase().includes(t)));
-    for(const e of found.slice(0,1000)){
+    const found=eventViewRows(eventCache,eventTypeFilter,eventCameraFilter,tokens,eventSort,channelName,eventResult);
+    const visible=eventPageSlice(found,eventPageIndex,EVENT_PAGE_SIZE);eventPageIndex=visible.index;
+    for(const e of visible.items){
       const tr=node('tr'),url=e.recording?recordingUrl(e.camera,e.recording,e.at):'#evDialog';
       const date=new Date(e.at*1000).toLocaleDateString();
       for(const [i,v] of [date,clock(e.at),channelName(e.camera),e.label.replaceAll('_',' '),eventResult(e)||'—',e.score+'%'].entries()){
@@ -1127,20 +1256,21 @@ const Eagle=(()=>{
     if(scroll)scroll.scrollTop=scrollTop;
     renderEventBoxes();
     const now=new Date(),today=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
-    el('evStatus').textContent=found.length+' matching AI events'+(el('evDate').value===today?' · Live':'')+(found.length>1000?' · Latest 1000 shown':'')+(eventFailures?' · Some channels or storage unavailable':'');
+    if(eventPager){eventPager.pager.hidden=visible.pages<=1;eventPager.prev.disabled=visible.index===0;eventPager.next.disabled=visible.index>=visible.pages-1;eventPager.range.textContent=(visible.total?visible.begin+1:0)+'–'+visible.end+' of '+visible.total}
+    refreshEventHeaders();
+    el('evStatus').textContent=found.length+' matching AI events'+(el('evDate').value===today?' · Live':'')+(visible.pages>1?' · Showing '+(visible.begin+1)+'–'+visible.end:'')+(eventFailures?' · Some channels or storage unavailable':'')+(eventCapped?' · Event history query limit reached':'');
   }
   let eventFailures=0;
   async function eventPage(){
-    if(eventCameras===null){eventCameras=new Set(names());eventTypes=new Set(eventLabels)}
-    syncEventCameras();cameraChecks();typeChecks();
+    eventReady=true;mountEventHeaders();cameraChecks();typeChecks();
     const field=el('evDate'),implicit=prepareDate(field,'eagle.events.date');dateControls('ev',field,'eagle.events.date',eventSearch);
-    el('evSearch').onclick=eventSearch;el('evQuery').oninput=renderEvents;
+    el('evSearch').onclick=()=>eventSearch();el('evQuery').oninput=()=>{eventPageIndex=0;renderEvents(true)};
     el('evClose').onclick=closeEvent;
     const library=el('evLibrary'),dialog=el('evLibraryDialog');
     library.hidden=currentRole!=='admin';
     library.onclick=()=>{dialog.showModal();loadLibrary()};
     el('evLibraryClose').onclick=()=>dialog.close();
-    const initialId=eventSearchId+1;await eventSearch();
+    const initialId=eventSearchId+1;await eventSearch({preservePage:field.value===eventLoadedDate});
     if(implicit&&eventSearchId===initialId&&field.value===localDay()&&!eventCache.length&&!eventFailures){
       const today=field.value;field.value=shiftDay(today,-1);await eventSearch();
       if(!eventCache.length&&!eventFailures){field.value=today;await eventSearch()}
@@ -1148,45 +1278,50 @@ const Eagle=(()=>{
       syncDateButtons('ev',field);
     }
   }
-  async function eventSearch(){
-    syncEventCameras();cameraChecks();const id=++eventSearchId;eventFullBusy=id;lastEventSync=0;eventCache=[];el('evRows').replaceChildren();el('evStatus').textContent='Loading events…';
+  async function eventSearch(options={}){
+    const date=el('evDate').value,keep=options.preservePage===true&&date===eventLoadedDate,id=++eventSearchId;eventFullBusy=id;lastEventSync=0;
+    closeEventHead();if(!keep){eventPageIndex=0;eventCache=[];eventCapped=0;el('evRows').replaceChildren();el('evStatus').textContent='Loading events…'}
+    const previous=keep?eventCache:[];
     try{
     const a=new Date(el('evDate').value+'T00:00:00'),b=new Date(a);b.setDate(b.getDate()+1);
     if(!Number.isFinite(+a)){el('evStatus').textContent='Choose a date.';return}
-    const cams=names().filter(n=>eventCameras.has(n)),found=[];let failed=0;
+    const cams=names(),found=[],deleted=[],failedCams=new Set();let failed=0,capped=0;
+    const active=()=>id===eventSearchId&&el('evDate').value===date;
+    const get=(camera,begin,end)=>api('/api/eagle/day?'+new URLSearchParams({volume:'*',camera,begin,end}));
     for(let i=0;i<cams.length;i+=4){
-      await Promise.all(cams.slice(i,i+4).map(async camera=>{
-        try{const d=await api('/api/eagle/day?'+new URLSearchParams({volume:'*',camera,begin:a/1000,end:b/1000}));const at=recordingLookup(d.clips);found.push(...d.events.map(e=>({...e,camera,recording:d.clips[at(e.at)]||null})));if(d.offline?.length)failed++}catch(e){failed++}
-      }));
-      if(id!==eventSearchId)return;
+      await Promise.all(cams.slice(i,i+4).map(async camera=>{const d=await collectEventRange(camera,a/1000,b/1000,get,active);if(!d)return;found.push(...d.found);deleted.push(...d.deleted);if(d.failed){failed++;failedCams.add(camera)}if(d.capped)capped++}));
+      if(!active())return;
     }
-    eventCache=mergeLiveEvents([],found).items;eventFailures=failed;lastEventSync=Date.now()/1000;typeChecks();renderEvents();
+    if(!active())return;
+    eventCache=mergeLiveEvents(previous.filter(e=>failedCams.has(e.camera)),found,deleted).items;eventFailures=failed;eventCapped=capped;eventLoadedDate=date;lastEventSync=Date.now()/1000;normalizeEventFilters();cameraChecks();typeChecks();renderEvents(!keep);
     }finally{if(eventFullBusy===id)eventFullBusy=0}
   }
   async function eventDelta(runId){
-    if(run!==runId||page!=='events'||document.hidden||eventPollBusy||eventFullBusy||!eventCameras)return;
+    if(run!==runId||page!=='events'||document.hidden||eventPollBusy||eventFullBusy||!eventReady)return;
     const today=new Date(),date=new Date(today-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
     if(el('evDate').value!==date)return;
     const now=Date.now()/1000,start=new Date(date+'T00:00:00').getTime()/1000;
-    if(lastEventSync>0&&now-lastEventSync>900){await eventSearch();return}
+    if(lastEventSync>0&&now-lastEventSync>900){await eventSearch({preservePage:true});return}
     const id=eventSearchId,begin=eventDeltaStart(eventCache,now,start,lastEventSync),end=Math.ceil(now+1);
     if(end<=begin)return;
-    const cams=names().filter(n=>eventCameras.has(n)),found=[],deleted=[];let failed=0;
+    const cams=names(),found=[],deleted=[];let failed=0,capped=0;
     if(!cams.length)return;
     eventPollBusy=true;
     try{
       for(let i=0;i<cams.length;i+=4){
         await Promise.all(cams.slice(i,i+4).map(async camera=>{
-          try{const d=await api('/api/eagle/day?'+new URLSearchParams({volume:'*',camera,begin,end}));const at=recordingLookup(d.clips);found.push(...d.events.map(e=>({...e,camera,recording:d.clips[at(e.at)]||null})));if(Array.isArray(d.deleted))deleted.push(...d.deleted);if(d.offline?.length)failed++}catch{failed++}
+          const active=()=>run===runId&&id===eventSearchId&&el('evDate').value===date;
+          const get=(camera,begin,end)=>api('/api/eagle/day?'+new URLSearchParams({volume:'*',camera,begin,end}));
+          const d=await collectEventRange(camera,begin,end,get,active);if(!d)return;found.push(...d.found);deleted.push(...d.deleted);if(d.failed)failed++;if(d.capped)capped++;
         }));
         if(run!==runId||id!==eventSearchId||el('evDate').value!==date)return;
       }
       if(run!==runId||id!==eventSearchId||el('evDate').value!==date)return;
-      const before=eventCache.find(e=>eventKey(e)===activeEventKey),merged=mergeLiveEvents(eventCache,found,deleted),oldFailures=eventFailures;
-      eventFailures=failed;if(!failed)lastEventSync=now;
-      if(!merged.changed&&oldFailures===failed)return;
+      const before=eventCache.find(e=>eventKey(e)===activeEventKey),merged=mergeLiveEvents(eventCache,found,deleted),oldFailures=eventFailures,oldCapped=eventCapped;
+      eventFailures=failed;eventCapped=Math.max(eventCapped,capped);if(!failed)lastEventSync=now;
+      if(!merged.changed&&oldFailures===failed&&oldCapped===eventCapped)return;
       eventCache=merged.items;
-      if(merged.changed)typeChecks();
+      if(merged.changed){normalizeEventFilters();cameraChecks();typeChecks()}
       renderEvents();
       const current=eventCache.find(e=>eventKey(e)===activeEventKey);
       if(!current&&before&&deleted.length){closeEvent()}
