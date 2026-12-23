@@ -339,3 +339,13 @@ test('A selected camera can occupy the exact empty slot rather than being compac
  assert.deepEqual(Array.from(f(['cam1','cam3'],6,{cam1:0,cam3:5})),['cam1',null,null,null,null,'cam3']);
  assert.match(html,/plus\.onclick=e=>\{e\.stopPropagation\(\);openMonitorPicker\(plus,i,scope\)\}/);
 });
+
+test('1+5 is a manually chosen six-slot layout with one large tile and five fixed slots',()=>{
+ const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.match(html,/data-layout="6" aria-label="1 plus 5 grid"/);
+ assert.match(html,/focusLayout=layout==='6'&&!zoomed/);
+ for(let i=0;i<6;i++)assert.ok(css.includes('#videoGrid[data-focus-layout="6"] .tile[data-slot="'+i+'"]'));
+ assert.match(css,/data-slot="0"\]\{grid-column:1\/span 2;grid-row:1\/span 2\}/);
+ const f=vm.runInNewContext(html.slice(html.indexOf('function gridCapacity('),html.indexOf('function updatePager('))+';gridCapacity',{layout:'6'});
+ assert.equal(f(4),6);assert.equal(f(9),6);
+});
