@@ -1132,3 +1132,5 @@ tr[data-table-filter-hidden=true]{display:none!important}
 #page-playback #pbLine{display:block;height:48px;background:var(--theme-control,var(--surface));border:1px solid var(--line);box-sizing:border-box;border-radius:7px}
 #page-playback .pb-ticks{color:var(--muted);margin-top:0;margin-bottom:2px;height:1.35em;font-variant-numeric:tabular-nums}
 #page-playback .pb-left .e-note i:first-of-type{background:var(--timeline-video)}#page-playback .pb-left .e-note i:nth-of-type(2){background:var(--timeline-event)}
+
+#page-playback .pb-toolbar:has(#pbExport[hidden]){display:none}

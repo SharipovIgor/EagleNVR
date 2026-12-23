@@ -973,19 +973,10 @@ const Eagle=(()=>{
     p.silent=false;
     startEventVideo(v,p.url,p.onBlocked,offset,playing,rate);
   }
-  function bindPlaybackSound(v,button){
-    const sync=()=>{
-      const p=playbackSound.get(v),enabled=!!p&&!v.muted;
-      button.disabled=!p||v.readyState<1;
-      button.textContent=enabled?'Mute':'Sound';
-      button.title=enabled?'Mute sound':'Enable sound';
-      button.setAttribute('aria-pressed',String(enabled));
-    };
-    button.onclick=()=>{if(button.disabled)return;v.muted=!v.muted;if(!v.muted)enablePlaybackSound(v);sync()};
-    v.addEventListener('volumechange',()=>{if(!v.muted&&speedControllers.get(v)?.mode!=='seek')enablePlaybackSound(v);sync()});
-    for(const event of ['loadedmetadata','emptied','error'])v.addEventListener(event,sync);
-    sync();
-    return sync;
+  function bindPlaybackSound(v){
+    const enable=()=>{if(!v.muted&&speedControllers.get(v)?.mode!=='seek')enablePlaybackSound(v)};
+    v.addEventListener('volumechange',enable);
+    v.addEventListener('loadedmetadata',enable);
   }
   function recordingLookup(list){
     const furthest=[];
@@ -1832,8 +1823,8 @@ const Eagle=(()=>{
     }
   }
   function clearVideo(){
-    const v=el('pbVideo');playbackSound.delete(v);el('pbSound').disabled=true;invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();v.hidden=true;
-    el('pbHint').hidden=false;el('pbTime').textContent='';el('pbExport').hidden=true;current=-1;
+    const v=el('pbVideo');playbackSound.delete(v);invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();v.hidden=true;
+    el('pbHint').hidden=false;el('pbExport').hidden=true;current=-1;
   }
   async function archive(name,id){
     const view=el('archiveView');el('page-'+name).append(view);view.hidden=false;
@@ -1949,7 +1940,7 @@ const Eagle=(()=>{
     v.onplaying=()=>{hint.hidden=true};
     v.onerror=()=>{if(!v.hasAttribute('src'))return;hint.hidden=false;hint.textContent=(globalThis.EagleI18n?.t('Playback unavailable in this browser. Download the MP4 to view it locally.')??'Playback unavailable in this browser. Download the MP4 to view it locally.')};
     playbackRecording(v,url,err=>{hint.hidden=false;hint.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Playback unavailable.'},offset,start,rate);
-    el('pbTime').textContent=clock(c.at+offset);mark(c.at+offset);
+    mark(c.at+offset);
   }
   function jump(t){
     const index=archiveClipAt(t);
@@ -2068,7 +2059,7 @@ const Eagle=(()=>{
     el('faceTrailClose').onclick=()=>{faceTrailRun++;el('faceTrailDialog').close()};el('portraitClose').onclick=()=>el('portraitDialog').close();el('portraitDialog').addEventListener('close',()=>{el('portraitLarge').removeAttribute('src');el('portraitDetails').replaceChildren()});
     bindSpeedControls(el('evVideo'),el('evSpeedControls'),()=>{});
     bindSpeedControls(el('pbVideo'),el('pbSpeedControls'),advancePlayback);
-    bindPlaybackSound(el('pbVideo'),el('pbSound'));
+    bindPlaybackSound(el('pbVideo'));
     document.addEventListener('keydown',keyboardPlayer,true);
     const suspendSpeed=()=>{frameCache.clear();for(const v of [el('evVideo'),el('pbVideo')]){invalidateVideo(v);v.pause()}};
     document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendSpeed()});
@@ -2208,9 +2199,7 @@ const Eagle=(()=>{
     };
     axis.addEventListener('pointerup',endDrag);axis.addEventListener('pointercancel',endDrag);axis.addEventListener('lostpointercapture',endDrag);
     axis.addEventListener('click',e=>{if(suppressClick){e.preventDefault();e.stopImmediatePropagation();suppressClick=false}},true);
-    el('pbBack').onclick=()=>zoom((viewStart+viewEnd)/2-(viewEnd-viewStart));
-    el('pbForward').onclick=()=>zoom((viewStart+viewEnd)/2+(viewEnd-viewStart));
-    el('pbVideo').ontimeupdate=e=>{const at=clips[current]?clips[current].at+e.target.currentTime:NaN;if(Number.isFinite(at)){mark(at);el('pbTime').textContent=clock(at)}};
+    el('pbVideo').ontimeupdate=e=>{const at=clips[current]?clips[current].at+e.target.currentTime:NaN;if(Number.isFinite(at))mark(at)};
     el('pbVideo').onended=()=>advancePlayback(speedControllers.get(el('pbVideo'))?.rate||1);
     el('pbLine').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();jump(viewStart+(e.clientX-r.left)/r.width*(viewEnd-viewStart))};
     const standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone;

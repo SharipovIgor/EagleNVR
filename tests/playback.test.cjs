@@ -172,3 +172,11 @@ test('ruler gets finer when zooming and honors local day anchor while panning',(
  assert.ok(deep.marks.length<=180);
  assert.match(source,/var\(--timeline-video\)/);assert.match(source,/var\(--timeline-event\)/);
 });
+
+
+test('lower timeline controls removed; sound still accessible under player',()=>{
+ const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
+ for(const id of ['pbBack','pbForward','pbTime','pbSound'])assert.doesNotMatch(html,new RegExp('id="'+id+'"'));
+ assert.match(source,/bindPlaybackSound\(el\('pbVideo'\)\)/);
+ assert.match(html,/<div class="pb-toolbar"><a id="pbExport"/);
+});
