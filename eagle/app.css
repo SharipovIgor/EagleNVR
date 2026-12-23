@@ -1124,3 +1124,11 @@ tr[data-table-filter-hidden=true]{display:none!important}
 .pb-shuttle-bar .pb-frame-tools{align-items:center;flex-wrap:wrap}
 .pb-shuttle-bar #pbHoldSpeed{width:auto;display:inline-flex;align-items:center;justify-content:center}
 @media(max-width:580px){.pb-shuttle-bar{grid-template-columns:minmax(0,1fr)}.pb-shuttle-bar .pb-frame-tools{justify-self:center}.pb-shuttle-bar .player-keyboard-hint{grid-column:1}}
+
+/* Adaptive archive ruler with separate recording lane and event highlights. */
+:root{--timeline-major:#526377;--timeline-minor:#98a7b7;--timeline-track:#e5ebf2;--timeline-video:#678fb7;--timeline-event:#e6a23c;--timeline-cursor:#e45061}
+:root[data-theme=dark]{--timeline-major:#c1cfdd;--timeline-minor:#8396a9;--timeline-track:#142131;--timeline-video:#5489bc;--timeline-event:#f4b95f;--timeline-cursor:#fa6273}
+:root[data-theme=liquid]{--timeline-major:#d6e6f3;--timeline-minor:#91b0c9;--timeline-track:#102e4c;--timeline-video:#6097c8;--timeline-event:#ffc06b;--timeline-cursor:#ff7082}
+#page-playback #pbLine{display:block;height:48px;background:var(--theme-control,var(--surface));border:1px solid var(--line);box-sizing:border-box;border-radius:7px}
+#page-playback .pb-ticks{color:var(--muted);margin-top:0;margin-bottom:2px;height:1.35em;font-variant-numeric:tabular-nums}
+#page-playback .pb-left .e-note i:first-of-type{background:var(--timeline-video)}#page-playback .pb-left .e-note i:nth-of-type(2){background:var(--timeline-event)}

@@ -145,3 +145,30 @@ test('Playback player width matches its height limit at 16:9 without narrowing t
  assert.match(css,/@media\(max-width:860px\)\{\.pb-screen\{max-height:none\}#page-playback \.pb-screen\{width:100%;max-height:none\}\}/);
  assert.match(css,/\.pb-screen video\{[^}]*object-fit:contain/);
 });
+
+test('day ruler displays hours, half hours and ten-minute marks independent of label count',()=>{
+ const a=source.indexOf('  function archiveRuler('),b=source.indexOf('  function archiveTickLabel(',a);
+ const ruler=vm.runInNewContext(source.slice(a,b)+';archiveRuler;');
+ const d=ruler(0,86400,1000,0);
+ assert.equal(d.major,3600);
+ assert.equal(d.marks.find(t=>t.at===3600).kind,'major');
+ assert.equal(d.marks.find(t=>t.at===1800).kind,'half');
+ for(const t of [600,1200,2400,3000])assert.equal(d.marks.find(m=>m.at===t).kind,'minor');
+ assert.equal(d.marks.filter(t=>t.kind==='major').length,25);
+ assert.ok(d.labels.length<25 && d.marks.length<=180);
+ assert.equal(ruler(0,90000,1000,0).major,3600);
+ const narrow=ruler(0,86400,300,0);assert.equal(narrow.marks.filter(t=>t.kind==='major').length,25);
+});
+test('ruler gets finer when zooming and honors local day anchor while panning',()=>{
+ const a=source.indexOf('  function archiveRuler('),b=source.indexOf('  function archiveTickLabel(',a);
+ const ruler=vm.runInNewContext(source.slice(a,b)+';archiveRuler;');
+ const anchor=1797926400;
+ const zoomed=ruler(anchor+125,anchor+3725,800,anchor),deep=ruler(anchor+123,anchor+183,800,anchor);
+ assert.equal(zoomed.major,300);assert.equal(deep.major,5);
+ assert.ok(zoomed.marks.every(x=>x.at>=anchor+125&&x.at<=anchor+3725));
+ assert.equal(zoomed.marks.find(x=>x.at===anchor+300).kind,'major');
+ assert.equal(zoomed.marks.find(x=>x.at===anchor+150).kind,'half');
+ assert.equal(zoomed.marks.find(x=>x.at===anchor+180).kind,'minor');
+ assert.ok(deep.marks.length<=180);
+ assert.match(source,/var\(--timeline-video\)/);assert.match(source,/var\(--timeline-event\)/);
+});

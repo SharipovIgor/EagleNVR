@@ -1864,12 +1864,27 @@ const Eagle=(()=>{
   function archiveWheelSpan(span,amount){
     return span*Math.exp(Math.max(-1,Math.min(1,amount*.003)));
   }
-  function archiveTicks(start,end,target=6){
-    const spans=[1,2,5,10,15,30,60,120,300,600,900,1800,3600,7200,10800,14400,21600,43200,86400];
-    const step=spans.find(s=>s>=(end-start)/Math.max(1,target))||spans.at(-1);
-    const ticks=[];
-    for(let t=Math.ceil(start/step)*step;t<=end;t+=step)ticks.push(t);
-    return {step,ticks};
+  function archiveRuler(start,end,width,anchor=0){
+    if(![start,end,width,anchor].every(Number.isFinite)||end<=start||width<=0)return {major:3600,marks:[],labels:[]};
+    const span=end-start,pairs=[[1,.2],[2,.5],[5,1],[10,2],[15,3],[30,5],[60,10],[120,20],[300,60],[600,120],[900,180],[1800,300],[3600,600],[7200,1200],[14400,2400]];
+    const [major,minor]=pairs.find(([m])=>m>=(span>=23*3600&&span<=25*3600?3600:span/24))||pairs.at(-1);
+    const marks=[];
+    const first=anchor+Math.floor((start-anchor)/major)*major;
+    // Draw all hours/halves at day scale; avoid subpixel minor clutter on narrow screens.
+    const showMinor=minor/span*width>=2.5;
+    for(let t=first;t<=end&&marks.length<180;t+=major){
+      const add=(at,kind)=>{if(at>=start&&at<=end)marks.push({at,kind})};
+      add(t,'major');add(t+major/2,'half');
+      if(showMinor)for(let i=minor;i<major;i+=minor){
+        if(Math.abs(i-major/2)<.0001)continue;
+        add(t+i,'minor');
+      }
+    }
+    const required=Math.max(1,Math.ceil(56/(major/span*width)));
+    const stride=[1,2,3,4,6,8,12,24].find(n=>n>=required)||required;
+    const labelStep=major*stride,labels=[];
+    for(let t=anchor+Math.ceil((start-anchor)/labelStep)*labelStep;t<=end;t+=labelStep)labels.push(t);
+    return {major,marks,labels};
   }
   function archiveTickLabel(t,step){
     return EagleRegional.formatTime(t*1000,{seconds:step<60});
@@ -1880,23 +1895,30 @@ const Eagle=(()=>{
   function timeline(){
     const svg=el('pbLine');svg.replaceChildren();
     if(!Number.isFinite(viewStart)||!Number.isFinite(viewEnd)||viewEnd<=viewStart){el('pbTicks').replaceChildren();return}
-    const rect=(x,width,color)=>{
+    const rect=(x,width,color,y=19,height=25)=>{
       const r=document.createElementNS('http://www.w3.org/2000/svg','rect');
-      r.setAttribute('x',x);r.setAttribute('y',0);r.setAttribute('width',width);r.setAttribute('height',44);r.setAttribute('fill',color);
+      r.setAttribute('x',x);r.setAttribute('y',y);r.setAttribute('width',width);r.setAttribute('height',height);r.setAttribute('fill',color);
       svg.append(r);return r;
     };
     const scale=1200/(viewEnd-viewStart);
+    const track=rect(0,1200,'var(--timeline-track)');track.setAttribute('pointer-events','none');
     for(const [i,v] of clips.entries()){
       const a=Math.max(v.at,viewStart),b=Math.min(v.end,viewEnd);if(a>=b)continue;
-      const r=rect((a-viewStart)*scale,Math.max(1,(b-a)*scale),'#20bfae');
+      const r=rect((a-viewStart)*scale,Math.max(1,(b-a)*scale),'var(--timeline-video)');
       r.addEventListener('click',ev=>{ev.stopPropagation();const bounds=svg.getBoundingClientRect(),t=viewStart+(ev.clientX-bounds.left)/bounds.width*(viewEnd-viewStart);play(i,Math.max(0,Math.min(v.end-v.at-.05,t-v.at)))});
     }
-    const {step,ticks}=archiveTicks(viewStart,viewEnd,Math.max(2,Math.min(7,Math.floor((svg.clientWidth||720)/100))));
-    for(const t of ticks){const r=rect((t-viewStart)*scale,1,'#ffffff45');r.setAttribute('pointer-events','none')}
-    for(const e of events){if(e.at<viewStart||e.at>=viewEnd)continue;const r=rect((e.at-viewStart)*scale,3,'#ffb953');r.addEventListener('click',ev=>{ev.stopPropagation();playEvent(e.at)})}
-    rect(-10,3,'#fa4960').id='pbMarker';el('pbMarker').setAttribute('pointer-events','none');
-    el('pbTicks').replaceChildren(...ticks.map(t=>{
-      const fraction=(t-viewStart)/(viewEnd-viewStart),label=node('span',archiveTickLabel(t,step));
+    const {major,marks,labels}=archiveRuler(viewStart,viewEnd,svg.clientWidth||720,dayStart);
+    // Three compact paths, instead of a DOM node per tick; no video/network work.
+    for(const [kind,y] of [['major',1],['half',6],['minor',11]]){
+      const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+      path.setAttribute('d',marks.filter(t=>t.kind===kind).map(t=>{const x=(t.at-viewStart)*scale;return 'M'+x+' '+y+'V18'}).join(' '));
+      path.setAttribute('fill','none');path.setAttribute('stroke',kind==='major'?'var(--timeline-major)':'var(--timeline-minor)');
+      path.setAttribute('stroke-width',kind==='major'?'1.25':'1');path.setAttribute('vector-effect','non-scaling-stroke');path.setAttribute('pointer-events','none');svg.append(path);
+    }
+    for(const e of events){if(e.at<viewStart||e.at>=viewEnd)continue;const r=rect((e.at-viewStart)*scale,3,'var(--timeline-event)',19,25);r.addEventListener('click',ev=>{ev.stopPropagation();playEvent(e.at)})}
+    rect(-10,2,'var(--timeline-cursor)',0,44).id='pbMarker';el('pbMarker').setAttribute('pointer-events','none');
+    el('pbTicks').replaceChildren(...labels.map(t=>{
+      const fraction=(t-viewStart)/(viewEnd-viewStart),label=node('span',archiveTickLabel(t,major));
       label.style.left=(fraction*100)+'%';
       label.style.transform=fraction<.045?'none':fraction>.955?'translateX(-100%)':'translateX(-50%)';
       return label;
