@@ -34,9 +34,11 @@ test('Desktop event list matches the player panel height and scrolls internally'
  assert.match(layout,/#page-events \.event-page-controls\{flex:0 0 auto\}/);
 });
 
-test('AI search and calendar controls align to the right above the event table',()=>{
- assert.match(layout,/#page-events \.event-search-toolbar\{justify-content:flex-end;margin-inline-start:auto;width:max-content;max-width:100%\}/);
- assert.match(layout,/#page-events \.event-search-toolbar>\.bar\{justify-content:flex-end;flex-wrap:wrap;margin:0\}/);
+test('AI search and calendar occupy the same responsive grid track as the event table',()=>{
+ assert.match(layout,/#page-events \.event-search-toolbar\{display:grid;grid-template-columns:minmax\(0,3fr\) minmax\(0,2fr\);gap:var\(--reflow-gap\);width:100%;max-width:100%\}/);
+ assert.match(layout,/#page-events \.event-search-toolbar>\.bar\{grid-column:2;display:flex;justify-content:space-between;flex-wrap:nowrap;width:100%;min-width:0;margin:0\}/);
+ assert.match(layout,/#page-events \.event-search-toolbar #evQuery\{width:0;min-width:0;max-width:100%;flex:1 1 0\}/);
+ assert.match(layout,/@media\(max-width:900px\)\{#page-events \.event-search-toolbar\{grid-template-columns:minmax\(0,1fr\)\}#page-events \.event-search-toolbar>\.bar\{grid-column:1\}\}/);
 });
 
 test('System Overview counters remain grouped below the heading',()=>{
