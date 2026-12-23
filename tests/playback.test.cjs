@@ -359,5 +359,5 @@ test('diagnostic percentile and video counters handle reset without negative fra
 test('Liquid Glass recording rows are flat while selection and hover share the same fill',()=>{
  const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
  assert.match(css,/:root\[data-theme=liquid\] #page-playback #pbItems button\{[^}]*border-radius:0!important/);
- assert.match(css,/:root\[data-theme=liquid\] #page-playback #pbItems button:is\(:hover,\.selected\)\{background:var\(--theme-hover,#eaf2ff\)!important/);
+ assert.match(css,/:root\[data-theme=liquid\] #page-playback #pbItems button:is\(:hover,\.selected\)\{background:var\(--glass-row-highlight,#eaf2ff\)!important/);
 });
