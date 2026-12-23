@@ -6,7 +6,7 @@ const src=readFileSync(new URL('../eagle/app.js','file://'+__filename),'utf8');
 const i=src.indexOf('  function eventKey('),j=src.indexOf('  function renderEvents(',i);
 const {eventKey,mergeLiveEvents,eventViewRows,eventPageSlice,collectEventRange}=vm.runInNewContext(src.slice(i,j)+';({eventKey,mergeLiveEvents,eventViewRows,eventPageSlice,collectEventRange})',{recordingLookup:()=>()=>-1});
 const a=src.indexOf('  let eventCache='),b=src.indexOf('  function validEventBox(',a);
-const menu=vm.runInNewContext(src.slice(a,b)+';({load:(rows,cam="",type="")=>{eventCache=rows;eventCameraFilter=cam;eventTypeFilter=type},eventHeadChoices,eventChoices})',{channelName:x=>x});
+const menu=vm.runInNewContext(src.slice(a,b)+';({load:(rows,cam="",type="",result="")=>{eventCache=rows;eventCameraFilter=cam;eventTypeFilter=type;eventResultFilter=result},eventHeadChoices,eventChoices})',{channelName:x=>x,eventResult:e=>e.result||""});
 const id=x=>x;
 const row=(n,type='person',camera='cam1',score=n%101)=>({event_id:'e'+n,camera,volume:'SSD',label:type,at:1700000000+n,score});
 
@@ -67,4 +67,17 @@ test('header controls query all registered cameras, mount fixed popup and close 
  assert.match(src,/old&&old\.contains\(el\('evCam'\)\)\)old\.hidden=true/);
  assert.match(src,/openDatePopover\(el\('evDate'\),'ev'\)/);
  assert.match(src,/eventPageSlice\(found,eventPageIndex,EVENT_PAGE_SIZE\)/);
+});
+
+test('Result options are actual displayed results including empty cells, and filter combines with camera and type',()=>{
+ const rows=[{...row(1,'car','cam1'),result:'Recognition pending'},{...row(2,'car','cam2'),result:'Recognition pending'},{...row(3,'person','cam1'),result:'Unknown'},{...row(4,'car','cam1'),result:''}];
+ menu.load(rows,'cam1','car','Recognition pending');
+ const opts=Array.from(menu.eventHeadChoices({key:'result'}));
+ assert.equal(opts.length,4);
+ assert.ok(opts.some(x=>x.key==='Recognition pending'&&x.checked));
+ assert.ok(opts.some(x=>x.key==='—'&&!x.checked));
+ assert.ok(opts.some(x=>x.key==='Unknown'));
+ assert.deepEqual(Array.from(eventViewRows(rows,'car','cam1',[],{field:'at',direction:'desc'},id,e=>e.result,'Recognition pending'),x=>x.event_id),['e1']);
+ assert.deepEqual(Array.from(eventViewRows(rows,'','',[],{field:'at',direction:'desc'},id,e=>e.result,'—'),x=>x.event_id),['e4']);
+ assert.match(src,/\['result','Result'\]/);
 });

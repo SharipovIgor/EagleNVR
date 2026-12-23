@@ -1163,7 +1163,7 @@ const Eagle=(()=>{
           row.append(node('span',String(i+1),'step'),node('span',clock(e.at),'stamp'),node('strong',channelName(e.camera)),view);
           view.onclick=async()=>{
             faceTrailRun++;dialog.close();for(const d of [el('portraitDialog'),el('evLibraryDialog')])if(d.open)d.close();
-            el('evDate').value=date.value;eventCameraFilter=e.camera;eventTypeFilter='';await eventSearch();
+            el('evDate').value=date.value;eventCameraFilter=e.camera;eventTypeFilter='';eventResultFilter='';await eventSearch();
             const current=eventCache.find(x=>eventKey(x)===eventKey(e))||e;openEvent(current)
           };
           rows.append(row);
@@ -1354,7 +1354,7 @@ const Eagle=(()=>{
         open.type='button';open.onclick=async()=>{
           try{
             const date=new Date(entry.at*1000);el('evDate').value=localDay(date);
-            eventCameraFilter=entry.camera;eventTypeFilter='';await eventSearch();
+            eventCameraFilter=entry.camera;eventTypeFilter='';eventResultFilter='';await eventSearch();
             const e=eventCache.find(x=>x.camera===entry.camera&&x.volume===entry.volume&&(x.parent_event_id===entry.event_id||x.event_id===entry.event_id));
             if(!e){msg.textContent='Event not found on the available recording disk.';return}
             el('evLibraryDialog').close();openEvent(e)
@@ -1382,19 +1382,20 @@ const Eagle=(()=>{
     v.onerror=()=>{if(id===eventPreviewId)msg.textContent=(globalThis.EagleI18n?.t('Recording unavailable.')??'Recording unavailable.')};
     playbackRecording(v,recordingUrl(e.camera,clip),err=>{if(id===eventPreviewId)msg.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Recording unavailable.'},offset);
   }
-  let eventCache=[],eventTypeFilter='',eventCameraFilter='',eventReady=false,eventLoadedDate='',eventPageIndex=0,eventCapped=0;
+  let eventCache=[],eventTypeFilter='',eventCameraFilter='',eventResultFilter='',eventReady=false,eventLoadedDate='',eventPageIndex=0,eventCapped=0;
   let eventSort={field:'at',direction:'desc',source:'default'},eventHeaders=null,eventHeadOpen=null,eventPager=null;
   const EVENT_PAGE_SIZE=250,EVENT_RESPONSE_LIMIT=10000;
   function eventChoices(cache,field){
-    return [...new Set(cache.map(e=>e[field]).filter(x=>typeof x==='string'&&x))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+    return [...new Set(cache.map(e=>field==='result'?(eventResult(e)||'—'):e[field]).filter(x=>typeof x==='string'&&x))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   }
   function eventTypeName(type){const label=type.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());return globalThis.EagleI18n?.t(label)??label}
   function normalizeEventFilters(){
     if(eventTypeFilter&&!eventChoices(eventCache,'label').includes(eventTypeFilter)){eventTypeFilter='';eventPageIndex=0}
     if(eventCameraFilter&&!eventChoices(eventCache,'camera').includes(eventCameraFilter)){eventCameraFilter='';eventPageIndex=0}
+    if(eventResultFilter&&!eventChoices(eventCache,'result').includes(eventResultFilter)){eventResultFilter='';eventPageIndex=0}
   }
   function eventFilter(field,value){
-    if(field==='camera')eventCameraFilter=value;else eventTypeFilter=value;
+    if(field==='camera')eventCameraFilter=value;else if(field==='result')eventResultFilter=value;else eventTypeFilter=value;
     eventPageIndex=0;closeEventHead(true);renderEvents(true)
   }
   function eventSortBy(field,direction,source){
@@ -1430,9 +1431,9 @@ const Eagle=(()=>{
     box.style.left=left+'px';box.style.top=top+'px';
   }
   function eventHeadChoices(menu){
-    if(menu.key==='camera'||menu.key==='label'){
-      const field=menu.key,current=field==='camera'?eventCameraFilter:eventTypeFilter;
-      return [{key:'',label:'All',checked:!current,run:()=>eventFilter(field,'')},...eventChoices(eventCache,field).map(value=>({key:value,label:field==='camera'?channelName(value):eventTypeName(value),checked:current===value,run:()=>eventFilter(field,value)}))]
+    if(['camera','label','result'].includes(menu.key)){
+      const field=menu.key,current=field==='camera'?eventCameraFilter:field==='result'?eventResultFilter:eventTypeFilter;
+      return [{key:'',label:'All',checked:!current,run:()=>eventFilter(field,'')},...eventChoices(eventCache,field).map(value=>({key:value,label:field==='camera'?channelName(value):field==='result'?value:eventTypeName(value),checked:current===value,run:()=>eventFilter(field,value)}))]
     }
     const field=menu.key==='confidence'?'score':'at',kind=menu.key;
     const opts=[{key:'default',label:'Default · newest first',checked:eventSort.source==='default',run:()=>eventSortBy(field,'default',kind)},
@@ -1464,8 +1465,8 @@ const Eagle=(()=>{
   function refreshEventHeaders(){
     if(!eventHeaders)return;
     for(const menu of eventHeaders){
-      const value=menu.key==='camera'?eventCameraFilter:menu.key==='label'?eventTypeFilter:'';
-      const selected=menu.key==='camera'?value?channelName(value):'':menu.key==='label'?value?eventTypeName(value):'':'';
+      const value=menu.key==='camera'?eventCameraFilter:menu.key==='label'?eventTypeFilter:menu.key==='result'?eventResultFilter:'';
+      const selected=menu.key==='camera'?value?channelName(value):'':menu.key==='label'?value?eventTypeName(value):'':menu.key==='result'?value:'';
       const sorted=eventSort.source===menu.key;
       menu.label.textContent=menu.title+(selected?' · '+selected:'');
       menu.indicator.textContent=sorted?(eventSort.direction==='asc'?'↑':'↓'):'▾';
@@ -1477,7 +1478,7 @@ const Eagle=(()=>{
   function mountEventHeaders(){
     if(eventHeaders)return;
     const table=el('evRows')?.closest('table'),scroll=el('evRows')?.closest('.ev-table'),heads=table?[...table.querySelectorAll('thead th')]:[];
-    const specs=[['date','Date'],['time','Time'],['camera','Camera'],['label','Event type'],['confidence','Detection confidence']];
+    const specs=[['date','Date'],['time','Time'],['camera','Camera'],['label','Event type'],['result','Result'],['confidence','Detection confidence']];
     if(!scroll||specs.some(([,title])=>!heads.some(th=>(globalThis.EagleI18n?.source(th)??th.textContent.trim())===title)))return;
     eventHeaders=[];
     for(const [key,title] of specs){
@@ -1613,8 +1614,8 @@ const Eagle=(()=>{
     const pending=new Set(cache.filter(e=>e.at>=now-900&&e.recognition_status==='pending').map(e=>e.camera));
     return registered.filter(n=>health[n]?.paused!==true||pending.has(n));
   }
-  function eventViewRows(cache,type,camera,tokens,sort,nameOf,resultOf){
-    const rows=cache.filter(e=>(!type||e.label===type)&&(!camera||e.camera===camera)&&tokens.every(t=>(e.camera+' '+nameOf(e.camera)+' '+e.label+' '+resultOf(e)+' '+(e.nearby?resultOf(e.nearby):'')).toLowerCase().includes(t)));
+  function eventViewRows(cache,type,camera,tokens,sort,nameOf,resultOf,resultFilter=''){
+    const rows=cache.filter(e=>(!type||e.label===type)&&(!camera||e.camera===camera)&&(!resultFilter||(resultOf(e)||'—')===resultFilter)&&tokens.every(t=>(e.camera+' '+nameOf(e.camera)+' '+e.label+' '+resultOf(e)+' '+(e.nearby?resultOf(e.nearby):'')).toLowerCase().includes(t)));
     const factor=sort.direction==='asc'?1:-1;
     const numeric=v=>v===null||v===undefined||v===''||!Number.isFinite(Number(v))?null:Number(v);
     rows.sort((a,b)=>{
@@ -1700,7 +1701,7 @@ const Eagle=(()=>{
     }
     if(id!==smartRun||page!=='events')return;
     if(!plan.labels.length&&!plan.terms.length&&!plan.camera&&!plan.after&&!plan.before)throw Error('Describe an object, camera, or event to find.');
-    smartPlan={...plan,mode};eventTypeFilter='';eventCameraFilter='';eventPageIndex=0;
+    smartPlan={...plan,mode};eventTypeFilter='';eventCameraFilter='';eventResultFilter='';eventPageIndex=0;
     el('evQuery').value=query;el('evDate').value=date;syncDateButtons('ev',el('evDate'));
     try{sessionStorage.setItem('eagle.events.date',date)}catch{}
     await eventSearch();
@@ -1711,7 +1712,7 @@ const Eagle=(()=>{
     const normalized=raw.replace(/(?:camera|cam|channel|камера|камере|камеры)\s*(\d+)/g,'cam$1').replace(/люди|человек|people|persons/g,'person').replace(/машины|машина|автомобиль|cars/g,'car').replace(/движение/g,'motion').replace(/собака|кошка|dog|cat/g,'pet');
     const tokens=normalized.split(/[\s,]+/).filter(t=>t&&!['and','on','in','show','events','event','и','на','покажи','события'].includes(t));
     const cache=smartPlan?eventCache.filter(e=>smartMatches(e,smartPlan,channelName,eventResult,smartPlan.after||smartPlan.before?smartLocalTime:()=>'')):eventCache;
-    const found=eventViewRows(cache,eventTypeFilter,eventCameraFilter,smartPlan?[]:tokens,eventSort,channelName,eventResult);
+    const found=eventViewRows(cache,eventTypeFilter,eventCameraFilter,smartPlan?[]:tokens,eventSort,channelName,eventResult,eventResultFilter);
     const visible=eventPageSlice(found,eventPageIndex,EVENT_PAGE_SIZE);eventPageIndex=visible.index;
     for(const e of visible.items){
       const tr=node('tr'),url=e.recording?recordingUrl(e.camera,e.recording,e.at):'#evDialog';
@@ -1736,7 +1737,7 @@ const Eagle=(()=>{
   let eventFailures=0,homeTodayOpen=false;
   function openTodayEvents(){
     if(currentRole==='viewer')return;
-    homeTodayOpen=true;smartRun++;smartPlan=null;eventCameraFilter='';eventTypeFilter='';eventPageIndex=0;
+    homeTodayOpen=true;smartRun++;smartPlan=null;eventCameraFilter='';eventTypeFilter='';eventResultFilter='';eventPageIndex=0;
     eventSort={field:'at',direction:'desc',source:'default'};
     el('evQuery').value='';const today=localDay();el('evDate').value=today;
     try{sessionStorage.setItem('eagle.events.date',today)}catch{}
