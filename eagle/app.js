@@ -2596,6 +2596,9 @@ const Eagle=(()=>{
     panel.append(title,controls,output);document.body.append(panel);
   }
   globalThis.EagleBrowserPerf={beginPlayback};
+  for(const id of ['pbPerf','livePerf']){
+    const trigger=document.getElementById(id);if(trigger)trigger.onclick=show;
+  }
   document.addEventListener('keydown',e=>{if(e.altKey&&e.shiftKey&&e.code==='KeyD'){e.preventDefault();show()}});
   if(typeof location!=='undefined'&&/(?:^|[?&])perf=1(?:&|$)/.test(location.search))show();
   addEventListener('pagehide',finish);
