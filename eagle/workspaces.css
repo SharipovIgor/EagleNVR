@@ -360,3 +360,16 @@ body[data-screen=home] #page-home .e-counters{justify-content:center}
 #page-live .monitor-head #openChannels{width:32px;height:32px;min-width:32px;min-height:32px;max-width:32px;padding:0;display:inline-flex;justify-content:center;align-items:center;border-radius:9px}
 #page-live .monitor-head #openChannels svg{width:18px;height:18px;flex:none}
 #page-live .monitor-head #openChannels[aria-expanded=true] svg{transform:rotate(180deg)}
+
+/* Monitor desktop uses the available viewport, with symmetric outer spacing.
+   A single grid row gives the video and channel/PTZ cards the same boundaries. */
+@media(min-width:761px) and (min-height:651px){
+ body[data-screen=live] .workspace{height:calc(100dvh - 72px - env(safe-area-inset-top));padding-block:12px;margin-block:0;display:flex;flex-direction:column;min-height:0}
+ body[data-screen=live] #page-live:not([hidden]){flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
+ body[data-screen=live] #page-live .monitor-head{flex:none}
+ body[data-screen=live] #page-live .monitor-body{flex:1 1 auto;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch}
+ body[data-screen=live] #videoWall:not(:fullscreen):not(.expanded){display:flex;flex-direction:column;height:100%;min-height:0}
+ body[data-screen=live] #videoWall:not(:fullscreen):not(.expanded) #videoGrid{flex:1 1 auto;min-height:0;height:auto;max-height:none;aspect-ratio:auto}
+ body[data-screen=live] #videoWall:not(:fullscreen):not(.expanded) .wall-bottom{flex:none}
+ body[data-screen=live] .monitor-body #channelsPane{height:100%;max-height:none;min-height:0;align-self:stretch}
+}
