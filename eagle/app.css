@@ -565,6 +565,7 @@ button.e-state-button[aria-pressed=true]:hover,#openChannels.e-state-button[aria
 #channelsPane .cam-head strong{font-size:14px;font-weight:600}
 #channelsPane .cam-head .signal{position:relative;flex:none;min-width:23px;justify-content:flex-end}
 #channelsPane .channel-alarm::after{content:"";width:7px;height:7px;background:#c03543;border:1px solid #fff;border-radius:50%;position:absolute;right:-3px;top:-2px}
+#channelsPane .cam-head .channel-lost{color:var(--bad,#c03543);font-size:12px;font-weight:650;white-space:nowrap}
 
 /* Unclutter live video: no gradient over the picture or focus shadows. */
 #channelsPane .cam,#channelsPane .cam.focused{box-shadow:none}

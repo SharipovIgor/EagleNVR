@@ -438,9 +438,13 @@ function signal(n,showValue=false,compact=false){if(stats[n]?.paused){const b=do
 function rate(n,mode){const d=stats[n]?.[mode];return d?.kbps!=null?(d.kbps>=1000?(d.kbps/1000).toFixed(2)+' Mbps':Math.round(d.kbps)+' kbps')+(d.fps!=null?' · '+d.fps+' fps':d.measurement==='transport'?' · transport':''):d?.fps?d.fps+' fps':'—'}
 function latency(n){const d=stats[n];return d?.paused?'Camera disabled':!d?'Checking…':d.ping_ms==null?'No ping reply':d.ping_ms+' ms'}
 function monitorSignal(n){
-  const indicator=signal(n,false,true),d=stats[n]||{};
-  const alarm=d.signal_alarm?signalLabel(d.signal_alarm):d.tamper_alarm?'Lens alert':'';
-  if(alarm){indicator.classList.add('channel-alarm');indicator.title=(indicator.title||'Connection')+' · '+alarm;indicator.setAttribute('aria-label',indicator.title)}
+  const d=stats[n]||{};
+  if(d.signal_alarm&&!d.paused){
+    const lost=document.createElement('span');lost.className='signal channel-lost';lost.textContent='Lost';
+    lost.title=signalLabel(d.signal_alarm);lost.setAttribute('role','img');lost.setAttribute('aria-label',lost.title);return lost;
+  }
+  const indicator=signal(n,false,true);
+  if(d.tamper_alarm){indicator.classList.add('channel-alarm');indicator.title=(indicator.title||'Connection')+' · Lens alert';indicator.setAttribute('aria-label',indicator.title)}
   return indicator;
 }
 function monitorNames(registered,health){return Object.keys(registered).filter(n=>health[n]?.paused!==true)}

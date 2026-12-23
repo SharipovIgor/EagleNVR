@@ -268,3 +268,12 @@ test('AI event table uses proportional fixed columns and may shrink with its par
  assert.equal(widths.length,6);assert.equal(widths.reduce((a,b)=>a+b,0),100);
  assert.match(css,/#page-events \.ev-table :is\(th,td\)\{[^}]*overflow-wrap:anywhere/);
 });
+
+test('Monitor replaces confirmed lost stream with Lost text and restores ordinary indicator',()=>{
+ const vm=require('node:vm'),stats={cam4:{signal_alarm:{state:'partial',streams:['main']}}};
+ const normal={title:'Signal',classList:{add(){}},setAttribute(){}};
+ const ctx={stats,signal:()=>normal,signalLabel:()=> 'Main signal lost',document:{createElement:()=>({setAttribute(){}})}};
+ const f=vm.runInNewContext(html.slice(html.indexOf('function monitorSignal('),html.indexOf('function monitorNames('))+';monitorSignal',ctx);
+ const missing=f('cam4');assert.equal(missing.textContent,'Lost');assert.equal(missing.title,'Main signal lost');
+ stats.cam4.signal_alarm=null;assert.equal(f('cam4'),normal);
+});
