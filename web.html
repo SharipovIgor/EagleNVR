@@ -477,7 +477,43 @@ async function pollStatus(){if(statusPollPending||document.hidden)return;statusP
 async function refreshStatus(){if(document.hidden)return;try{const before=JSON.stringify(Object.keys(stats).filter(n=>stats[n]?.paused));stats=await api('/api/status');render();const after=JSON.stringify(Object.keys(stats).filter(n=>stats[n]?.paused));if(before!==after&&page==='live'){if(!rtcEnabled)activeGridKey='';buildGrid()}}catch(e){error(e)}}
 function focus(n){if(!checked.has(n)||busy||n===selected)return;selected=n;++seq;++imageSeq;$('clock').textContent='';$('camPass').value='';render();if(page==='camera')loadConfig()}
 const wall=$('videoWall'),grid=$('videoGrid');
-const chosenNames=()=>monitorNames(cameras,stats).filter(n=>checked.has(n)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+let monitorOrder=[],monitorOrderKey='',monitorDrag=null,suppressMonitorClick=false;
+function orderedMonitorChannels(available,order){
+  const sorted=available.slice().sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  const previous=[...new Set(order)].filter(n=>sorted.includes(n));
+  return [...previous,...sorted.filter(n=>!previous.includes(n))];
+}
+const chosenNames=()=>orderedMonitorChannels(monitorNames(cameras,stats).filter(n=>checked.has(n)),monitorOrder);
+function monitorGridKey(names){return JSON.stringify([live,names,rtcEnabled?null:[zoomed,names.map(modeFor)]])}
+function swapMonitorSlots(from,to){
+  if(zoomed||from===to||!tiles.has(from)||!tiles.has(to))return;
+  const all=orderedMonitorChannels(Object.keys(cameras),monitorOrder),a=all.indexOf(from),b=all.indexOf(to);
+  if(a<0||b<0)return;
+  [all[a],all[b]]=[all[b],all[a]];monitorOrder=all;
+  if(monitorOrderKey)try{localStorage.setItem(monitorOrderKey,JSON.stringify(monitorOrder.slice(0,256)))}catch{}
+  const visible=chosenNames().filter(n=>tiles.has(n));
+  for(const [n,tile] of tiles){tile.el.style.order=String(visible.indexOf(n));tile.el.dataset.slot=String(visible.indexOf(n))}
+  // Reordering the same existing video containers must never re-open streams.
+  activeGridKey=monitorGridKey(visible);
+}
+function clearMonitorDrag(){
+  if(monitorDrag){tiles.get(monitorDrag.from)?.el.classList.remove('monitor-dragging');tiles.get(monitorDrag.target)?.el.classList.remove('monitor-drop')}
+  monitorDrag=null;
+}
+function moveMonitorDrag(event){
+  const drag=monitorDrag;if(!drag||event.pointerId!==drag.id||zoomed)return;
+  if(!drag.started&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<7)return;
+  if(!drag.started){drag.started=true;tiles.get(drag.from)?.el.classList.add('monitor-dragging');try{grid.setPointerCapture(event.pointerId)}catch{}}
+  if(event.cancelable)event.preventDefault();
+  const hit=document.elementFromPoint(event.clientX,event.clientY)?.closest('#videoGrid .tile:not(.empty)'),name=hit?.dataset.channel;
+  const target=name&&name!==drag.from&&tiles.has(name)?name:null;
+  if(target!==drag.target){tiles.get(drag.target)?.el.classList.remove('monitor-drop');drag.target=target;tiles.get(target)?.el.classList.add('monitor-drop')}
+}
+function finishMonitorDrag(event,apply=true){
+  const drag=monitorDrag;if(!drag||event.pointerId!==drag.id)return;
+  if(apply&&drag.started){moveMonitorDrag(event);if(drag.target)swapMonitorSlots(drag.from,drag.target)}
+  if(drag.started){suppressMonitorClick=true;setTimeout(()=>{suppressMonitorClick=false},350)}clearMonitorDrag();
+}
 let wallPage=0,wallPageCount=0,gridLimit=0,gridFirst=0;
 const layoutChoices=[...document.querySelectorAll('[data-layout]')];
 function markLayout(){
@@ -662,6 +698,8 @@ initChannels('default');
 function restoreLayout(user){
   initChannels(user);
   const key='eagle.monitor.layout.'+user;
+  monitorOrderKey='eagle.monitor.order.'+user;
+  try{const saved=JSON.parse(localStorage.getItem(monitorOrderKey)||'[]');monitorOrder=Array.isArray(saved)?saved.filter(n=>typeof n==='string').slice(0,256):[]}catch{monitorOrder=[]}
   try{
     const saved=localStorage.getItem(key);
     if(layoutChoices.some(b=>b.dataset.layout===saved))layout=saved;
@@ -839,7 +877,7 @@ function applyRtcZoom(){
   }
 }
 function stopGrid(){
-  stopAudio();
+  clearMonitorDrag();stopAudio();
   activeGridKey='';
   clearTimeout(rtcRetry);rtcRetry=null;
   clearTimeout(gridTimer);++gridEpoch;
@@ -855,11 +893,11 @@ function stopGrid(){
 function makeTile(name){
   const el=document.createElement('div'),img=document.createElement('img'),head=document.createElement('div');
   const label=document.createElement('b'),sig=document.createElement('span'),status=document.createElement('span');
-  el.className='tile'+(name===selected?' focused':'');el.tabIndex=0;
+  el.className='tile'+(name===selected?' focused':'');el.tabIndex=0;el.dataset.channel=name;
   el.title=channelName(name)+' · Double-click to '+(zoomed?'restore':'enlarge');
   el.setAttribute('role','group');el.setAttribute('aria-label',channelName(name));
   img.alt='Live '+name;img.draggable=false;
-  head.className='tile-head';label.textContent=channelName(name);sig.append(signal(name));
+  head.className='tile-head';label.className='tile-name-grip';label.textContent=channelName(name);sig.append(signal(name));
   const actions=document.createElement('span'),modeBtn=document.createElement('button');
   actions.className='tile-actions';modeBtn.textContent=modeFor(name)==='main'?'M':'S';
   modeBtn.title='Switch stream · '+name.toUpperCase();modeBtn.setAttribute('aria-label',modeBtn.title);modeBtn.disabled=!live||!!stats[name]?.paused;
@@ -882,11 +920,17 @@ function makeTile(name){
     liveAudio.play().catch(()=>{if(audioChannel===name){stopAudio();audioBtn.title='Audio unavailable'}});
   };
   audioBtn.ondblclick=e=>e.stopPropagation();
-  actions.append(sig,modeBtn,audioBtn);head.append(label,actions);
+  const grip=document.createElement('button');grip.type='button';grip.className='tile-drag-grip';grip.textContent='⋮⋮';grip.title='Drag camera to rearrange';grip.setAttribute('aria-label',grip.title);grip.ondblclick=e=>e.stopPropagation();
+  actions.append(grip,sig,modeBtn,audioBtn);head.append(label,actions);
   status.className='tile-status';status.textContent=stats[name]?.paused?'Camera paused':live?'Connecting…':'Stopped';
   el.append(img,head,status);paintOverlay(name,label);
-  el.onclick=()=>focus(name);
-  el.ondblclick=e=>{e.preventDefault();toggleZoom(name)};
+  el.onpointerdown=event=>{
+    if(zoomed||monitorDrag||event.button!==0||event.target.closest('button:not(.tile-drag-grip)'))return;
+    if(event.pointerType==='touch'&&!event.target.closest('.tile-name-grip,.tile-drag-grip'))return;
+    monitorDrag={id:event.pointerId,x:event.clientX,y:event.clientY,from:name,started:false,target:null};
+  };
+  el.onclick=()=>{if(!suppressMonitorClick)focus(name)};
+  el.ondblclick=e=>{e.preventDefault();if(!suppressMonitorClick)toggleZoom(name)};
   el.onkeydown=e=>{
     if(e.target!==el)return;
     if(e.key==='Enter'||e.key===' '){
@@ -911,7 +955,7 @@ function buildGrid(anchor){
   const capacity=gridCapacity(total);
   const start=Math.floor(gridFirst/capacity)*capacity;
   const names=all.slice(start,start+capacity);
-  const key=JSON.stringify([live,names,rtcEnabled?null:[zoomed,names.map(modeFor)]]);
+  const key=monitorGridKey(names);
   const reuse=total>0&&key===activeGridKey&&tiles.size===names.length;
   if(!reuse){
     stopGrid();tiles.clear();grid.replaceChildren();activeGridKey=key;
@@ -922,11 +966,12 @@ function buildGrid(anchor){
   for(const [name,t] of tiles){
     t.el.classList.toggle('zoom-hidden',!!zoomed&&name!==zoomed);
     t.el.title=channelName(name)+' · Double-click to '+(zoomed?'restore':'enlarge');
+    t.el.style.order=String(names.indexOf(name));t.el.dataset.slot=String(names.indexOf(name));
   }
   if(grid.childElementCount!==capacity){
     for(const pad of grid.querySelectorAll('.empty'))pad.remove();
     for(let i=names.length;i<capacity&&total;i++){
-      const pad=document.createElement('div');pad.className='tile empty';pad.setAttribute('aria-hidden','true');
+      const pad=document.createElement('div');pad.className='tile empty';pad.style.order=String(i);pad.setAttribute('aria-hidden','true');
       grid.append(pad);
     }
   }
@@ -950,10 +995,16 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();if(!e.repeat)turnPage(e.key==='ArrowRight'?1:-1);
   }
 });
+grid.addEventListener('lostpointercapture',event=>finishMonitorDrag(event,false));
+window.addEventListener('pointermove',moveMonitorDrag,{passive:false});
+window.addEventListener('pointerup',event=>finishMonitorDrag(event));
+window.addEventListener('pointercancel',event=>finishMonitorDrag(event,false));
+window.addEventListener('blur',clearMonitorDrag);
+grid.addEventListener('click',event=>{if(suppressMonitorClick){event.preventDefault();event.stopImmediatePropagation()}},true);
 let swipe=null,lastTap=null;
 grid.addEventListener('touchstart',e=>{
   const t=e.touches[0];
-  swipe=e.touches.length===1&&!e.target.closest('button')?{x:t.clientX,y:t.clientY,at:performance.now(),tile:e.target.closest('.tile:not(.empty)')}:null;
+  swipe=e.touches.length===1&&!e.target.closest('button,.tile-name-grip')?{x:t.clientX,y:t.clientY,at:performance.now(),tile:e.target.closest('.tile:not(.empty)')}:null;
 },{passive:true});
 grid.addEventListener('touchcancel',()=>swipe=null,{passive:true});
 grid.addEventListener('touchend',e=>{

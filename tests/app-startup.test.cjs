@@ -28,7 +28,7 @@ test('Monitor excludes manually disabled cameras without excluding offline camer
  assert.deepEqual(monitorNames(registered,{cam1:{paused:true},cam2:{paused:false},cam3:{state:'offline'}}),['cam2','cam3','cam4']);
  assert.equal(Object.keys(registered).length,4);
  assert.match(html,/const enabled=monitorNames\(cameras,stats\)/);
- assert.match(html,/chosenNames=\(\)=>monitorNames\(cameras,stats\)/);
+ assert.match(html,/chosenNames=\(\)=>orderedMonitorChannels\(monitorNames\(cameras,stats\)/);
  assert.match(html,/function renderTables\(\)[\s\S]+?for\(const \[n,ip\] of Object.entries\(cameras\)\)/);
 });
 
@@ -286,4 +286,16 @@ test('Panel opens with local status before the slow telemetry poll completes',as
   pollStatus:()=>{called.push('slow');return new Promise(()=>{})},setInterval(){},refreshSignalHealth(){},error:e=>{throw e}};
  const f=vm.runInNewContext(html.slice(html.indexOf('async function initializePanel(){'),html.indexOf('initializePanel();'))+';initializePanel',ctx);
  await f();assert.deepEqual(called,['/api/panel','/api/status?brief=1','home','slow']);assert.deepEqual([...ctx.checked],['cam1']);
+});
+
+test('Monitor drag swaps visible tiles without reconnecting or changing layout',()=>{
+ const a={el:{style:{},dataset:{}},rtc:{}},b={el:{style:{},dataset:{}},rtc:{}},c={el:{style:{},dataset:{}},rtc:{}};
+ const tiles=new Map([['cam1',a],['cam3',c]]),saved=[];
+ const ctx=vm.createContext({tiles,cameras:{cam1:1,cam2:2,cam3:3},checked:new Set(['cam1','cam3']),stats:{cam2:{paused:true}},
+ monitorNames:(c,s)=>Object.keys(c).filter(n=>!s[n]?.paused),rtcEnabled:true,live:'auto',zoomed:'',activeGridKey:'',localStorage:{setItem:(k,v)=>saved.push(JSON.parse(v))}});
+ const code=html.slice(html.indexOf('let monitorOrder='),html.indexOf('function clearMonitorDrag('));
+ const f=vm.runInContext(code+';monitorOrderKey="test";({swapMonitorSlots,chosenNames})',ctx);
+ const old=a.rtc;f.swapMonitorSlots('cam1','cam3');assert.equal(a.rtc,old);assert.equal(a.el.style.order,'1');assert.equal(c.el.style.order,'0');
+ assert.deepEqual(Array.from(f.chosenNames()),['cam3','cam1']);assert.deepEqual(saved[0],['cam3','cam2','cam1']);
+ assert.match(ctx.activeGridKey,/cam3.*cam1/);
 });

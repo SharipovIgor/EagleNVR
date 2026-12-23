@@ -1056,3 +1056,10 @@ tr[data-table-filter-hidden=true]{display:none!important}
   .workspace .alarm-scroll .alarm-table td button{min-height:40px}
   .workspace table thead .table-head-trigger{max-width:100%}
 }
+
+ /* Tile ordering does not change the grid dimensions or the underlying videos. */
+#videoGrid:not(.zoomed) .tile-name-grip,#videoGrid:not(.zoomed) button.tile-drag-grip{cursor:grab;touch-action:none}
+#videoGrid .tile.monitor-dragging{opacity:.73;cursor:grabbing}
+#videoGrid .tile.monitor-drop{outline:2px solid var(--accent);outline-offset:-2px;z-index:3}
+#videoGrid button.tile-drag-grip{display:none!important}
+@media(hover:none) and (pointer:coarse){#videoGrid:not(.zoomed) .tile.focused button.tile-drag-grip{display:inline-flex!important}}
