@@ -357,6 +357,6 @@ body[data-screen=home] #page-home .e-counters{justify-content:center}
 @media(min-width:901px){body[data-screen=home] #page-home .e-intro{max-width:35%}}
 
 /* Compact directional control for the right camera panel. */
-#page-live .monitor-head #openChannels{width:36px;height:36px;min-width:36px;min-height:36px;max-width:36px;padding:0;display:inline-flex;justify-content:center;align-items:center;border-radius:9px}
-#page-live .monitor-head #openChannels svg{width:20px;height:20px;flex:none}
+#page-live .monitor-head #openChannels{width:32px;height:32px;min-width:32px;min-height:32px;max-width:32px;padding:0;display:inline-flex;justify-content:center;align-items:center;border-radius:9px}
+#page-live .monitor-head #openChannels svg{width:18px;height:18px;flex:none}
 #page-live .monitor-head #openChannels[aria-expanded=true] svg{transform:rotate(180deg)}
