@@ -152,31 +152,84 @@ const EagleWorkspaces=(()=>{
    const b=$('topAlerts'),badge=$('topAlertCount');if(!b||!badge)return;
    const n=Math.max(0,Number(alertState.unread)||0);badge.textContent=n>999?'999+':String(n);badge.hidden=!n;b.classList.toggle('has-unread',n>0);b.title=n?n+' unread alerts':'No unread alerts';b.setAttribute('aria-label',n?n+' unread alerts':'Alerts, none unread')
  }
+ const alertExpanded=new Set();
+ let alertRenderedKey='';
+ function alertGroupKey(a){return JSON.stringify([a.source,a.event,a.event==='alarm_rule'?a.id:0])}
+ function alertTitle(a){const text=String(a.event||'Alert').replaceAll('_',' ');return text.charAt(0).toUpperCase()+text.slice(1)}
+ function alertSource(a){return /^cam[0-9]+$/.test(a.source||'')?(channelName(a.source)||a.source.toUpperCase()):(a.source||'System')}
+ function alertGroup(a,mode,expanded,onClear,onRead){
+   const key=alertGroupKey(a),card=make('div','','alert-group'),line=make('div','','alert-group-line'),details=make('details','','alert-group-details'),summary=make('summary','','alert-group-summary');
+   const count=Number(a.occurrences)||1;
+   summary.append(make('strong',alertSource(a)+' · '+alertTitle(a)),make('span',count+' '+(count===1?'event':'events'),'alert-group-count'),make('span','Last: '+EagleRegional.formatDateTime(a.at*1000),'alert-meta'));
+   const body=make('div','','alert-group-body'),list=make('div','','alert-group-entries'),message=make('p','','pro-status');
+   let offset=0,busy=false,loaded=false;
+   const more=button('Load more',()=>load());more.hidden=true;
+   const load=async()=>{
+     if(busy)return;busy=true;more.disabled=true;message.textContent='Loading…';
+     try{
+       const payload=await api('/api/eagle/alert-group-entries?'+new URLSearchParams({id:a.id,at:a.at,mode,limit:50,offset}));
+       const entries=Array.isArray(payload.entries)?payload.entries:[];
+       for(const entry of entries){const item=make('div','','alert-group-entry');item.append(make('span',EagleRegional.formatDateTime(entry.at*1000),'alert-meta'),make('span',entry.level||'—','alert-entry-level'),make('span',entry.detail||alertTitle(entry),'alert-detail'));list.append(item)}
+       offset+=entries.length;loaded=true;more.hidden=!payload.more;message.textContent=entries.length?'':(offset?'':'No retained messages.');
+     }catch(e){message.textContent=e.message;more.hidden=false}
+     finally{busy=false;more.disabled=false}
+   };
+   details.append(summary,body);body.append(list,more,message);
+   if(onRead){const read=button('Mark as read',async()=>{read.disabled=true;try{await onRead(a)}catch(e){message.textContent=e.message;read.disabled=false}});body.append(read)}
+   details.addEventListener('toggle',()=>{if(details.open){expanded.add(key);if(!loaded)load()}else expanded.delete(key)});
+   if(expanded.has(key)){details.open=true;load()}
+   const clear=button('Clear',async()=>{clear.disabled=true;try{await onClear(a)}catch(e){message.textContent=e.message;details.open=true;clear.disabled=false}},'alert-group-clear');
+   clear.setAttribute('aria-label','Clear '+alertSource(a)+' '+alertTitle(a));
+   line.append(details,clear);card.append(line);return card
+ }
  function renderAlerts(){
    renderAlertBadge();const dialog=$('topAlertsDialog');if(!dialog?.open)return;
-   const list=$('topAlertList');list.replaceChildren();
+   const list=$('topAlertList'),key=JSON.stringify(alertState.alerts||[]);
+   if(alertRenderedKey===key&&list.children.length)return;alertRenderedKey=key;list.replaceChildren();
    if(!alertState.alerts?.length){list.append(make('p','No unread alerts.'));return}
-   for(const alert of alertState.alerts){
-     const b=button('',async()=>{
-       if(alertWriteBusy)return;alertWriteBusy=true;alertEpoch++;b.disabled=true;
-       try{
-         const r=await api('/api/eagle/alert-read',{id:alert.id,at:alert.at});alertState={unread:r.unread,alerts:alertState.alerts.filter(x=>x.id!==alert.id||x.at!==alert.at)};renderAlerts();stateStatus($('topAlertStatus'),'Marked as read.');if(page==='health')Eagle.refreshOpsAlerts?.()
-       }catch(e){stateStatus($('topAlertStatus'),e.message,true);b.disabled=false}
-       finally{alertWriteBusy=false;refreshAlerts()}
-     },'alert-row');
-     const title=make('strong',String(alert.event||'Alert').replaceAll('_',' ')), meta=make('span',(alert.source||'System')+' · '+EagleRegional.formatDateTime(alert.at*1000),'alert-meta'),detail=make('span',alert.detail||'','alert-detail');
-     b.append(title,meta,detail);list.append(b)
-   }
+   const apply=async(a,clear)=>{
+     if(alertWriteBusy)throw Error('Another alert is being updated.');alertWriteBusy=true;alertEpoch++;
+     try{
+       const r=await api(clear?'/api/eagle/alert-group-clear':'/api/eagle/alert-group-read',{id:a.id,at:a.at});
+       alertState={unread:r.unread,alerts:alertState.alerts.filter(x=>alertGroupKey(x)!==alertGroupKey(a))};
+       alertExpanded.delete(alertGroupKey(a));renderAlerts();stateStatus($('topAlertStatus'),clear?'Group cleared.':'Marked as read.');if(page==='health')Eagle.refreshOpsAlerts?.()
+     }finally{alertWriteBusy=false;if(alertFetchBusy)alertRefreshPending=true;else refreshAlerts()}
+   };
+   for(const a of alertState.alerts)list.append(alertGroup(a,'unread',alertExpanded,g=>apply(g,true),g=>apply(g,false)));
  }
  async function refreshAlerts(){
    if(currentRole!=='admin'||document.hidden||alertFetchBusy||alertWriteBusy)return;const seq=++alertEpoch;alertFetchBusy=true;
-   try{const r=await api('/api/eagle/alerts?limit=100');if(seq!==alertEpoch||currentRole!=='admin')return;alertState=r;renderAlerts()}
+   try{const r=await api('/api/eagle/alert-groups?limit=100');if(seq!==alertEpoch||currentRole!=='admin')return;alertState=r;renderAlerts()}
    catch(e){if($('topAlertsDialog')?.open)stateStatus($('topAlertStatus'),e.message,true)}
    finally{alertFetchBusy=false;if(alertRefreshPending){alertRefreshPending=false;refreshAlerts()}}
  }
  function alertDismissed(alert,result){
-   alertEpoch++;alertState={unread:Number.isInteger(result?.unread)?result.unread:alertState.unread,alerts:alertState.alerts.filter(x=>x.id!==alert.id||x.at!==alert.at)};renderAlerts();
-   if(alertFetchBusy)alertRefreshPending=true;else refreshAlerts();
+   // Individual Operations receipts return an event count, not a group count.
+   alertEpoch++;if(alertFetchBusy)alertRefreshPending=true;else refreshAlerts();
+ }
+ function alertPreferencesPanel(refresh){
+   const panel=make('details','','alert-preferences'),summary=make('summary','Alert settings'),body=make('div','','alert-preferences-body'),status=make('p','','pro-status');
+   panel.append(summary,body);let loaded=false,loading=false;
+   panel.addEventListener('toggle',async()=>{
+     if(!panel.open||loaded||loading)return;loading=true;body.replaceChildren(make('p','Loading alert settings…'));
+     try{
+       const prefs=await api('/api/eagle/alert-preferences'),grid=make('div','','alert-preferences-grid'),cameraGrid=make('div','','alert-preferences-grid');
+       const controls=[],cameraControls=[],oldMuted=new Set(prefs.muted_signal_cameras||[]);
+       for(const type of prefs.types||[]){const cb=check(type.enabled);cb.setAttribute('aria-label',type.label);const label=make('label','','e-toggle');label.append(cb,make('span',type.label));controls.push([type.event,cb]);grid.append(label)}
+       for(const cam of visibleCameras()){const cb=check(!oldMuted.has(cam));cb.setAttribute('aria-label',channelName(cam)+' signal notifications');const label=make('label','','e-toggle');label.append(cb,make('span',channelName(cam)));cameraControls.push([cam,cb]);cameraGrid.append(label)}
+       const save=button('Save alert settings',async()=>{
+         save.disabled=true;
+         try{
+           const muted=[...oldMuted].filter(cam=>!cameraControls.some(([n])=>n===cam));muted.push(...cameraControls.filter(([,cb])=>!cb.checked).map(([n])=>n));
+           await api('/api/eagle/alert-preferences',{disabled:controls.filter(([,cb])=>!cb.checked).map(([n])=>n),muted_signal_cameras:muted});
+           stateStatus(status,'Saved. System Log is unchanged.');alertDismissed();refresh(true)
+         }catch(e){stateStatus(status,e.message,true)}finally{save.disabled=false}
+       },'primary');
+       body.replaceChildren(make('p','Show these alert types in your notifications. System Log always retains all diagnostic events.'),grid,make('h4','Signal lost notifications by camera'),cameraGrid,save,status);loaded=true;
+     }catch(e){body.replaceChildren(make('p',e.message))}
+     finally{loading=false}
+   });
+   return panel
  }
   function stopPoll(){clearInterval(poll);poll=null;pageEpoch++}
  function leave(name,next){stopPoll();if(name==='live'&&next!=='live'&&tour?.active){const snap=tour.original;tour.stop({restore:false});if(snap){checked=new Set(snap.cameras.filter(n=>visibleCameras().includes(n)));layout=snap.layout;wallPage=snap.wallPage;zoomed='';markLayout();if(!snap.live&&live)preview('')}}}
@@ -324,7 +377,7 @@ const EagleWorkspaces=(()=>{
    tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Alarm sections');
    const inbox=card('Alarm Inbox','Unacknowledged rule alarms; acknowledge after review.'),
      records=card('Alarm Records','Recent rule alarms, including acknowledged records.'),
-     system=card('System Alerts','Recorder, camera and storage diagnostics. Read notifications using the Alerts badge above.'),
+     system=card('System Alerts','Grouped recorder, camera and storage notifications. Full history remains in System Log.'),
      rules=card('Rules','Configure local detection conditions, active hours and browser sound. Rules use the existing AI tracker.');
    const panels={inbox,records,system,rules}, panelTitles={inbox:'Alarm Inbox',records:'Alarm Records',system:'System Alerts',rules:'Rules'};
    const tabButtons={}, tableBoxes={}, messages={};let active='inbox',request=0,busy=false,saving=false,configReady=false;
@@ -347,7 +400,8 @@ const EagleWorkspaces=(()=>{
    const recordControls=make('div','','alarm-filters');recordControls.append(cameraFilter,ackFilter,button((globalThis.EagleI18n?.t('Refresh')??'Refresh'),()=>refresh(true)));
    cameraFilter.onchange=ackFilter.onchange=()=>refresh(true);
    inbox.append(tableBoxes.inbox,messages.inbox);records.append(recordControls,tableBoxes.records,messages.records);
-   system.append(tableBoxes.system,messages.system);
+   const systemExpanded=new Set();let systemRenderedKey='';
+   system.append(alertPreferencesPanel(refresh),tableBoxes.system,messages.system);
    const armed=check(false);armed.disabled=true;armed.setAttribute('aria-label','Arm local alarm rules');
    const armedRow=row('Arm alarm rules',armed);rules.append(armedRow,make('p','Disarming rules does not disable cameras, AI detection or recordings. Only these rule alarms pause.'),tableBoxes.rules,messages.rules);
    armed.onchange=()=>setCfg({armed:armed.checked});
@@ -457,10 +511,17 @@ const EagleWorkspaces=(()=>{
      const seq=++request;busy=true;const status=messages[key];
      try{
        if(key==='system'){
-         const rows=await api('/api/eagle/system-alarms');if(seq!==request||epoch!==pageEpoch||active!==key)return;
-         if(!Array.isArray(rows))throw Error('Invalid alert data.');
-         tableFor(key,['Time','Source','Event','Severity','Detail'],rows.map(r=>{const tr=make('tr');tr.append(timeCell(r.at),make('td',r.source||'System'),make('td',String(r.event||'Alert').replaceAll('_',' ')),make('td',r.level||'—'),make('td',r.detail||'','alarm-detail-cell'));return tr}),'No system alerts.');
-         stateStatus(status,rows.length?'Showing '+rows.length+' recent system alerts.':'No system alerts.');
+         const payload=await api('/api/eagle/alert-groups?mode=history&limit=100');if(seq!==request||epoch!==pageEpoch||active!==key)return;
+         const rows=Array.isArray(payload.alerts)?payload.alerts:[],signature=JSON.stringify(rows);
+         if(signature!==systemRenderedKey||!tableBoxes.system.children.length){
+           systemRenderedKey=signature;tableBoxes.system.replaceChildren();
+           if(!rows.length)tableBoxes.system.append(make('p','No system alerts.','alarm-empty'));
+           for(const a of rows)tableBoxes.system.append(alertGroup(a,'history',systemExpanded,async group=>{
+             await api('/api/eagle/alert-group-clear',{id:group.id,at:group.at});
+             systemExpanded.delete(alertGroupKey(group));alertDismissed();refresh(true)
+           }));
+         }
+         stateStatus(status,rows.length?'Showing '+rows.length+' of '+payload.total+' alert groups.':'No system alerts.');
        }else{
          const q=new URLSearchParams({ack:key==='inbox'?'open':ackFilter.value,limit:'100'});
          if(key==='records'&&cameraFilter.value)q.set('camera',cameraFilter.value);

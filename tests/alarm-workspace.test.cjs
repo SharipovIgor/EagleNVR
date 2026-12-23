@@ -44,7 +44,7 @@ function fake(ruleCount){
  const alarm={id:'a',at:Date.now()/1000,camera:'cam1',rule_name:'Gate',kind:'line',label:'person',score:91,acknowledged:false};
  const document={hidden:false,getElementById:id=>root.id===id?root:root.querySelector('#'+id),createElement:t=>new E(t),createElementNS:(_ns,t)=>{const e=new E(t);e.namespaceURI=_ns;return e}};
  const context={EagleRegional:require("../eagle/regional.js"),document,cameras:{cam1:'test'},stats:{},channelName:n=>n,monitorNames:()=>['cam1'],currentRole:'admin',page:'alarm',URLSearchParams,clearInterval(){},setInterval(){return 1},
-   api:async(path,data)=>{calls.push({path,data});if(path==='/api/eagle/alarm-settings')return{armed:true,rules:ruleCount?[rule]:[]};if(path==='/api/eagle/system-alarms')return[{at:1,source:'storage',event:'storage_smart_warning',level:'warning',detail:'test'}];if(path.startsWith('/api/eagle/alarms?'))return[alarm];return{ok:true};},
+   api:async(path,data)=>{calls.push({path,data});if(path==='/api/eagle/alarm-settings')return{armed:true,rules:ruleCount?[rule]:[]};if(path.startsWith('/api/eagle/alert-groups?'))return{total:1,alerts:[{id:1,at:1,source:'storage',event:'storage_smart_warning',level:'warning',detail:'test',occurrences:300}]};if(path.startsWith('/api/eagle/alert-group-entries?'))return{entries:[{at:1,detail:'one message',level:'warning'}],more:false};if(path==='/api/eagle/alert-preferences'&&!data)return{types:[{event:'signal_lost',label:'Signal lost',enabled:true},{event:'watchdog_restart',label:'Watchdog restart',enabled:true}],muted_signal_cameras:[]};if(path.startsWith('/api/eagle/alarms?'))return[alarm];return{ok:true};},
    EagleDisplay:{Audio:class{constructor(){this.settings={alarmEnabled:false}}}},confirm:()=>true};
  const workspaces=vm.runInNewContext(source+';EagleWorkspaces',context);
  workspaces.enter('alarm');
@@ -63,8 +63,13 @@ test('Alarm tabs use separate bounded tables and real inbox/record/system routes
  assert.equal(document.getElementById('alarmPanel-records').hidden,false);
  assert.ok(calls.some(x=>x.path.includes('/api/eagle/alarms?ack=all')));
  document.getElementById('alarmTab-system').onclick();await tick();
- assert.ok(calls.some(x=>x.path==='/api/eagle/system-alarms'));
- assert.equal(document.getElementById('alarmTable-system').querySelector('table').tagName,'table');
+ assert.ok(calls.some(x=>x.path.startsWith('/api/eagle/alert-groups?')));
+ const group=document.getElementById('alarmTable-system').querySelector('.alert-group');
+ assert.match(group.textContent,/300 events/);
+ const detail=group.querySelector('details');detail.open=true;detail.listeners.toggle();await tick();
+ assert.match(group.textContent,/one message/);
+ group.querySelector('.alert-group-clear').onclick();await tick();
+ assert.ok(calls.some(x=>x.path==='/api/eagle/alert-group-clear'&&x.data.id===1));
  document.getElementById('alarmTab-rules').onclick();await tick();
  assert.match(document.getElementById('alarmTable-rules').textContent,/Conditions.*Actions/);
  assert.match(document.getElementById('alarmTable-rules').textContent,/Silent in browser/);
@@ -85,3 +90,17 @@ test('Empty rules makes adding a rule obvious and the editor shows real conditio
  assert.match(dialog.textContent,/No email, relay or other external action/);
 });
 
+
+test('Alert preferences save selected types and per-camera signal settings only explicitly',async()=>{
+ const {calls,document}=fake(1);await tick();
+ document.getElementById('alarmTab-system').onclick();await tick();
+ const prefs=document.getElementById('alarmPanel-system').querySelector('.alert-preferences');
+ prefs.open=true;await prefs.listeners.toggle();
+ const inputs=prefs.querySelectorAll('input');assert.equal(inputs.length,3);
+ inputs[1].checked=false;inputs[2].checked=false;
+ assert.equal(calls.filter(x=>x.path==='/api/eagle/alert-preferences'&&x.data).length,0);
+ await prefs.querySelector('button').onclick();
+ const saved=calls.find(x=>x.path==='/api/eagle/alert-preferences'&&x.data);
+ assert.equal(saved.data.disabled.join(','),'watchdog_restart');
+ assert.equal(saved.data.muted_signal_cameras.join(','),'cam1');
+});

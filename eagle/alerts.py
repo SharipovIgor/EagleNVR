@@ -32,6 +32,10 @@ _SCHEMA = (
         dismissed_at REAL NOT NULL, PRIMARY KEY(username,event_id,event_at)
     )""",
     "CREATE INDEX IF NOT EXISTS alert_dismissals_event ON alert_dismissals(event_id,event_at)",
+    """CREATE TABLE IF NOT EXISTS alert_preferences (
+        username TEXT NOT NULL, event TEXT NOT NULL, source TEXT NOT NULL,
+        PRIMARY KEY(username,event,source)
+    )""",
     "CREATE INDEX IF NOT EXISTS events_alert_kind_at ON events(event,at,id)",
 )
 _EVENT_FILTER = 'e.event IN (' + ','.join('?' for _ in ALERT_EVENTS) + ') AND e.at>=?'
@@ -39,7 +43,11 @@ _VISIBLE = _EVENT_FILTER + """ AND NOT EXISTS (
     SELECT 1 FROM alert_dismissals d
     WHERE d.username=? AND d.event_id=e.id AND d.event_at=e.at
 )"""
-_UNREAD = _VISIBLE + """ AND NOT EXISTS (
+_FILTERED_VISIBLE = _VISIBLE + """ AND NOT EXISTS (
+    SELECT 1 FROM alert_preferences p
+    WHERE p.username=? AND p.event=e.event AND (p.source='' OR p.source=e.source)
+)"""
+_UNREAD = _FILTERED_VISIBLE + """ AND NOT EXISTS (
     SELECT 1 FROM alert_receipts r
     WHERE r.username=? AND r.event_id=e.id AND r.event_at=e.at
 )"""
@@ -85,7 +93,7 @@ def _maintenance(con, now, cfg, cutoff):
 
 def _count(con, user, cutoff):
     return int(con.execute('SELECT count(*) FROM events e WHERE ' + _UNREAD,
-                           (*ALERT_EVENTS, cutoff, user, user)).fetchone()[0])
+                           (*ALERT_EVENTS, cutoff, user, user, user)).fetchone()[0])
 
 
 def unread(user, limit=100):
@@ -106,7 +114,7 @@ def unread(user, limit=100):
         rows = con.execute("""SELECT e.id,e.at,e.level,e.source,e.event,e.detail
                             FROM events e WHERE """ + _UNREAD +
                            ' ORDER BY e.at DESC,e.id DESC LIMIT ?',
-                           (*ALERT_EVENTS, cutoff, user, user, limit)).fetchall()
+                           (*ALERT_EVENTS, cutoff, user, user, user, limit)).fetchall()
     keys = ('id','at','level','source','event','detail')
     return dict(unread=count, alerts=[dict(zip(keys,row)) for row in rows])
 
@@ -143,15 +151,15 @@ def history(user, limit=10):
         _maintenance(con, now, cfg, cutoff)
         if not con.in_transaction:
             con.execute('BEGIN')
-        total = int(con.execute('SELECT count(*) FROM events e WHERE ' + _VISIBLE,
-                                (*ALERT_EVENTS, cutoff, user)).fetchone()[0])
+        total = int(con.execute('SELECT count(*) FROM events e WHERE ' + _FILTERED_VISIBLE,
+                                (*ALERT_EVENTS, cutoff, user, user)).fetchone()[0])
         count = _count(con, user, cutoff)
         rows = con.execute("""SELECT e.id,e.at,e.level,e.source,e.event,e.detail,
                               EXISTS(SELECT 1 FROM alert_receipts r
                                 WHERE r.username=? AND r.event_id=e.id AND r.event_at=e.at)
-                              FROM events e WHERE """ + _VISIBLE +
+                              FROM events e WHERE """ + _FILTERED_VISIBLE +
                            ' ORDER BY e.at DESC,e.id DESC LIMIT ?',
-                           (user, *ALERT_EVENTS, cutoff, user, limit)).fetchall()
+                           (user, *ALERT_EVENTS, cutoff, user, user, limit)).fetchall()
     keys = ('id','at','level','source','event','detail')
     return dict(total=total, unread=count,
                 alerts=[{**dict(zip(keys,row[:6])), 'read': bool(row[6])} for row in rows])
@@ -194,3 +202,127 @@ def dismiss_all(user):
         cleared = result.rowcount
         remaining = _count(con, user, cutoff)
     return dict(ok=True, cleared=cleared, unread=remaining)
+
+# Keep independent rule alarms separate; system repeats are grouped by source/code.
+_GROUP_KEY = "CASE WHEN e.event='alarm_rule' THEN e.id ELSE 0 END"
+_EVENT_LABELS = dict(zip(ALERT_EVENTS, (
+    'Signal lost', 'Lens obstructed', 'Recording storage error',
+    'Event storage unavailable', 'Watchdog restart', 'Archive worker failed',
+    'AI backend fallback', 'Disk SMART warning', 'Disk SMART failure', 'Rule alarm',
+)))
+
+
+def _preferences_result(con, user):
+    rows=con.execute("SELECT event,source FROM alert_preferences WHERE username=?", (user,)).fetchall()
+    disabled={event for event,source in rows if not source}
+    return dict(types=[dict(event=code,label=_EVENT_LABELS[code],enabled=code not in disabled) for code in ALERT_EVENTS],
+                muted_signal_cameras=sorted(source for event,source in rows if event=='signal_lost' and source and source in state.cameras()))
+
+
+def preferences(user):
+    user=_user(user)
+    with diagnostics.connection() as con:
+        _schema(con)
+        return _preferences_result(con,user)
+
+
+def set_preferences(user, disabled, muted):
+    user=_user(user)
+    for values,allowed in ((disabled,set(ALERT_EVENTS)),(muted,set(state.cameras()))):
+        if not isinstance(values,list) or any(not isinstance(v,str) or v not in allowed for v in values) or len(set(values))!=len(values):
+            raise state.Error('Invalid alert preference.')
+    with diagnostics.connection() as con:
+        _schema(con)
+        con.execute('BEGIN IMMEDIATE')
+        con.execute("DELETE FROM alert_preferences WHERE username=?", (user,))
+        con.executemany("INSERT INTO alert_preferences VALUES(?,?,?)", [(user,e,'') for e in disabled]+[(user,'signal_lost',cam) for cam in muted])
+        return _preferences_result(con,user)
+
+
+def _scope(user, cutoff, unread_only):
+    return (_UNREAD, (*ALERT_EVENTS,cutoff,user,user,user)) if unread_only else (_FILTERED_VISIBLE,(*ALERT_EVENTS,cutoff,user,user))
+
+
+def _group_count(con,user,cutoff):
+    where,args=_scope(user,cutoff,True)
+    return con.execute("SELECT count(*) FROM (SELECT 1 FROM events e WHERE "+where+" GROUP BY e.source,e.event,"+_GROUP_KEY+")",args).fetchone()[0]
+
+
+def groups(user, limit=100, unread_only=True):
+    user=_user(user)
+    if type(limit) is not int or not 1<=limit<=MAX_LIST or type(unread_only) is not bool:
+        raise state.Error('Invalid alert group limit.')
+    cfg,now=diagnostics.settings(),time.time()
+    cutoff=now-cfg['days']*86400
+    with diagnostics.connection() as con:
+        _schema(con);_maintenance(con,now,cfg,cutoff)
+        if not con.in_transaction:con.execute('BEGIN')
+        where,args=_scope(user,cutoff,unread_only)
+        partition="PARTITION BY e.source,e.event,"+_GROUP_KEY
+        sql="""WITH grouped AS (
+          SELECT e.id,e.at,e.level,e.source,e.event,e.detail,
+          COUNT(*) OVER ("""+partition+""") AS occurrences,
+          MIN(e.at) OVER ("""+partition+""") AS first_at,
+          ROW_NUMBER() OVER ("""+partition+""" ORDER BY e.at DESC,e.id DESC) AS pos
+          FROM events e WHERE """+where+""")
+          SELECT id,at,level,source,event,detail,occurrences,first_at,COUNT(*) OVER () AS total
+          FROM grouped WHERE pos=1 ORDER BY at DESC,id DESC LIMIT ?"""
+        rows=con.execute(sql,(*args,limit)).fetchall()
+        count=_group_count(con,user,cutoff) if not unread_only else (rows[0][-1] if rows else 0)
+    keys=('id','at','level','source','event','detail','occurrences','first_at')
+    return dict(unread=count,total=rows[0][-1] if rows else 0,alerts=[dict(zip(keys,row[:8])) for row in rows])
+
+
+def _anchor(con, ident, at, cutoff):
+    _target(ident,at)
+    row=con.execute('SELECT e.source,e.event FROM events e WHERE e.id=? AND e.at=? AND '+_EVENT_FILTER,(ident,at,*ALERT_EVENTS,cutoff)).fetchone()
+    if row is None:raise state.Error('This alert is no longer available. Refresh the list.')
+    return row
+
+
+def _group_target(source,event,ident,at):
+    where=" AND e.source=? AND e.event=? AND (e.at<? OR (e.at=? AND e.id<=?))"
+    args=(source,event,at,at,ident)
+    if event=='alarm_rule':where+=" AND e.id=?";args=(*args,ident)
+    return where,args
+
+
+def entries(user, ident, at, limit=50, offset=0, unread_only=False):
+    user=_user(user)
+    if type(limit) is not int or not 1<=limit<=100 or type(offset) is not int or not 0<=offset<=200001 or type(unread_only) is not bool:
+        raise state.Error('Invalid alert group page.')
+    cfg,now=diagnostics.settings(),time.time()
+    cutoff=now-cfg['days']*86400
+    with diagnostics.connection() as con:
+        _schema(con);_maintenance(con,now,cfg,cutoff)
+        source,event=_anchor(con,ident,at,cutoff)
+        where,args=_scope(user,cutoff,unread_only);extra,params=_group_target(source,event,ident,at)
+        rows=con.execute("SELECT e.id,e.at,e.level,e.source,e.event,e.detail FROM events e WHERE "+where+extra+" ORDER BY e.at DESC,e.id DESC LIMIT ? OFFSET ?",(*args,*params,limit+1,offset)).fetchall()
+    keys=('id','at','level','source','event','detail')
+    return dict(entries=[dict(zip(keys,row)) for row in rows[:limit]],more=len(rows)>limit)
+
+
+def mark_group_read(user, ident, at):
+    user=_user(user)
+    cfg,now=diagnostics.settings(),time.time()
+    cutoff=now-cfg['days']*86400
+    with diagnostics.connection() as con:
+        _schema(con);con.execute('BEGIN IMMEDIATE');_maintenance(con,now,cfg,cutoff)
+        source,event=_anchor(con,ident,at,cutoff)
+        where,args=_scope(user,cutoff,True);extra,params=_group_target(source,event,ident,at)
+        con.execute("INSERT OR IGNORE INTO alert_receipts(username,event_id,event_at,read_at) SELECT ?,e.id,e.at,? FROM events e WHERE "+where+extra,(user,now,*args,*params))
+        remaining=_group_count(con,user,cutoff)
+    return dict(ok=True,unread=remaining)
+
+def dismiss_group(user, ident, at):
+    """Dismiss only the selected group up to its displayed newest event."""
+    user=_user(user)
+    cfg,now=diagnostics.settings(),time.time()
+    cutoff=now-cfg['days']*86400
+    with diagnostics.connection() as con:
+        _schema(con);con.execute('BEGIN IMMEDIATE');_maintenance(con,now,cfg,cutoff)
+        source,event=_anchor(con,ident,at,cutoff)
+        where,args=_scope(user,cutoff,False);extra,params=_group_target(source,event,ident,at)
+        result=con.execute("INSERT OR IGNORE INTO alert_dismissals(username,event_id,event_at,dismissed_at) SELECT ?,e.id,e.at,? FROM events e WHERE "+where+extra,(user,now,*args,*params))
+        remaining=_group_count(con,user,cutoff)
+    return dict(ok=True,unread=remaining,cleared=result.rowcount)

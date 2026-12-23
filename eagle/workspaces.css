@@ -431,3 +431,27 @@ body[data-screen=live] .workspace>#error:not(:empty){position:absolute;top:8px;l
 .record-policy-detail .record-policy-fields :is(label,.record-policy-state){text-align:center}
 .record-policy-detail .record-policy-fields :is(select,input[type=number]){text-align:center;text-align-last:center}
 .record-policy-detail .record-policy-status{justify-content:center;text-align:center}
+
+/* Grouped notifications: compact summary, independently clearable, lazy detail list. */
+.alert-group{border:1px solid var(--line);border-radius:10px;background:var(--surface);margin:5px 0;min-width:0}
+.alert-group-line{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;min-width:0}
+.alert-group-details{flex:1;min-width:0}
+.alert-group-summary{cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;list-style:none;align-items:center;min-height:32px}
+.alert-group-summary::-webkit-details-marker{display:none}
+.alert-group-summary strong{font-size:13px;overflow-wrap:anywhere}
+.alert-group-summary strong::before{content:'›';display:inline-block;margin-right:6px}
+.alert-group-details[open] .alert-group-summary strong::before{transform:rotate(90deg)}
+.alert-group-summary .alert-meta{grid-column:1/-1}
+.alert-group-count{font-size:12px;color:var(--muted);white-space:nowrap}
+.alert-group-clear{flex:none;min-height:32px;padding:4px 9px}
+.alert-group-body{margin:8px 0 0;padding-top:7px;border-top:1px solid var(--line)}
+.alert-group-entries{max-height:300px;overflow:auto}
+.alert-group-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;padding:6px 2px;border-bottom:1px solid var(--line)}
+.alert-group-entry .alert-detail{grid-column:1/-1}
+.alert-entry-level{font-size:12px;color:var(--muted)}
+.alert-preferences{margin:8px 0;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--surface)}
+.alert-preferences>summary{cursor:pointer;font-weight:600}
+.alert-preferences-body{padding-top:8px}
+.alert-preferences-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:2px 10px}
+.alert-preferences-grid .e-toggle{min-height:34px;font-size:13px}
+.alert-preferences-body h4{margin:8px 0 4px}

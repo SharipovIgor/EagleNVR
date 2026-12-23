@@ -457,6 +457,15 @@ def dispatch(h,web):
                 try:limit=int(q.get('limit','250'))
                 except ValueError:raise state.Error('Invalid alarm limit.')
                 return h.reply(alarm_rules.recent(q.get('camera',''),q.get('ack','all'),limit))
+            if path=='/api/eagle/alert-preferences':return h.reply(alerts.preferences(h.user))
+            if path=='/api/eagle/alert-groups':
+                try:limit=int(q.get('limit','100'))
+                except ValueError:raise state.Error('Invalid alert group limit.')
+                return h.reply(alerts.groups(h.user,limit,q.get('mode','unread')!='history'))
+            if path=='/api/eagle/alert-group-entries':
+                try:ident=int(q.get('id','0'));at=float(q.get('at','0'));limit=int(q.get('limit','50'));offset=int(q.get('offset','0'))
+                except ValueError:raise state.Error('Invalid alert group page.')
+                return h.reply(alerts.entries(h.user,ident,at,limit,offset,q.get('mode')=='unread'))
             if path=='/api/eagle/alerts':
                 try:limit=int(q.get('limit','100'))
                 except ValueError:raise state.Error('Invalid alert limit.')
@@ -563,6 +572,9 @@ def dispatch(h,web):
                     try:regional.configure(data)
                     except ValueError as e:return h.reply({'error':str(e)},400)
                     diagnostics.log('system','regional_settings_changed',h.user);return h.reply(regional.public(admin=True))
+                if path=='/api/eagle/alert-preferences':return h.reply(alerts.set_preferences(h.user,data.get('disabled'),data.get('muted_signal_cameras')))
+                if path=='/api/eagle/alert-group-clear':return h.reply(alerts.dismiss_group(h.user,data.get('id'),data.get('at')))
+                if path=='/api/eagle/alert-group-read':return h.reply(alerts.mark_group_read(h.user,data.get('id'),data.get('at')))
                 if path=='/api/eagle/alert-read':return h.reply(alerts.mark_read(h.user,data.get('id'),data.get('at')))
                 if path=='/api/eagle/alert-dismiss':return h.reply(alerts.dismiss(h.user,data.get('id'),data.get('at')))
                 if path=='/api/eagle/alert-clear':

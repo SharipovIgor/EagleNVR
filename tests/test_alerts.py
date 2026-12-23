@@ -14,14 +14,14 @@ class AlertTests(unittest.TestCase):
         p=patch.object(db,'ROOT',Path(temp.name));p.start();self.addCleanup(p.stop)
         self.now=time.time()
 
-    def event(self, code, at=None, ident=None, level='warning'):
+    def event(self, code, at=None, ident=None, level='warning',source='cam1'):
         t=self.now if at is None else at
         with diagnostics.connection() as c:
             if ident is None:
                 return c.execute('INSERT INTO events(at,level,source,event,detail) VALUES(?,?,?,?,?)',
-                                 (t,level,'cam1',code,'synthetic test')).lastrowid,t
+                                 (t,level,source,code,'synthetic test')).lastrowid,t
             c.execute('INSERT INTO events(id,at,level,source,event,detail) VALUES(?,?,?,?,?,?)',
-                      (ident,t,level,'cam1',code,'synthetic test'))
+                      (ident,t,level,source,code,'synthetic test'))
             return ident,t
 
     def test_curated_allowlist_and_bounded_total(self):
@@ -200,6 +200,9 @@ class AlertTests(unittest.TestCase):
             self.assertEqual(result['unread'],1)
             self.assertEqual(api.dispatch(fake('/api/eagle/alert-history',role='operator'),web)[1],403)
             self.assertEqual(api.dispatch(fake('/api/eagle/alert-history?limit=bad'),web)[1],400)
+            self.assertEqual(api.dispatch(fake('/api/eagle/alert-groups?limit=10'),web)[0]['alerts'][0]['occurrences'],1)
+            self.assertEqual(api.dispatch(fake('/api/eagle/alert-preferences',role='operator'),web)[1],403)
+            self.assertEqual(api.dispatch(fake('/api/eagle/alert-group-clear',command='POST',body={'id':ident,'at':t},auth='wrong'),web)[1],403)
             result,code=api.dispatch(fake('/api/eagle/diagnostics?limit=1'),web)
             self.assertEqual((code,result['total'],len(result['events'])),(200,1,1))
             self.assertEqual(api.dispatch(fake('/api/eagle/diagnostics?limit=-1'),web)[1],400)
@@ -218,5 +221,52 @@ class AlertTests(unittest.TestCase):
             result,code=api.dispatch(fake('/api/eagle/alert-clear',command='POST',body={'confirmed':True,'username':'other'}),web)
             self.assertEqual((code,result),(200,{'ok':True,'cleared':1,'unread':0}))
             self.assertEqual(alerts.history('other')['total'],2)
+
+
+
+    def test_group_storm_pages_and_read_anchor(self):
+        for i in range(300):self.event('signal_lost',self.now+i*.001)
+        self.event('watchdog_restart',self.now-.1)
+        groups=alerts.groups('igor')
+        self.assertEqual(groups['unread'],2)
+        self.assertEqual(groups['alerts'][0]['occurrences'],300)
+        self.assertEqual(groups['alerts'][1]['event'],'watchdog_restart')
+        g=groups['alerts'][0]
+        page=alerts.entries('igor',g['id'],g['at'],50,0,True)
+        self.assertEqual(len(page['entries']),50);self.assertTrue(page['more'])
+        self.assertEqual(len(alerts.entries('igor',g['id'],g['at'],50,250,True)['entries']),50)
+        self.event('signal_lost',self.now+1)
+        self.assertEqual(alerts.mark_group_read('igor',g['id'],g['at'])['unread'],2)
+        self.assertEqual(alerts.groups('igor')['alerts'][0]['occurrences'],1)
+        self.assertEqual(alerts.groups('other')['alerts'][0]['occurrences'],301)
+        self.assertEqual(alerts.groups('igor',unread_only=False)['alerts'][0]['occurrences'],301)
+
+    def test_preferences_hide_only_personal_alerts_and_clear_does_not_resurrect(self):
+        db.save('cameras.json',{'cameras':{'cam1':'192.0.2.1'}})
+        self.event('signal_lost');self.event('watchdog_restart',self.now+.1)
+        self.assertEqual(alerts.groups('igor')['unread'],2)
+        alerts.set_preferences('igor',['watchdog_restart'],['cam1'])
+        self.assertEqual(alerts.groups('igor')['unread'],0)
+        self.assertEqual(alerts.unread('igor')['unread'],0)
+        self.assertEqual(alerts.history('igor')['total'],0)
+        self.assertEqual(alerts.groups('other')['unread'],2)
+        self.assertEqual(alerts.dismiss_all('igor')['cleared'],2)
+        alerts.set_preferences('igor',[],[])
+        self.assertEqual(alerts.groups('igor')['unread'],0)
+        with diagnostics.connection() as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM events').fetchone()[0],2)
+        for disabled,muted in [(['bad'],[]),([],['unknown']),(['signal_lost','signal_lost'],[])]:
+            with self.assertRaises(state.Error):alerts.set_preferences('igor',disabled,muted)
+
+    def test_group_clear_preserves_newer_event_and_other_groups(self):
+        for i in range(300):self.event('signal_lost',self.now+i*.001)
+        self.event('watchdog_restart',self.now-.1)
+        self.event('signal_lost',self.now-.2,source='cam2')
+        g=alerts.groups('igor')['alerts'][0]
+        self.event('signal_lost',self.now+1)
+        r=alerts.dismiss_group('igor',g['id'],g['at'])
+        self.assertEqual((r['cleared'],r['unread']),(300,3))
+        self.assertEqual(alerts.groups('igor')['alerts'][0]['occurrences'],1)
+        self.assertEqual(alerts.groups('other')['alerts'][0]['occurrences'],301)
+        with diagnostics.connection() as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM events').fetchone()[0],303)
 
 if __name__=='__main__':unittest.main()
