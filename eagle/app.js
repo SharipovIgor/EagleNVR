@@ -1796,22 +1796,18 @@ const Eagle=(()=>{
   function enabledPlaybackCameras(){
     return monitorNames(cameras,stats).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   }
-  function playbackVisibleHeight(viewport,top,controls,timeline,gap,bottom){
-    const available=viewport-top-controls-timeline-gap-bottom;
-    return Math.max(150,Math.floor(Math.min(viewport*.56,Math.max(220,viewport-425),available)));
+  function playbackTimelineHeight(viewport,top,bottom){
+    return Math.max(90,Math.floor(viewport-top-bottom));
   }
-  function fitPlaybackHeight(){
+  function fitPlaybackTimeline(){
     if(page!=='playback')return;
-    const screen=document.querySelector('#page-playback .pb-screen'),grid=document.querySelector('#page-playback .pb-grid');
-    const left=document.querySelector('#page-playback .pb-left'),panel=document.querySelector('#page-playback .pb-timeline-panel');
-    if(!screen||!grid||!left||!panel)return;
-    if(window.innerWidth<=860){screen.style.removeProperty('--pb-height-limit');return}
-    const viewport=window.innerHeight,top=grid.getBoundingClientRect().top+window.scrollY;
-    const controls=left.offsetHeight-screen.offsetHeight,timeline=panel.offsetHeight;
-    const gap=parseFloat(getComputedStyle(grid).rowGap)||0;
+    const panel=document.querySelector('#page-playback .pb-timeline-panel');
+    if(!panel)return;
+    if(window.innerWidth<=860){panel.style.removeProperty('max-height');return}
+    const top=panel.getBoundingClientRect().top+window.scrollY;
     const bottom=(parseFloat(getComputedStyle(document.querySelector('.workspace')).paddingBottom)||0)+8;
-    const height=playbackVisibleHeight(viewport,top,controls,timeline,gap,bottom)+'px';
-    if(screen.style.getPropertyValue('--pb-height-limit')!==height)screen.style.setProperty('--pb-height-limit',height);
+    const height=playbackTimelineHeight(window.innerHeight,top,bottom)+'px';
+    if(panel.style.maxHeight!==height)panel.style.maxHeight=height;
   }
   function compareChoices(){
     const root=el('pbCompareChoices');root.replaceChildren();
@@ -2062,7 +2058,7 @@ const Eagle=(()=>{
     const filter=el('pbFilter');filter.replaceChildren(new Option('All objects',''));
     for(const label of new Set(events.map(e=>e.label)))filter.add(new Option(label,label));
     if(Number.isFinite(seek)){if(preserve)timeline();else zoom(seek);jump(seek)}else{if(clips.length)cursor=clips[clips.length-1].at;zoom(cursor)}
-    listing();loadCoverage();fitPlaybackHeight();
+    listing();loadCoverage();fitPlaybackTimeline();
   }
   let diagEvents=[],diagCategory='system',diagRequest=0,opsAlertRequest=0,opsDismissBusy=false;
   const logRowData=new WeakMap();
@@ -2143,10 +2139,10 @@ const Eagle=(()=>{
     bindSpeedControls(el('pbVideo'),el('pbSpeedControls'),advancePlayback);
     bindPlaybackSound(el('pbVideo'));
     if(typeof ResizeObserver==='function'){
-      const fitObserver=new ResizeObserver(fitPlaybackHeight);
-      for(const target of [document.querySelector('#archiveView .page-head'),document.querySelector('#archiveView .pb-shuttle-bar'),el('pbSpeedControls'),document.querySelector('#archiveView .pb-timeline-panel')])if(target)fitObserver.observe(target);
+      const fitObserver=new ResizeObserver(fitPlaybackTimeline);
+      for(const target of [document.querySelector('#archiveView .page-head'),document.querySelector('#archiveView .pb-left')])if(target)fitObserver.observe(target);
     }
-    window.addEventListener('resize',fitPlaybackHeight);
+    window.addEventListener('resize',fitPlaybackTimeline);
     document.addEventListener('keydown',keyboardPlayer,true);
     const suspendSpeed=()=>{frameCache.clear();for(const v of [el('evVideo'),el('pbVideo')]){invalidateVideo(v);v.pause()}};
     document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendSpeed()});

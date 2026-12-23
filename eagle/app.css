@@ -1193,3 +1193,5 @@ tr[data-table-filter-hidden=true]{display:none!important}
 #pbCompareRows{display:contents}
 
 #pbMainLine,#pbCompareRows .pb-coverage-row svg{touch-action:none;user-select:none}
+
+@media(min-width:861px){#page-playback .pb-timeline-panel{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}}
