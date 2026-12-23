@@ -111,8 +111,8 @@ test('passive timeline selection seeks without playing',()=>{
 
 test('timeline follows speed fader directly, no redundant scale/time or clip navigation buttons',()=>{
  const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
- const slider=html.indexOf('id="pbSpeedControls"'),axis=html.indexOf('class="pb-axis pb-combined-timeline"',slider),toolbar=html.indexOf('class="pb-toolbar"',axis);
- assert.ok(slider>=0&&axis>slider&&toolbar>axis);
+ const slider=html.indexOf('id="pbSpeedControls"'),axis=html.indexOf('class="pb-axis pb-combined-timeline"',slider),side=html.indexOf('class="pb-side"',slider);
+ assert.ok(slider>=0&&side>slider&&axis>side);
  for(const id of ['pbZoom','pbGoTime','pbGo','pbPrev','pbNext'])assert.doesNotMatch(html,new RegExp('id="'+id+'"'));
  assert.match(source,/archiveWheelSpan\(span,amount\)/);
  assert.match(source,/zoom\(pinch.at,g.fraction,pinch.span\*pinch.distance\/g.distance\)/);
@@ -178,13 +178,13 @@ test('lower timeline controls removed; sound still accessible under player',()=>
  const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
  for(const id of ['pbBack','pbForward','pbTime','pbSound'])assert.doesNotMatch(html,new RegExp('id="'+id+'"'));
  assert.match(source,/bindPlaybackSound\(el\('pbVideo'\)\)/);
- assert.match(html,/<div class="pb-toolbar"><a id="pbExport"/);
+ assert.match(html,/<a id="pbExport" class="pb-lane-export"/);
 });
 
 
 test('comparison lanes share one ruler, thin tracks, labels and one cursor',()=>{
  const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
- const block=html.slice(html.indexOf('class="pb-axis pb-combined-timeline"'),html.indexOf('class="pb-toolbar"'));
+ const block=html.slice(html.indexOf('class="pb-axis pb-combined-timeline"'),html.indexOf('<p class="e-note">',html.indexOf('class="pb-axis pb-combined-timeline"')));
  for(const id of ['pbTicks','pbLine','pbMainCamera','pbCompareRows','pbMarker'])assert.ok(block.includes('id="'+id+'"'));
  assert.match(block,/id="pbLine" viewBox="0 0 1200 32"/);
  assert.match(source,/svg.setAttribute\('viewBox','0 0 1200 13'\)/);
@@ -211,4 +211,21 @@ test('clicking a cached camera preserves day zoom and avoids a second archive re
  await search(null,150,true);
  assert.equal(requests,0);assert.equal(zoomCount,0);assert.equal(ctx.viewStart,120);assert.equal(ctx.viewEnd,240);
  assert.equal(ctx.query.camera,'cam2');assert.equal(ctx.clips,fresh.clips);assert.equal(ctx.coverageCache.get('cam1'),oldData);assert.equal(seekAt,150);
+});
+
+test('per-camera exports select only the original recording covering the shared cursor',()=>{
+ const a=source.indexOf('  function exportUrlAt('),b=source.indexOf('  function setLaneExport(',a);
+ const ctx={recordingLookup,recordingUrl,exportLookups:new WeakMap()};
+ const exportAt=vm.runInNewContext(source.slice(a,b)+';exportUrlAt;',ctx);
+ const cam1={clips:[{at:100,end:120,file:'one.mp4',volume:'SSD'},{at:125,end:140,file:'two.mp4',volume:'SSD'}]};
+ const cam2={clips:[{at:90,end:110,file:'other.mp4',volume:'NAS'},{at:110,end:150,file:'next.mp4',volume:'NAS'}]};
+ assert.equal(exportAt('cam1',cam1,115),'/api/eagle/clip?camera=cam1&volume=SSD&file=one.mp4&download=1');
+ assert.equal(exportAt('cam2',cam2,115),'/api/eagle/clip?camera=cam2&volume=NAS&file=next.mp4&download=1');
+ assert.equal(exportAt('cam1',cam1,122),null);
+ assert.equal(exportAt('cam2',cam2,150),null);
+ assert.equal(exportAt('cam3',null,115),null);
+ const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
+ assert.ok(html.indexOf('class="pb-timeline-panel"')>html.indexOf('id="pbItems"'));
+ const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.match(css,/\.pb-timeline-panel\{grid-column:1\/-1/);
 });
