@@ -1822,6 +1822,8 @@ const Eagle=(()=>{
     if(hi<viewStart||lo>viewEnd){overlay.hidden=true;return}
     overlay.hidden=false;overlay.style.left=(Math.max(lo,viewStart)-viewStart)/span*100+'%';
     overlay.style.width=Math.max(.12,(Math.min(hi,viewEnd)-Math.max(lo,viewStart))/span*100)+'%';
+    el('pbCutStartHandle').hidden=cutBusy||!Number.isFinite(r.end)||lo<viewStart||lo>viewEnd;
+    el('pbCutEndHandle').hidden=cutBusy||!Number.isFinite(r.end)||hi<viewStart||hi>viewEnd;
   }
   function cutLabel(){
     const r=cutSelection;
@@ -1847,9 +1849,37 @@ const Eagle=(()=>{
     if(!cutSelection||cutBusy||!Number.isFinite(at))return false;
     at=Math.max(dayStart,Math.min(dayEnd,Math.round(at)));
     if(!Number.isFinite(cutSelection.start)||Number.isFinite(cutSelection.end)){cutSelection.start=at;cutSelection.end=null}
-    else cutSelection.end=at;
+    else{const first=cutSelection.start;cutSelection.start=Math.min(first,at);cutSelection.end=Math.max(first,at)}
     cutSelection.modeNeeded=false;cutSelection.gapsAccepted=false;el('pbCutMode').value='exact';
     refreshCut();return true;
+  }
+  function moveCutBoundary(edge,at){
+    const r=cutSelection;
+    if(!r||cutBusy||!Number.isFinite(r.start)||!Number.isFinite(r.end)||!Number.isFinite(at))return false;
+    const lo=Math.min(r.start,r.end),hi=Math.max(r.start,r.end);
+    at=Math.max(dayStart,Math.min(dayEnd,Math.round(at)));
+    if(edge==='start'){r.start=Math.max(dayStart,Math.min(hi-1,at));r.end=hi}
+    else{r.start=lo;r.end=Math.min(dayEnd,Math.max(lo+1,at))}
+    r.modeNeeded=false;r.gapsAccepted=false;el('pbCutMode').value='exact';refreshCut();return true;
+  }
+  function bindCutBoundary(button,edge,axis){
+    let pointer=null;
+    button.addEventListener('pointerdown',e=>{
+      if(e.button!==0||cutBusy||!cutSelection||!Number.isFinite(cutSelection.end))return;
+      e.preventDefault();e.stopPropagation();pointer={id:e.pointerId,x:e.clientX,moved:false};
+      try{button.setPointerCapture(pointer.id)}catch{}
+    });
+    const adjust=e=>{const bounds=axis.getBoundingClientRect();if(bounds.width)moveCutBoundary(edge,comparisonTime(viewStart,viewEnd,(e.clientX-bounds.left)/bounds.width))};
+    button.addEventListener('pointermove',e=>{if(e.pointerId===pointer?.id){e.preventDefault();e.stopPropagation();if(pointer.moved||Math.abs(e.clientX-pointer.x)>=2){pointer.moved=true;adjust(e)}}});
+    button.addEventListener('pointerup',e=>{if(e.pointerId===pointer?.id){e.preventDefault();e.stopPropagation();if(pointer.moved)adjust(e);pointer=null}});
+    for(const n of ['pointercancel','lostpointercapture'])button.addEventListener(n,e=>{if(e.pointerId===pointer?.id)pointer=null});
+    button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()});
+    button.addEventListener('keydown',e=>{
+      if(!cutSelection||cutBusy||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+      e.preventDefault();e.stopPropagation();
+      const value=edge==='start'?cutSelection.start:cutSelection.end;
+      moveCutBoundary(edge,value+(e.key==='ArrowRight'?1:-1)*(e.shiftKey?10:1));
+    });
   }
   async function exportCut(){
     if(cutBusy||!cutSelection||!Number.isFinite(cutSelection.start)||!Number.isFinite(cutSelection.end))return;
@@ -2259,6 +2289,7 @@ const Eagle=(()=>{
     el('pbCam').onchange=search;
     const axis=el('pbLine'),trackZone=el('pbTimelineTracks');
     el('pbCut').onclick=toggleCut;el('pbCutExport').onclick=exportCut;el('pbCutCancel').onclick=cancelCut;
+    bindCutBoundary(el('pbCutStartHandle'),'start',axis);bindCutBoundary(el('pbCutEndHandle'),'end',axis);
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&page==='playback'&&cutSelection&&!cutBusy)cancelCut()});
     let wheelPending=0,wheelFrame=0,wheelFraction=.5;
     trackZone.addEventListener('wheel',e=>{
