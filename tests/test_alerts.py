@@ -270,4 +270,15 @@ class AlertTests(unittest.TestCase):
         self.assertEqual(alerts.groups('other')['alerts'][0]['occurrences'],301)
         with diagnostics.connection() as c:self.assertEqual(c.execute('SELECT COUNT(*) FROM events').fetchone()[0],303)
 
+    def test_system_history_counts_all_and_keeps_cleared_and_recovery_events(self):
+        for i in range(300):self.event('signal_lost',self.now+i*.001)
+        self.event('signal_restored',self.now+1)
+        for i in range(300):self.event('ordinary_info',self.now+2+i*.001)
+        alerts.dismiss_all('igor')
+        h=alerts.system_history(50,0)
+        self.assertEqual((h['total'],len(h['alerts'])),(301,50))
+        self.assertEqual(h['alerts'][0]['event'],'signal_restored')
+        self.assertEqual(len(alerts.system_history(50,300)['alerts']),1)
+        self.assertEqual(alerts.groups('igor')['unread'],0)
+
 if __name__=='__main__':unittest.main()

@@ -377,7 +377,7 @@ const EagleWorkspaces=(()=>{
    tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Alarm sections');
    const inbox=card('Alarm Inbox','Unacknowledged rule alarms; acknowledge after review.'),
      records=card('Alarm Records','Recent rule alarms, including acknowledged records.'),
-     system=card('System Alerts','Grouped recorder, camera and storage notifications. Full history remains in System Log.'),
+     system=card('System Alerts','Recorder, camera and storage alert history. Clearing notifications does not delete diagnostic records.'),
      rules=card('Rules','Configure local detection conditions, active hours and browser sound. Rules use the existing AI tracker.');
    const panels={inbox,records,system,rules}, panelTitles={inbox:'Alarm Inbox',records:'Alarm Records',system:'System Alerts',rules:'Rules'};
    const tabButtons={}, tableBoxes={}, messages={};let active='inbox',request=0,busy=false,saving=false,configReady=false;
@@ -400,8 +400,12 @@ const EagleWorkspaces=(()=>{
    const recordControls=make('div','','alarm-filters');recordControls.append(cameraFilter,ackFilter,button((globalThis.EagleI18n?.t('Refresh')??'Refresh'),()=>refresh(true)));
    cameraFilter.onchange=ackFilter.onchange=()=>refresh(true);
    inbox.append(tableBoxes.inbox,messages.inbox);records.append(recordControls,tableBoxes.records,messages.records);
-   const systemExpanded=new Set();let systemRenderedKey='';
-   system.append(alertPreferencesPanel(refresh),tableBoxes.system,messages.system);
+   let systemOffset=0;
+   const systemLimit=select([['10','10'],['50','50'],['100','100']]);systemLimit.value='50';systemLimit.setAttribute('aria-label','System alert history page size');
+   const previous=button('Previous',()=>{systemOffset=Math.max(0,systemOffset-Number(systemLimit.value));refresh(true)}),next=button('Next',()=>{systemOffset+=Number(systemLimit.value);refresh(true)});
+   previous.disabled=true;next.disabled=true;systemLimit.onchange=()=>{systemOffset=0;refresh(true)};
+   const systemControls=make('div','','alarm-filters');systemControls.append(systemLimit,previous,next,button('Refresh',()=>refresh(true)));
+   system.append(alertPreferencesPanel(refresh),systemControls,tableBoxes.system,messages.system);
    const armed=check(false);armed.disabled=true;armed.setAttribute('aria-label','Arm local alarm rules');
    const armedRow=row('Arm alarm rules',armed);rules.append(armedRow,make('p','Disarming rules does not disable cameras, AI detection or recordings. Only these rule alarms pause.'),tableBoxes.rules,messages.rules);
    armed.onchange=()=>setCfg({armed:armed.checked});
@@ -511,17 +515,12 @@ const EagleWorkspaces=(()=>{
      const seq=++request;busy=true;const status=messages[key];
      try{
        if(key==='system'){
-         const payload=await api('/api/eagle/alert-groups?mode=history&limit=100');if(seq!==request||epoch!==pageEpoch||active!==key)return;
-         const rows=Array.isArray(payload.alerts)?payload.alerts:[],signature=JSON.stringify(rows);
-         if(signature!==systemRenderedKey||!tableBoxes.system.children.length){
-           systemRenderedKey=signature;tableBoxes.system.replaceChildren();
-           if(!rows.length)tableBoxes.system.append(make('p','No system alerts.','alarm-empty'));
-           for(const a of rows)tableBoxes.system.append(alertGroup(a,'history',systemExpanded,async group=>{
-             await api('/api/eagle/alert-group-clear',{id:group.id,at:group.at});
-             systemExpanded.delete(alertGroupKey(group));alertDismissed();refresh(true)
-           }));
-         }
-         stateStatus(status,rows.length?'Showing '+rows.length+' of '+payload.total+' alert groups · '+(payload.event_total??rows.reduce((n,a)=>n+(Number(a.occurrences)||1),0))+' events.':'No system alerts.');
+         const limit=Number(systemLimit.value),query=new URLSearchParams({limit,offset:systemOffset});
+         const payload=await api('/api/eagle/system-alert-history?'+query);if(seq!==request||epoch!==pageEpoch||active!==key)return;
+         const rows=Array.isArray(payload.alerts)?payload.alerts:[],total=Number(payload.total)||0;
+         previous.disabled=systemOffset===0;next.disabled=systemOffset+rows.length>=total;
+         tableFor(key,['Time','Source','Event','Severity','Detail'],rows.map(r=>{const tr=make('tr');tr.append(timeCell(r.at),make('td',r.source||'System'),make('td',String(r.event||'Alert').replaceAll('_',' ')),make('td',r.level||'—'),make('td',r.detail||'','alarm-detail-cell'));return tr}),'No system alerts.');
+         stateStatus(status,rows.length?'Showing '+(systemOffset+1)+'–'+(systemOffset+rows.length)+' of '+total+' system alerts.':'No system alerts.');
        }else{
          const q=new URLSearchParams({ack:key==='inbox'?'open':ackFilter.value,limit:'100'});
          if(key==='records'&&cameraFilter.value)q.set('camera',cameraFilter.value);

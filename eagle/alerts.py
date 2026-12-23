@@ -326,3 +326,22 @@ def dismiss_group(user, ident, at):
         result=con.execute("INSERT OR IGNORE INTO alert_dismissals(username,event_id,event_at,dismissed_at) SELECT ?,e.id,e.at,? FROM events e WHERE "+where+extra,(user,now,*args,*params))
         remaining=_group_count(con,user,cutoff)
     return dict(ok=True,unread=remaining,cleared=result.rowcount)
+
+def system_history(limit=50, offset=0):
+    """Unfiltered diagnostic history for the Alarm/System Alerts table.
+    Unlike personal notifications, recovery messages and dismissed alerts remain.
+    """
+    if type(limit) is not int or not 1<=limit<=100 or type(offset) is not int or not 0<=offset<=200001:
+        raise state.Error('Invalid system alert history page.')
+    cfg,now=diagnostics.settings(),time.time()
+    cutoff=now-cfg['days']*86400
+    where="""at>=? AND (event GLOB 'signal_*' OR event GLOB 'lens_*' OR event GLOB 'storage_smart_*'
+    OR event IN ('recording_storage_error','event_storage_unavailable','watchdog_restart','archive_worker_start_failed','ai_backend_fallback'))"""
+    with diagnostics.connection() as con:
+        _schema(con);_maintenance(con,now,cfg,cutoff)
+        if not con.in_transaction:con.execute('BEGIN')
+        total=con.execute('SELECT COUNT(*) FROM events WHERE '+where,(cutoff,)).fetchone()[0]
+        rows=con.execute('SELECT id,at,level,source,event,detail FROM events WHERE '+where+
+                         ' ORDER BY at DESC,id DESC LIMIT ? OFFSET ?',(cutoff,limit,offset)).fetchall()
+    keys=('id','at','level','source','event','detail')
+    return dict(total=total,alerts=[dict(zip(keys,row)) for row in rows])

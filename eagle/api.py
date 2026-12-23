@@ -474,6 +474,10 @@ def dispatch(h,web):
                 try:limit=int(q.get('limit','10'))
                 except ValueError:raise state.Error('Invalid alert history limit.')
                 return h.reply(alerts.history(h.user,limit))
+            if path=='/api/eagle/system-alert-history':
+                try:limit=int(q.get('limit','50'));offset=int(q.get('offset','0'))
+                except ValueError:raise state.Error('Invalid system alert history page.')
+                return h.reply(alerts.system_history(limit,offset))
             if path=='/api/eagle/system-alarms':
                 recent=[r for category in ('system','network','ai') for r in diagnostics.recent(limit=250,category=category)]
                 recent.sort(key=lambda r:r.get('at',0),reverse=True)
