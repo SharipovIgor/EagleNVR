@@ -767,7 +767,7 @@ let audioChannel='';
 function stopAudio(){
   for(const t of tiles.values())if(t.rtc)t.rtc.video.muted=true;
   audioChannel='';liveAudio.pause();liveAudio.removeAttribute('src');liveAudio.load();
-  for(const t of tiles.values())if(t.audioBtn){t.audioBtn.textContent='🔇';t.audioBtn.title=(globalThis.EagleI18n?.t('Unmute')??'Unmute');t.audioBtn.setAttribute('aria-label',(globalThis.EagleI18n?.t('Unmute')??'Unmute'))}
+  for(const t of tiles.values())if(t.audioBtn){t.audioBtn.classList?.remove('audible');t.audioBtn.textContent='🔇';t.audioBtn.title=(globalThis.EagleI18n?.t('Unmute')??'Unmute');t.audioBtn.setAttribute('aria-label',(globalThis.EagleI18n?.t('Unmute')??'Unmute'))}
 }
 liveAudio.addEventListener('error',()=>{if(audioChannel){const t=tiles.get(audioChannel);stopAudio();if(t?.audioBtn)t.audioBtn.title='Audio unavailable'}});
 let rtcEnabled=false;
@@ -914,7 +914,7 @@ function makeTile(name){
       if(!current?.srcObject?.getAudioTracks().length){audioBtn.title='No WebRTC-compatible audio on this stream';return}
       current.volume=EagleWorkspaces.volume();current.muted=false;
     }
-    audioChannel=name;audioBtn.textContent='🔊';audioBtn.title=(globalThis.EagleI18n?.t('Mute')??'Mute');audioBtn.setAttribute('aria-label',(globalThis.EagleI18n?.t('Mute')??'Mute'));
+    audioChannel=name;audioBtn.classList.add('audible');audioBtn.textContent='🔊';audioBtn.title=(globalThis.EagleI18n?.t('Mute')??'Mute');audioBtn.setAttribute('aria-label',(globalThis.EagleI18n?.t('Mute')??'Mute'));
     if(rtcEnabled)return;
     liveAudio.volume=EagleWorkspaces.volume();liveAudio.src='/api/'+name+'/audio-'+modeFor(name);
     liveAudio.play().catch(()=>{if(audioChannel===name){stopAudio();audioBtn.title='Audio unavailable'}});

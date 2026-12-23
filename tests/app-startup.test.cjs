@@ -299,3 +299,11 @@ test('Monitor drag swaps visible tiles without reconnecting or changing layout',
  assert.deepEqual(Array.from(f.chosenNames()),['cam3','cam1']);assert.deepEqual(saved[0],['cam3','cam2','cam1']);
  assert.match(ctx.activeGridKey,/cam3.*cam1/);
 });
+
+test('Monitor hides tile buttons until hover, focus or touch selection; active audio remains available',()=>{
+ const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.match(css,/#videoGrid \.tile-actions button\{opacity:0;visibility:hidden;pointer-events:none/);
+ assert.match(css,/\.tile:is\(:hover,:focus-within\) \.tile-actions button/);
+ assert.match(css,/\.tile\.focused \.tile-actions button\{opacity:1/);
+ assert.match(css,/button\.audible\{opacity:1;visibility:visible;pointer-events:auto\}/);
+});

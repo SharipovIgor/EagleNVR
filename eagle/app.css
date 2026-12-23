@@ -1063,3 +1063,9 @@ tr[data-table-filter-hidden=true]{display:none!important}
 #videoGrid .tile.monitor-drop{outline:2px solid var(--accent);outline-offset:-2px;z-index:3}
 #videoGrid button.tile-drag-grip{display:none!important}
 @media(hover:none) and (pointer:coarse){#videoGrid:not(.zoomed) .tile.focused button.tile-drag-grip{display:inline-flex!important}}
+
+/* Only Eagle's controls fade; camera-native OSD and connection indicators stay intact. */
+#videoGrid .tile-actions button{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .15s ease}
+#videoGrid .tile:is(:hover,:focus-within) .tile-actions button,#videoGrid .tile-actions button.audible{opacity:1;visibility:visible;pointer-events:auto}
+@media(hover:none) and (pointer:coarse){#videoGrid .tile.focused .tile-actions button{opacity:1;visibility:visible;pointer-events:auto}}
+@media(prefers-reduced-motion:reduce){#videoGrid .tile-actions button{transition:none}}
