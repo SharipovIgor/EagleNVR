@@ -436,7 +436,7 @@ function ethernetIcon(showValue){
 function signalLabel(alarm){if(!alarm)return '';if(alarm.state==='partial'){const streams=(alarm.streams||[]).map(s=>s==='main'?'Main':s==='sub'?'Sub':s);return streams.join(' / ')+' signal lost'}return 'Signal lost'}
 function signal(n,showValue=false,compact=false){if(stats[n]?.paused){const b=document.createElement('span');b.className='signal';b.textContent=(globalThis.EagleI18n?.t('Disabled')??'Disabled');return b}if(!compact&&(stats[n]?.signal_alarm||stats[n]?.tamper_alarm)){const b=document.createElement('span');b.className='signal';b.style.color='#f08364';b.textContent=stats[n].signal_alarm?signalLabel(stats[n].signal_alarm):'Lens alert';return b}if(stats[n]?.medium==='ethernet')return ethernetIcon(showValue);const d=stats[n]||{},level=d.bars,known=Number.isInteger(level)&&level>=1&&level<=4;const wrap=document.createElement('span'),bars=document.createElement('span');wrap.className='signal';bars.className='signal-bars';bars.dataset.level=known?level:'unknown';let title=known?d.rssi+' dBm · '+level+'/4 bars':(d.station_signal_raw!=null?'Camera reports signal '+d.station_signal_raw+' (scale unconfirmed)':signalReasons[d.signal_state]||'Checking Wi-Fi signal');wrap.title=title;wrap.setAttribute('aria-label',title);wrap.setAttribute('role','img');for(let i=1;i<=4;i++){let bar=document.createElement('i');if(known&&i<=level)bar.className='on';bars.append(bar)}wrap.append(bars);if((!known&&!compact)||showValue){let label=document.createElement('span');label.className=known?'signal-value':'signal-unknown';label.textContent=known?d.rssi+' dBm':'?';wrap.append(label)}return wrap}
 function rate(n,mode){const d=stats[n]?.[mode];return d?.kbps!=null?(d.kbps>=1000?(d.kbps/1000).toFixed(2)+' Mbps':Math.round(d.kbps)+' kbps')+(d.fps!=null?' · '+d.fps+' fps':d.measurement==='transport'?' · transport':''):d?.fps?d.fps+' fps':'—'}
-function latency(n){const d=stats[n];return d?.paused?'Camera disabled':!d?'Checking…':d.ping_ms==null?'No ping reply':d.ping_ms+' ms'}
+function latency(n){const d=stats[n];return d?.paused?'Camera disabled':!d||d.telemetry_pending?'Checking…':d.ping_ms==null?'No ping reply':d.ping_ms+' ms'}
 function monitorSignal(n){
   const d=stats[n]||{};
   if(d.signal_alarm&&!d.paused){
@@ -472,6 +472,8 @@ async function refreshSignalHealth(){
   signalHealthBusy=true;
   try{const h=await api('/api/stream-health');if(!h.online)return;let changed=false;for(const n of Object.keys(stats)){const next=h.signal_alerts?.[n]||null;if(JSON.stringify(stats[n].signal_alarm||null)!==JSON.stringify(next)){stats[n].signal_alarm=next;changed=true}}if(changed)render()}catch(e){}finally{signalHealthBusy=false}
 }
+let statusPollPending=false;
+async function pollStatus(){if(statusPollPending||document.hidden)return;statusPollPending=true;try{await refreshStatus()}finally{statusPollPending=false}}
 async function refreshStatus(){if(document.hidden)return;try{const before=JSON.stringify(Object.keys(stats).filter(n=>stats[n]?.paused));stats=await api('/api/status');render();const after=JSON.stringify(Object.keys(stats).filter(n=>stats[n]?.paused));if(before!==after&&page==='live'){if(!rtcEnabled)activeGridKey='';buildGrid()}}catch(e){error(e)}}
 function focus(n){if(!checked.has(n)||busy||n===selected)return;selected=n;++seq;++imageSeq;$('clock').textContent='';$('camPass').value='';render();if(page==='camera')loadConfig()}
 const wall=$('videoWall'),grid=$('videoGrid');
@@ -1729,5 +1731,16 @@ function tick(){
   $('systemClock').dateTime=now.toISOString();
 }
 tick();setInterval(tick,1000);
-(async()=>{try{cameras=await api('/api/cameras');let d=await api('/api/panel');rtcEnabled=d.webrtc===true;overlays=d.overlays||{};roleUI(d.role);setProfile(d);restoreLayout(d.username);$('defaultNtp').value=d.ntp||'';await readRegional();await refreshStatus();const params=new URLSearchParams(location.search),watch=params.get('camera'),watchMode=params.get('stream');if(rtcEnabled&&monitorNames(cameras,stats).includes(watch)&&['main','sub'].includes(watchMode)){checked=new Set([watch]);selectionChanged(watch);preview(watchMode);showPage('live')}else{checked=new Set(monitorNames(cameras,stats));selectionChanged();showPage('home')}refreshStatus();setInterval(refreshStatus,10000);setInterval(refreshSignalHealth,3000)}catch(e){error(e)}})();
+async function initializePanel(){
+  try{
+    const [d,initial]=await Promise.all([api('/api/panel'),api('/api/status?brief=1'),readRegional()]);
+    stats=initial;cameras=Object.fromEntries(Object.entries(initial).map(([n,row])=>[n,row.ip]));
+    rtcEnabled=d.webrtc===true;overlays=d.overlays||{};roleUI(d.role);setProfile(d);restoreLayout(d.username);$('defaultNtp').value=d.ntp||'';
+    const params=new URLSearchParams(location.search),watch=params.get('camera'),watchMode=params.get('stream');
+    if(rtcEnabled&&monitorNames(cameras,stats).includes(watch)&&['main','sub'].includes(watchMode)){checked=new Set([watch]);selectionChanged(watch);preview(watchMode);showPage('live')}
+    else{checked=new Set(monitorNames(cameras,stats));selectionChanged();showPage('home')}
+    pollStatus();setInterval(pollStatus,10000);setInterval(refreshSignalHealth,3000)
+  }catch(e){error(e)}
+}
+initializePanel();
 </script></body></html>

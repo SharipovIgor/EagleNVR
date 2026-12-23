@@ -50,7 +50,7 @@ test('Monitor toggle is in the heading and panel aligns beside video without a d
  assert.match(html,/<div class="monitor-body">[\s\S]*?<aside id="channelsPane" aria-label="Device channels"/);
  assert.doesNotMatch(html,/id="channelsDivider"|function initChannelResize/);
  assert.doesNotMatch(html,/id="refreshStatus"/);assert.doesNotMatch(html,/\$\('refreshStatus'\)/);
- assert.match(html,/setInterval\(refreshStatus,10000\)/);
+ assert.match(html,/setInterval\(pollStatus,10000\)/);
 });
 
 test('Channel list supports keyboard scrolling without a visible scrollbar',()=>{
@@ -276,4 +276,14 @@ test('Monitor replaces confirmed lost stream with Lost text and restores ordinar
  const f=vm.runInNewContext(html.slice(html.indexOf('function monitorSignal('),html.indexOf('function monitorNames('))+';monitorSignal',ctx);
  const missing=f('cam4');assert.equal(missing.textContent,'Lost');assert.equal(missing.title,'Main signal lost');
  stats.cam4.signal_alarm=null;assert.equal(f('cam4'),normal);
+});
+
+test('Panel opens with local status before the slow telemetry poll completes',async()=>{
+ const called=[],initial={cam1:{ip:'test',paused:false},cam2:{ip:'test',paused:true}};
+ const ctx={api:async p=>{called.push(p);return p.includes('brief')?initial:{webrtc:true,role:'admin',username:'test'}},readRegional:async()=>true,
+  stats:{},cameras:{},rtcEnabled:false,overlays:{},roleUI(){},setProfile(){},restoreLayout(){},$:()=>({}),URLSearchParams,location:{search:''},
+  monitorNames:(c,s)=>Object.keys(c).filter(n=>!s[n].paused),checked:new Set(),selectionChanged(){},showPage:n=>called.push(n),
+  pollStatus:()=>{called.push('slow');return new Promise(()=>{})},setInterval(){},refreshSignalHealth(){},error:e=>{throw e}};
+ const f=vm.runInNewContext(html.slice(html.indexOf('async function initializePanel(){'),html.indexOf('initializePanel();'))+';initializePanel',ctx);
+ await f();assert.deepEqual(called,['/api/panel','/api/status?brief=1','home','slow']);assert.deepEqual([...ctx.checked],['cam1']);
 });

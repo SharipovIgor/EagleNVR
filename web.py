@@ -774,6 +774,26 @@ def legacy_medium(ip,mac):
     LINK_CACHE[ip]=(mac,time.monotonic()+180,kind)
     return kind
 
+def status_snapshot():
+    """Fast local recorder state; never ping or open a camera connection."""
+    external=read('stream-sources.json',{})
+    identities=read('cameras.json',{}).get('identities',{})
+    paused=set(eagle_state.policy()['paused'])
+    health=eagle_state.status()
+    alerts=health.get('signal_alerts',{});tamper=health.get('tamper_alerts',{})
+    result={}
+    for n,ip in cams().items():
+        info=identities.get(n,{})
+        row={'ip':ip,'protocol':info.get('protocol','rtsp' if n in external else 'netsdk'),'paused':n in paused}
+        if n in paused:
+            row.update(signal_state='paused',main={'state':'paused'},sub={'state':'paused'})
+        else:
+            row.update(medium=info.get('medium','unknown'),telemetry_pending=True,signal_state='checking',
+                       main=stream_status(n+'_main'),sub=stream_status(n+'_sub'),
+                       signal_alarm=alerts.get(n),tamper_alarm=tamper.get(n))
+        result[n]=row
+    return result
+
 def status():
     external=read('stream-sources.json',{})
     identities=read('cameras.json',{}).get('identities',{})
@@ -1240,7 +1260,9 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/api/cameras':return self.reply(cams())
             if path=='/api/grid':
                 q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query);modes=q['modes'][0].split(',') if 'modes' in q else q.get('stream',['sub'])[0];return self.grid(q.get('cams',[''])[0].split(','),modes)
-            if path=='/api/status':return self.reply(status())
+            if path=='/api/status':
+                brief=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('brief')==['1']
+                return self.reply(status_snapshot() if brief else status())
             if path=='/api/stream-health':
                 from eagle import state
                 h=state.status()
