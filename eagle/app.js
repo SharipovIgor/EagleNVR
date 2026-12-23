@@ -594,6 +594,7 @@ const Eagle=(()=>{
   }
   let eventPreviewId=0,eventBlob=null;
   const playbackRequests=new WeakMap();
+  const playbackSound=new WeakMap();
   const speedControllers=new WeakMap();
   const TRANSPORT_RATES=Array.from({length:81},(_,i)=>(i-40)/4).filter(n=>n!==0);
   // Native reverse playback is inconsistent across browsers. A single
@@ -823,6 +824,32 @@ const Eagle=(()=>{
       v.src=url;request.source=v.src;
     }else if(start&&rate!==1&&speedControllers.has(v)){v.onloadedmetadata=()=>{v.onloadedmetadata=null;begin()};v.src=url;request.source=v.src}
     else{v.src=url;request.source=v.src;begin()}
+  }
+  function playbackRecording(v,url,onBlocked,offset=0,start=true,rate=1){
+    const silent=v.muted;
+    playbackSound.set(v,{url,onBlocked,silent});
+    startEventVideo(v,silent?url+'&sound=off':url,onBlocked,offset,start,rate);
+  }
+  function enablePlaybackSound(v){
+    const p=playbackSound.get(v);
+    if(!p?.silent||v.muted||v.readyState<1)return;
+    const offset=v.currentTime,controller=speedControllers.get(v),playing=!v.paused||controller?.mode==='seek',rate=controller?.rate||1;
+    p.silent=false;
+    startEventVideo(v,p.url,p.onBlocked,offset,playing,rate);
+  }
+  function bindPlaybackSound(v,button){
+    const sync=()=>{
+      const p=playbackSound.get(v),enabled=!!p&&!v.muted;
+      button.disabled=!p||v.readyState<1;
+      button.textContent=enabled?'Mute':'Sound';
+      button.title=enabled?'Mute sound':'Enable sound';
+      button.setAttribute('aria-pressed',String(enabled));
+    };
+    button.onclick=()=>{if(button.disabled)return;v.muted=!v.muted;if(!v.muted)enablePlaybackSound(v);sync()};
+    v.addEventListener('volumechange',()=>{if(!v.muted&&speedControllers.get(v)?.mode!=='seek')enablePlaybackSound(v);sync()});
+    for(const event of ['loadedmetadata','emptied','error'])v.addEventListener(event,sync);
+    sync();
+    return sync;
   }
   function recordingLookup(list){
     const furthest=[];
@@ -1669,7 +1696,7 @@ const Eagle=(()=>{
     }
   }
   function clearVideo(){
-    const v=el('pbVideo');invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();v.hidden=true;
+    const v=el('pbVideo');playbackSound.delete(v);el('pbSound').disabled=true;invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();v.hidden=true;
     el('pbHint').hidden=false;el('pbTime').textContent='';el('pbExport').hidden=true;current=-1;
   }
   async function archive(name,id){
@@ -1763,7 +1790,7 @@ const Eagle=(()=>{
     hint.textContent=(globalThis.EagleI18n?.t('Opening original recording…')??'Opening original recording…');hint.hidden=!start;v.hidden=false;
     v.onplaying=()=>{hint.hidden=true};
     v.onerror=()=>{if(!v.hasAttribute('src'))return;hint.hidden=false;hint.textContent=(globalThis.EagleI18n?.t('Playback unavailable in this browser. Download the MP4 to view it locally.')??'Playback unavailable in this browser. Download the MP4 to view it locally.')};
-    startEventVideo(v,url,err=>{hint.hidden=false;hint.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Playback unavailable.'},offset,start,rate);
+    playbackRecording(v,url,err=>{hint.hidden=false;hint.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Playback unavailable.'},offset,start,rate);
     el('pbTime').textContent=clock(c.at+offset);mark(c.at+offset);
   }
   function jump(t){
@@ -1883,6 +1910,7 @@ const Eagle=(()=>{
     el('faceTrailClose').onclick=()=>{faceTrailRun++;el('faceTrailDialog').close()};el('portraitClose').onclick=()=>el('portraitDialog').close();el('portraitDialog').addEventListener('close',()=>{el('portraitLarge').removeAttribute('src');el('portraitDetails').replaceChildren()});
     bindSpeedControls(el('evVideo'),el('evSpeedControls'),()=>{});
     bindSpeedControls(el('pbVideo'),el('pbSpeedControls'),advancePlayback);
+    bindPlaybackSound(el('pbVideo'),el('pbSound'));
     document.addEventListener('keydown',keyboardPlayer,true);
     const suspendSpeed=()=>{for(const v of [el('evVideo'),el('pbVideo')]){invalidateVideo(v);v.pause()}};
     document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendSpeed()});

@@ -280,13 +280,17 @@ def playback(query):
 _playback_lock=threading.Lock()
 _audio_checked=OrderedDict()
 _playback_cache=playback_cache.Cache()
-def browser_clip(f,st):
+def browser_clip(f,st, *, video_only=False):
     # Source and download remain immutable; incompatible audio goes only to RAM.
     fd=f.fileno()
     source='/proc/self/fd/'+str(fd)
     key=hashlib.sha256(str((st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns)).encode()).hexdigest()
+    if video_only:key=hashlib.sha256((key+":video-only").encode()).hexdigest()
     converted=_playback_cache.get(key)
     if converted:return converted
+    if video_only:
+        try:return _playback_cache.remux(key,f,st,video_only=True)
+        except playback_cache.Error as exc:raise state.Error(str(exc)) from exc
     with _playback_lock:
         if key in _audio_checked:
             compatible=_audio_checked[key]
@@ -310,7 +314,7 @@ def send_clip(h,q):
         st=os.fstat(f.fileno())
         if not stat.S_ISREG(st.st_mode) or not st.st_size:raise state.Error('Recording unavailable.')
         with contextlib.ExitStack() as stack:
-            converted=browser_clip(f,st) if q.get('download')!='1' else None
+            converted=browser_clip(f,st,video_only=q.get('sound')=='off') if q.get('download')!='1' else None
             if converted:f=stack.enter_context(converted)
             return send_clip_bytes(h,q,tag,name,f)
 def send_clip_bytes(h,q,tag,name,f):

@@ -224,7 +224,7 @@ class Cache:
             return 0
         return free
 
-    def remux(self, key, source_file, source_stat):
+    def remux(self, key, source_file, source_stat, *, video_only=False):
         """Return an active lease. Input is never copied/transcoded except audio."""
         if not KEY.fullmatch(key):
             raise Error("Invalid cache key.")
@@ -255,9 +255,9 @@ class Cache:
             # preexec_fn in the threaded web server. Never use ffmpeg -fs, which
             # can report successful but truncated output.
             cmd = [limit, f"--fsize={cap}:{cap}", "--", "ffmpeg", "-nostdin", "-v",
-                   "error", "-i", source, "-map", "0:v:0", "-map", "0:a:0",
-                   "-c:v", "copy", "-c:a", "aac", "-b:a", "48k", "-threads:a", "1",
-                   "-movflags", "+faststart", "-f", "mp4", str(tmp)]
+                   "error", "-i", source, "-map", "0:v:0", "-c:v", "copy"]
+            cmd += (["-an"] if video_only else ["-map", "0:a:0", "-c:a", "aac", "-b:a", "48k", "-threads:a", "1"])
+            cmd += ["-movflags", "+faststart", "-f", "mp4", str(tmp)]
             try:
                 result = subprocess.run(cmd, pass_fds=(fd,), stdout=subprocess.DEVNULL,
                                         stderr=subprocess.DEVNULL, timeout=90,

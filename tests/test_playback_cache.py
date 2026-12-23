@@ -88,6 +88,11 @@ class CacheTests(unittest.TestCase):
                 dest=self.base/(K1+".mp4")
                 codec=subprocess.check_output(["ffprobe","-v","error","-select_streams","a:0","-show_entries","stream=codec_name","-of","default=nw=1:nk=1",str(dest)],timeout=5).strip()
                 self.assertEqual(codec,b"aac")
+            with self.cache.remux(K2,file,os.fstat(file.fileno()),video_only=True) as reader:
+                self.assertGreater(len(reader.read()),0)
+                codec=subprocess.check_output(["ffprobe","-v","error","-select_streams","a:0","-show_entries","stream=codec_name","-of","default=nw=1:nk=1",str(self.base/(K2+".mp4"))],timeout=5).strip()
+                self.assertEqual(codec,b"")
+
         self.assertEqual(source.read_bytes(),before)
         self.assertFalse((self.base/(K1+".part")).exists())
 

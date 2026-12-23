@@ -118,3 +118,23 @@ test('timeline follows speed fader directly, no redundant scale/time or clip nav
  assert.match(source,/zoom\(pinch.at,g.fraction,pinch.span\*pinch.distance\/g.distance\)/);
  assert.match(source,/el\('pbVideo'\)\.onended=\(\)=>advancePlayback/);
 });
+
+test('Playback muted selection requests video-only; explicit sound resumes at current time',()=>{
+  const {playbackRecording,enablePlaybackSound}=vm.runInContext('({playbackRecording,enablePlaybackSound})',context);
+  const v=video();v.muted=true;v.readyState=1;v.duration=300;v.currentTime=0;v.paused=false;v.pause=()=>{};
+  playbackRecording(v,'/clip',assert.fail);
+  assert.equal(v.src,'/clip&sound=off');assert.equal(v.calls.length,1);
+  v.currentTime=42.5;enablePlaybackSound(v);assert.equal(v.calls.length,1);
+  v.muted=false;enablePlaybackSound(v);assert.equal(v.src,'/clip');assert.equal(v.calls.length,1);
+  v.currentTime=0;v.onloadedmetadata();assert.equal(v.currentTime,42.5);
+  v.onseeked();assert.equal(v.calls.length,2);
+  enablePlaybackSound(v);assert.equal(v.calls.length,2);
+});
+test('Playback sound activation preserves paused state',()=>{
+  const {playbackRecording,enablePlaybackSound}=vm.runInContext('({playbackRecording,enablePlaybackSound})',context);
+  const v=video();v.muted=true;v.readyState=1;v.duration=300;v.currentTime=0;v.paused=true;v.pause=()=>{};
+  playbackRecording(v,'/clip',assert.fail,0,false);
+  assert.equal(v.src,'/clip&sound=off');assert.equal(v.calls.length,0);
+  v.currentTime=12;v.muted=false;enablePlaybackSound(v);v.currentTime=0;
+  v.onloadedmetadata();assert.equal(v.currentTime,12);v.onseeked();assert.equal(v.calls.length,0);
+});

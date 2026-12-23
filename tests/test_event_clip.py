@@ -59,4 +59,19 @@ class ArchiveOriginal(unittest.TestCase):
                 self.assertIsNone(api.browser_clip(f,st))
             self.assertEqual(cmd.call_count,1)
 
+    def test_silent_cache_key_separate_and_no_audio_probe(self):
+        with tempfile.TemporaryFile() as f:
+            f.write(b'contents');f.flush()
+            st=os.fstat(f.fileno())
+            with patch.object(api,'_playback_cache') as cache,patch.object(api.subprocess,'run') as probe:
+                cache.get.return_value=None
+                api.browser_clip(f,st,video_only=True)
+                probe.assert_not_called()
+                soundless=cache.remux.call_args
+                self.assertTrue(soundless.kwargs['video_only'])
+                cache.get.reset_mock()
+                cache.get.return_value=object()
+                api.browser_clip(f,st)
+                self.assertNotEqual(soundless.args[0],cache.get.call_args.args[0])
+
 if __name__=='__main__':unittest.main()
