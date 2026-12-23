@@ -78,3 +78,35 @@ class TestStreamLinks(unittest.TestCase):
         self.assertIn('new URLSearchParams({camera:cam,stream:mode})',js)
         self.assertIn("'/api/whep/'+cam+'/'+mode",js)
         self.assertIn("showPage('live')",html)
+
+class TestExternalLoginResume(unittest.TestCase):
+    def test_unauthenticated_redirect_never_clears_cookie(self):
+        import web
+        from unittest.mock import Mock,patch
+        h=Mock()
+        with patch.object(web.session,'headers') as cookies:
+            web.Handler.browser_redirect(h,'/login')
+            cookies.assert_not_called()
+            web.Handler.browser_redirect(h,'/login',token='')
+            cookies.assert_called_once_with(h,'',False)
+            web.Handler.browser_redirect(h,'/',token='existing-new-token',remember=True)
+            cookies.assert_called_with(h,'existing-new-token',True)
+        h.send_header.assert_any_call('Location','/login')
+    def test_perf_destination_is_exact_local_allowlist(self):
+        import web
+        self.assertEqual(web.monitor_destination('/?perf=1'),'/?perf=1')
+        self.assertEqual(web.monitor_destination('/?perf=2'),'/')
+        self.assertEqual(web.monitor_destination('/?perf=1&next=https://evil.test'),'/')
+        self.assertEqual(web.login_destination('/?perf=1'),'/login?next=%2F%3Fperf%3D1')
+    def test_login_page_attempts_one_same_origin_resume(self):
+        import web
+        from unittest.mock import Mock,patch
+        h=Mock();h.connection=object();h.allowed_network.return_value=True
+        with patch.object(web.ssl,'SSLSocket',object):
+            web.Handler.login_page(h,destination='/?perf=1')
+            status,body,_=h.send_data.call_args.args
+            self.assertEqual(status,200)
+            self.assertIn(b"redirect:'manual'",body)
+            self.assertIn(b"location.replace(\"/?perf=1\")",body)
+            web.Handler.login_page(h,error=True)
+            self.assertNotIn(b"redirect:'manual'",h.send_data.call_args.args[1])

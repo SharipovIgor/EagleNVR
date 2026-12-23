@@ -978,6 +978,7 @@ def monitor_destination(value):
         u=urllib.parse.urlsplit(value)
         if u.scheme or u.netloc or u.path!='/' or u.fragment:return '/'
         q=urllib.parse.parse_qs(u.query,strict_parsing=True,max_num_fields=2)
+        if q=={'perf':['1']}:return '/?perf=1'
         if set(q)!={'camera','stream'} or any(len(v)!=1 for v in q.values()):return '/'
         cam,mode=q['camera'][0],q['stream'][0]
         if not re.fullmatch(r'cam[1-9][0-9]{0,5}',cam) or mode not in ('main','sub'):return '/'
@@ -1005,9 +1006,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Referrer-Policy','no-referrer')
         self.send_header('Content-Type',ctype);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
     def reply(self,data,status=200):self.send_data(status,json.dumps(data).encode())
-    def browser_redirect(self,where,token='',remember=False):
+    def browser_redirect(self,where,token=None,remember=False):
         self.send_response(303)
-        session.headers(self,token,remember)
+        # Missing cookie on a cross-site navigation is not a logout.
+        # Only a successful login or explicit logout may change the session cookie.
+        if token is not None:session.headers(self,token,remember)
         self.send_header('Location',where)
         self.send_header('Cache-Control','no-store')
         self.send_header('Content-Length','0')
@@ -1022,6 +1025,11 @@ class Handler(BaseHTTPRequestHandler):
 <label>Username<input name="username" required autocomplete="username" autofocus></label><label>Password<input type="password" name="password" required autocomplete="current-password"></label><label class="remember"><input type="checkbox" name="remember" value="1"> Remember me</label><button>Sign in</button></form></html>"""
         dest=monitor_destination(destination)
         if dest!='/':page=page.replace('</form>','<input type="hidden" name="next" value="'+escape(dest,quote=True)+'"></form>')
+        if not error:
+            # First-party request after an external navigation can recover a Strict
+            # cookie without changing its attributes; a normal sign-in remains.
+            resume="<script>fetch('/login',{credentials:'same-origin',redirect:'manual',cache:'no-store'}).then(r=>{if(r.type==='opaqueredirect'||r.status===303)location.replace("+json.dumps(dest)+")}).catch(()=>{});</script>"
+            page=page.replace('</body>',resume+'</body>') if '</body>' in page else page.replace('</html>',resume+'</html>')
         self.send_data(401 if error else 200,page.encode(),'text/html; charset=utf-8')
     def allowed_network(self):
         addr=ipaddress.ip_address(self.client_address[0])
@@ -1320,7 +1328,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:linux_auth.call(self.user,cap,'revoke-vlan',{})
                 except ValueError:pass
             session.revoke(self);webssh.invalidate(self.user)
-            return self.browser_redirect('/login')
+            return self.browser_redirect('/login',token='')
         if self.path.startswith('/api/eagle/'):return eagle.dispatch(self,sys.modules[__name__])
         if self.headers.get('X-Camera-Panel')!='1' or self.headers.get('Content-Type')!='application/json':return self.reply({'error':'Invalid request'},403)
         try:
