@@ -445,7 +445,7 @@ const Eagle=(()=>{
       const sensitivityLabel=node('label','Motion sensitivity (%)'),sensitivity=node('input');
       sensitivity.type='number';sensitivity.min='1';sensitivity.max='100';sensitivity.step='1';sensitivity.value=cfg.motion_sensitivity_by_camera?.[name]??'';
       sensitivity.placeholder='General: '+(cfg.motion_sensitivity||50)+'%';sensitivity.setAttribute('aria-label',name+' Motion sensitivity');
-      sensitivityLabel.append(sensitivity,node('small','Leave empty to use general sensitivity.','record-policy-note'));
+      sensitivityLabel.append(sensitivity);
       const schedule=node('div','','record-schedule');schedule.hidden=true;fields.append(modeLabel,sensitivityLabel,statusCell);detail.append(fields,schedule);
       card.append(row,detail);
       const scheduleEditor=recordingScheduleEditor(schedule,channelName(name),cfg.schedules?.[name]||Array(7).fill('1'.repeat(24)));

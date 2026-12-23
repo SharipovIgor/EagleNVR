@@ -415,3 +415,8 @@ body[data-screen=live] .workspace>#error:not(:empty){position:absolute;top:8px;l
 .record-policy-bulk .record-policy-fields{align-items:flex-end}
 .record-policy-bulk .record-policy-fields button{min-height:34px}
 .record-policy-message{color:var(--muted);font-size:12px}
+
+/* Match individual sensitivity to the compact recording mode control. */
+.record-policy-detail .record-policy-fields label{flex:0 1 180px;min-width:0;max-width:100%}
+.record-policy-detail .record-policy-fields :is(select,input[type=number]){box-sizing:border-box;width:100%;min-width:0;max-width:100%;height:34px;min-height:34px;padding:5px 8px;margin:0}
+@media(max-width:600px){.record-policy-detail .record-policy-fields :is(select,input[type=number]){height:42px;min-height:42px}}
