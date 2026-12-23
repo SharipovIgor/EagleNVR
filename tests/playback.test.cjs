@@ -229,3 +229,18 @@ test('per-camera exports select only the original recording covering the shared 
  const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
  assert.match(css,/\.pb-timeline-panel\{grid-column:1\/-1/);
 });
+
+test('inline timeline camera picker excludes paused cameras and includes the current enabled channel',()=>{
+ const a=source.indexOf('  function enabledPlaybackCameras('),b=source.indexOf('  async function loadCoverage(',a);
+ const elems={pbCompareChoices:{children:[],replaceChildren(){this.children=[]},append(x){this.children.push(x)}},pbMainCamera:{}};
+ const node=(tag)=>({tag,children:[],append(...children){this.children.push(...children)}});
+ const ctx={node,el:id=>elems[id],monitorNames:(c,s)=>Object.keys(c).filter(n=>s[n]?.paused!==true),
+ cameras:{cam1:1,cam2:1,cam3:1,cam4:1,cam5:1},stats:{cam5:{paused:true}},query:{camera:'cam1'},
+ comparisons:new Set(['cam2','cam5']),coverageCache:new Map([['cam5',{}]]),channelName:n=>n.toUpperCase(),loadCoverage(){},search(){}};
+ vm.runInNewContext(source.slice(a,b)+';compareChoices();',ctx);
+ const boxes=elems.pbCompareChoices.children.map(r=>r.children[0]);
+ assert.equal(boxes.length,4);assert.deepEqual(boxes.map(b=>b.checked),[true,true,false,false]);
+ assert.equal(ctx.comparisons.has('cam5'),false);assert.equal(ctx.coverageCache.has('cam5'),false);
+ const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
+ assert.match(html,/id="pbCompareChoices" class="pb-camera-checks"/);assert.doesNotMatch(html,/>Compare cameras</);
+});

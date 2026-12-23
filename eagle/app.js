@@ -1789,15 +1789,29 @@ const Eagle=(()=>{
     setLaneExport(el('pbExport'),query?.camera,currentCoverage,at,clips[current]);
     for(const [camera,link] of comparisonExports)setLaneExport(link,camera,coverageCache.get(camera),at);
   }
+  function enabledPlaybackCameras(){
+    return monitorNames(cameras,stats).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  }
   function compareChoices(){
     const root=el('pbCompareChoices');root.replaceChildren();
-    for(const cam of names()){
-      if(cam===query?.camera)continue;
-      const label=node('label'),box=node('input');box.type='checkbox';box.checked=comparisons.has(cam);
-      box.onchange=()=>{if(box.checked)comparisons.add(cam);else{comparisons.delete(cam);coverageCache.delete(cam)}compareChoices();loadCoverage()};
-      label.append(box,node('span',channelName(cam)));root.append(label);
+    const enabled=enabledPlaybackCameras();
+    for(const cam of comparisons)if(!enabled.includes(cam)){comparisons.delete(cam);coverageCache.delete(cam)}
+    for(const cam of enabled){
+      const active=cam===query?.camera,label=node('label'),box=node('input');
+      box.type='checkbox';box.checked=active||comparisons.has(cam);
+      box.disabled=active&&!comparisons.size;
+      box.onchange=()=>{
+        if(active){
+          if(box.checked||!comparisons.size){box.checked=true;return}
+          const next=[...comparisons][0];comparisons.delete(next);el('pbCam').value=next;
+          search(null,cursor,true);return;
+        }
+        if(box.checked)comparisons.add(cam);else{comparisons.delete(cam);coverageCache.delete(cam)}
+        compareChoices();loadCoverage();
+      };
+      label.append(box,node('span',channelName(cam)));label.title=channelName(cam);root.append(label);
     }
-    el('pbMainCamera').textContent=query?.camera?channelName(query.camera):'';
+    const main=el('pbMainCamera');main.textContent=query?.camera?channelName(query.camera):'';main.title=main.textContent;
   }
   async function loadCoverage(){
     if(!query||!Number.isFinite(dayStart)||page!=='playback')return;
@@ -1863,7 +1877,7 @@ const Eagle=(()=>{
     const cam=el('pbCam'),old=cam.value;cam.replaceChildren();
     names().forEach(n=>cam.add(new Option(channelName(n),n)));
     if(names().includes(old))cam.value=old;
-    for(const c of comparisons)if(!names().includes(c))comparisons.delete(c);
+    for(const c of comparisons)if(!enabledPlaybackCameras().includes(c))comparisons.delete(c);
     const field=el('pbDate'),implicit=prepareDate(field,'eagle.playback.date');dateControls('pb',field,'eagle.playback.date',search);
     const initialId=searchId+1;await search();
     if(implicit&&searchId===initialId&&field.value===localDay()&&!clips.length&&lastPlaybackLoadOk){
@@ -2174,7 +2188,6 @@ const Eagle=(()=>{
     el('eFile').onchange=resetBackup;el('ePhrase').oninput=resetBackup;
     el('pbList').onclick=()=>{byEvent=false;listing()};el('pbEvents').onclick=()=>{byEvent=true;listing()};el('pbFilter').onchange=listing;
     el('pbCam').onchange=search;
-    el('pbCompareBox').ontoggle=()=>loadCoverage();
     const axis=el('pbLine');
     let wheelPending=0,wheelFrame=0,wheelFraction=.5;
     axis.addEventListener('wheel',e=>{
