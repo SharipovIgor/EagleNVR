@@ -50,7 +50,11 @@ test('Overview kicker, heading and counters share one center axis',()=>{
 });
 
 test('Desktop Monitor has symmetric vertical inset and matching card boundaries',()=>{
- assert.match(layout,/body\[data-screen=live\] \.workspace\{height:calc\(100dvh - 72px - env\(safe-area-inset-top\)\);padding-block:12px/);
+ assert.match(layout,/body\[data-screen=live\] \.workspace\{height:calc\(100dvh - 72px - env\(safe-area-inset-top\)\);padding-block:8px 12px/);
  assert.match(layout,/\.monitor-body\{flex:1 1 auto;min-height:0;grid-template-rows:minmax\(0,1fr\);align-items:stretch\}/);
  assert.match(layout,/#channelsPane\{height:100%;max-height:none;min-height:0;align-self:stretch\}/);
+});
+
+test('Monitor warning is out of the layout flow',()=>{
+ assert.match(layout,/body\[data-screen=live\] \.workspace>#error:not\(:empty\)\{position:absolute;/);
 });

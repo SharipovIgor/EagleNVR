@@ -364,7 +364,7 @@ body[data-screen=home] #page-home .e-counters{justify-content:center}
 /* Monitor desktop uses the available viewport, with symmetric outer spacing.
    A single grid row gives the video and channel/PTZ cards the same boundaries. */
 @media(min-width:761px) and (min-height:651px){
- body[data-screen=live] .workspace{height:calc(100dvh - 72px - env(safe-area-inset-top));padding-block:12px;margin-block:0;display:flex;flex-direction:column;min-height:0}
+ body[data-screen=live] .workspace{height:calc(100dvh - 72px - env(safe-area-inset-top));padding-block:8px 12px;margin-block:0;display:flex;flex-direction:column;min-height:0}
  body[data-screen=live] #page-live:not([hidden]){flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
  body[data-screen=live] #page-live .monitor-head{flex:none}
  body[data-screen=live] #page-live .monitor-body{flex:1 1 auto;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch}
@@ -378,3 +378,7 @@ body[data-screen=home] #page-home .e-counters{justify-content:center}
 .alert-clear-confirm{width:min(340px,calc(100vw - 28px));margin:auto;padding:20px;border-radius:14px}
 .alert-clear-confirm p{margin:8px 0 16px;color:var(--muted)}
 .alert-confirm-actions button{min-width:66px}
+
+/* Warnings remain visible without shifting the Monitor cards downward. */
+body[data-screen=live] .workspace{position:relative}
+body[data-screen=live] .workspace>#error:not(:empty){position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;margin:0;padding:4px 10px;max-width:55%;width:max-content;white-space:normal;overflow-wrap:anywhere;font-size:12px;font-weight:600;color:var(--bad);background:var(--panel);border:1px solid var(--line);border-radius:7px;pointer-events:none}
