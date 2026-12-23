@@ -220,8 +220,8 @@ const EagleWorkspaces=(()=>{
     restore:x=>{if(!x)return;checked=new Set(x.cameras.filter(n=>visibleCameras().includes(n)));layout=x.layout;wallPage=x.wallPage;zoomed='';markLayout();if(!x.live&&live)preview('');selectionChanged()},
     onState:s=>{const b=$('proTourStop');if(b){b.textContent=!s.active?'Start Tour':s.paused?'Stop Tour · paused':'Stop Tour · '+(s.index+1)+'/'+s.total;b.setAttribute('aria-pressed',String(s.active));b.classList.toggle('active',s.active)}}
    });
-   const anchor=$('page-live')?.querySelector('.wall-top .toolbar-group,.page-head,.monitor-toolbar,.bar,.live-toolbar')||$('page-live');
-   if(anchor){const b=button('Start Tour',()=>{if(tour.active){tour.stop();return}const msg=$('proTourStatus');stateStatus(msg,'');startTour(msg)});b.id='proTourStop';b.setAttribute('aria-pressed','false');b.title='Start or stop the automatic tour using Display settings';const msg=make('span','','pro-status');msg.id='proTourStatus';msg.setAttribute('role','status');anchor.append(b,msg)}
+   const snapshot=$('captureFrame'),header=$('page-live')?.querySelector('.page-head'),anchor=snapshot?.parentElement||header||$('page-live');
+   if(anchor){const b=button('Start Tour',()=>{if(tour.active){tour.stop();return}const msg=$('proTourStatus');stateStatus(msg,'');startTour(msg)});b.id='proTourStop';b.setAttribute('aria-pressed','false');b.title='Start or stop the automatic tour using Display settings';const msg=make('span','','pro-status');msg.id='proTourStatus';msg.setAttribute('role','status');if(snapshot?.parentElement===anchor)anchor.insertBefore(b,snapshot);else anchor.append(b);(header||anchor).append(msg)}
    $('page-live')?.addEventListener('pointerdown',e=>{if(tour.active&&!e.target.closest('#proTourStop'))tour.interaction()});$('stopLive')?.addEventListener('click',()=>{if(tour.active)tour.stop()},true);
    return tour;
  }
