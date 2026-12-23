@@ -357,3 +357,18 @@ test('Move an already-open camera to an empty slot leaving the former slot empty
  f.moveMonitorCamera('cam1',8,'16:16');const positions=f.monitorPositions(['cam1','cam2'],16,'16:16');
  assert.equal(positions[0],null);assert.equal(positions[1],'cam2');assert.equal(positions[8],'cam1');assert.equal(positions.filter(x=>x==='cam1').length,1);
 });
+
+test('Recording policy status distinguishes disabled, off, armed, and waiting',()=>{
+ const from=src.indexOf('  function recordingPolicyStatus('),to=src.indexOf('  function storage(d)',from);
+ const status=vm.runInNewContext(src.slice(from,to)+';recordingPolicyStatus');
+ const cfg={record:['cam1','cam2','cam3','cam4'],paused:['cam3'],recording_modes:{cam2:'motion',cam4:'ai'}};
+ const live={online:true,armed:['cam1'],published:['cam1']};
+ assert.equal(status('cam1',cfg,live).text,'Armed · video available');
+ assert.equal(status('cam2',cfg,live).text,'Waiting for motion');
+ assert.equal(status('cam3',cfg,live).text,'Disabled');
+ assert.equal(status('cam4',cfg,live).text,'Waiting for AI event');
+ assert.equal(status('cam5',cfg,live).text,'Off');
+ assert.equal(status('cam1',cfg,{online:true,armed:['cam1'],published:[]}).text,'Armed · waiting for video');
+ assert.match(src,/record-policy-table/);assert.match(src,/channelConfig\[name\]=\{mode,scheduleValue/);
+ assert.doesNotMatch(src,/eagle\.recording\.camera/);
+});
