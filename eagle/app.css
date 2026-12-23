@@ -1072,8 +1072,8 @@ tr[data-table-filter-hidden=true]{display:none!important}
 
 /* One drag cursor throughout the wall, including the destination tile. */
 @media(hover:hover) and (pointer:fine){
- #videoGrid:not(.zoomed) .tile:not(.empty){cursor:grab}
- #videoGrid.zoomed .tile:not(.empty){cursor:default}
+ #videoGrid:not(.zoomed) .tile:not(.empty){cursor:zoom-in}
+ #videoGrid.zoomed .tile:not(.empty){cursor:zoom-out}
  #videoGrid .tile button{cursor:pointer}
  body.monitor-reordering,body.monitor-reordering *{cursor:grabbing!important}
 }
