@@ -1136,7 +1136,7 @@ tr[data-table-filter-hidden=true]{display:none!important}
 #page-playback .pb-toolbar:has(#pbExport[hidden]){display:none}
 
 /* Unified camera lanes: all recording/event strips share the same time origin. */
-.pb-combined-timeline{--pb-label-width:clamp(58px,10%,112px);--pb-lane-gap:6px}
+.pb-combined-timeline{--pb-label-width:clamp(44px,5%,64px);--pb-lane-gap:6px}
 .pb-combined-timeline .pb-compare{border:0;padding:0;margin:0 0 5px;font-size:12px}
 .pb-combined-timeline #pbCompareChoices label{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .pb-timeline-tracks{position:relative;min-width:0}
@@ -1171,4 +1171,4 @@ tr[data-table-filter-hidden=true]{display:none!important}
 .pb-main-lane #pbExport{align-self:end}
 #page-playback #pbItems button{padding:6px 5px;font-size:12px;line-height:1.2;min-height:0}
 @media(min-width:861px){#page-playback .pb-grid{align-items:stretch}#page-playback .pb-side{contain:size;min-height:0;display:flex;flex-direction:column;padding-bottom:6px}#page-playback #pbItems{flex:1;min-height:0;max-height:none;overflow:auto}}
-@media(max-width:760px){.pb-combined-timeline{--pb-label-width:58px;--pb-export-width:82px}.pb-lane-export{font-size:10px}}
+@media(max-width:760px){.pb-combined-timeline{--pb-label-width:44px;--pb-export-width:82px}.pb-lane-export{font-size:10px}}
