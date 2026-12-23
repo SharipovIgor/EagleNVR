@@ -1258,3 +1258,30 @@ body[data-screen=playback] .workspace{padding-block:10px 12px}
 #page-home .e-counters button:is(:hover,:active){appearance:none;background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;color:inherit!important;cursor:pointer;border-radius:0}
 #page-home .e-counters button+button{border-left:1px solid #ffffff32!important}
 #page-home .e-counters button:focus-visible{outline:2px solid #b8e9ff;outline-offset:2px}
+
+/* The Event Preview reuses the archive shuttle, with its own frame controls. */
+#evPlayToggle .pb-play-icon{fill:currentColor;stroke:none}
+#evPlayToggle .pb-pause-icon,#evPlayToggle[data-playing=true] .pb-play-icon{display:none}
+#evPlayToggle[data-playing=true] .pb-pause-icon{display:block}
+#page-events .ev-preview .pb-shuttle-bar{grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:4px 8px 0}
+#page-events .ev-preview .pb-frame-tools{grid-column:1;grid-row:1;justify-self:start;min-width:0}
+#page-events .ev-preview .pb-shuttle-bar .player-keyboard-hint{grid-column:1/-1;grid-row:2;justify-self:center}
+#page-events #evSpeedState{grid-column:2;grid-row:1;justify-self:end;width:auto;min-width:0;white-space:nowrap;line-height:1}
+#page-events .pb-frame-tools :is(#evHoldSpeed,#evBoxes){width:auto;display:inline-flex;align-items:center;justify-content:center;font-size:11px;min-height:28px;padding:4px 8px;border-radius:7px;white-space:nowrap}
+#page-events #evSpeedControls{padding-inline:14px;margin:0}
+#page-events #evSpeedControls .playback-balance{position:relative;top:-5px}
+#page-events .ev-event-actions:not(:has(> :not([hidden]))){display:none}
+@media(pointer:coarse){#page-events .pb-frame-tools :is(#evHoldSpeed,#evBoxes){min-height:40px}}
+
+/* Match the Playback tile itself, not only its speed controls. */
+#page-events .ev-player-tile{min-width:0;width:100%;container-type:inline-size;container-name:ev-player}
+#page-events .ev-player-tile .pb-screen{--ev-height-limit:min(56vh,max(220px,calc(100dvh - 375px)));width:min(100%,calc(var(--ev-height-limit) * 16 / 9));margin-inline:auto;max-height:var(--ev-height-limit);border-radius:0}
+#page-events .ev-player-tile .pb-screen video{position:absolute;inset:0;width:100%;height:100%;min-height:0;max-height:none;object-fit:contain;border-radius:0!important}
+#evPlayerHint{position:relative;z-index:1;color:#bfd3e5;font-size:14px;padding:25px;text-align:center;pointer-events:none}
+#evPlayerHint[hidden]{display:none!important}
+@media(max-width:860px){#page-events .ev-player-tile .pb-screen{width:100%;max-height:none}}
+@container ev-player (min-width:760px){
+ #page-events .ev-preview .pb-shuttle-bar{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+ #page-events .ev-preview .pb-shuttle-bar .player-keyboard-hint{grid-column:2;grid-row:1}
+ #page-events #evSpeedState{grid-column:3;grid-row:1}
+}

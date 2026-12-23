@@ -126,7 +126,7 @@ test('15 second jumps clamp cleanly to the media bounds',()=>{
 test('Both desktop players show a compact shortcut hint directly above the speed fader',()=>{
  const html=fs.readFileSync(new URL('../web.html','file://'+__filename),'utf8');
  assert.equal((html.match(/class="player-keyboard-hint"/g)||[]).length,2);
- assert.ok(html.includes('Volume</p><div id="evSpeedControls"'));assert.match(html,/id="pbNextFrame"[^]*?<\/button><button[^>]*id="pbHoldSpeed"[^>]*>Hold speed<\/button><\/div><p class="player-keyboard-hint">/);
+ assert.match(html,/Volume<\/p><small id="evSpeedState"[^>]*>Paused<\/small><\/div><div id="evSpeedControls"/);assert.match(html,/id="pbNextFrame"[^]*?<\/button><button[^>]*id="pbHoldSpeed"[^>]*>Hold speed<\/button><\/div><p class="player-keyboard-hint">/);
  const css=fs.readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
  assert.match(css,/\.player-keyboard-hint\{[^}]*text-align:center;[^}]*color:var\(--muted\)/);
  assert.match(css,/@media\(hover:none\) and \(pointer:coarse\)\{\.player-keyboard-hint\{display:none\}/);
@@ -145,14 +145,14 @@ test('single-frame buttons use exact variable-rate presentation timestamps',()=>
  assert.equal((html.match(/id="pbPlayToggle"/g)||[]).length,1);
 });
 
-function playbackShuttleFixture(){
+function playbackShuttleFixture(prefix='pb'){
  const listeners={},jobs=new Map(),elements={},seq={n:0};
  const element=()=>({setAttribute(k,v){this[k]=v}});
- for(const id of ['pbHoldSpeed','pbPlayToggle','pbPrevFrame','pbNextFrame','pbHint'])elements[id]=element();
+ for(const stem of ['HoldSpeed','PlayToggle','PrevFrame','NextFrame','Hint','Error'])elements[prefix+stem]=element();
  const ctx={el:id=>elements[id],window:{addEventListener(k,f){(listeners[k]??=[]).push(f)}},document:{hidden:false,addEventListener(){}},setTimeout(fn){jobs.set(++seq.n,fn);return seq.n},clearTimeout(id){jobs.delete(id)},Date:{now:()=>1000}};
  const {bindPlaybackShuttle}=vm.runInNewContext(source.slice(a,b)+';({bindPlaybackShuttle});',ctx);
- const {v}=fixture();v.id='pbVideo';const slider={...element(),value:'0',isConnected:true},state={textContent:''};
- elements.pbSpeedState=state;const c=bindPlaybackShuttle(v,{querySelector:s=>s.includes('state')?state:slider},()=>{});
+ const {v}=fixture();v.id=prefix+'Video';const slider={...element(),value:'0',isConnected:true},state={textContent:''};
+ elements[prefix+'SpeedState']=state;const c=bindPlaybackShuttle(v,{querySelector:s=>s.includes('state')?state:slider},()=>{});
  const down=()=>slider.onpointerdown({button:0,pointerId:1});
  const move=n=>{slider.value=String(n);slider.oninput()};
  const up=(event='pointerup')=>listeners[event].forEach(f=>f({pointerId:1}));
@@ -205,4 +205,19 @@ test('Playback thumb moves in fine steps, while controller accepts .05x rates',(
  move(5.8);assert.equal(slider.value,'5.8');up();assert.equal(c.rate,1);assert.equal(slider.value,'0');
  const html=fs.readFileSync(new URL('../web.html','file://'+__filename),'utf8');
  assert.match(html,/id="pbSpeedControls"[^]*?step="0.1"/);
+});
+
+test('Event Preview uses the same momentary and held fine-speed shuttle, independent of Playback',()=>{
+ const event=playbackShuttleFixture('ev'),playback=playbackShuttleFixture('pb');
+ event.down();event.move(5.5);assert.equal(event.c.rate,.55);event.up();assert.equal(event.c.rate,1);
+ event.elements.evHoldSpeed.onclick();event.down();event.move(-22);event.up();assert.equal(event.c.rate,-2.2);
+ assert.equal(playback.elements.pbHoldSpeed['aria-pressed'],'false');assert.equal(playback.slider.value,'0');
+ event.elements.evPlayToggle.onclick();assert.equal(event.v.paused,true);
+ const html=fs.readFileSync(new URL('../web.html','file://'+__filename),'utf8');
+ for(const id of ['evPrevFrame','evNextFrame','evPlayToggle','evHoldSpeed','evBoxes','evSpeedState'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
+ assert.match(html,/<div class="pb-left ev-player-tile"><div class="ev-video-wrap pb-screen" id="evVideoWrap"/);
+ const block=html.slice(html.indexOf('id="evVideoWrap"'),html.indexOf('id="evRecognition"'));
+ assert.match(block,/id="evPrevFrame".*id="evPlayToggle".*id="evNextFrame".*id="evHoldSpeed".*id="evBoxes"/);
+ assert.match(block,/id="evSpeedControls"[^]*?step="0.1"/);
+ assert.match(source,/bindPlaybackSound\(el\('evVideo'\)\)/);
 });

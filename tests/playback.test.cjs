@@ -79,7 +79,7 @@ test('metadata seek restores event offset if a browser ignores media fragment',(
 });
 test('event open and full export never use obsolete short-clip endpoint',()=>{
   assert.equal(source.includes('/api/eagle/event-clip'),false);
-  assert.ok(source.includes("startEventVideo(v,recordingUrl(e.camera,clip),"));
+  assert.ok(source.includes("playbackRecording(v,recordingUrl(e.camera,clip),"));
   assert.ok(source.includes("recordingUrl(e.camera,clip)+'&download=1'"));
 });
 test('comparison timeline merges overlapping clips without filling real gaps',()=>{
@@ -259,9 +259,9 @@ test('each comparison camera exposes its own AI event marks above recording path
 test('Playback status and actual speed move into existing rows without player resize',()=>{
  const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
  assert.match(html,/class="pb-page-heading"><h2 id="archiveTitle">Playback<\/h2><p id="archiveStatus"/);
- const toolbar=html.slice(html.indexOf('class="pb-shuttle-bar"'),html.indexOf('id="pbSpeedControls"'));
+ const toolbar=html.slice(html.indexOf('class="pb-shuttle-bar"',html.indexOf('id="pbVideo"')),html.indexOf('id="pbSpeedControls"'));
  assert.match(toolbar,/id="pbSpeedState"/);
- assert.match(source,/const state=el\('pbSpeedState'\)/);
+ assert.match(source,/const state=el\(prefix\+'SpeedState'\)/);
  assert.doesNotMatch(source,/screen.style.setProperty\('--pb-height-limit'/);
  assert.doesNotMatch(source,/fitPlaybackTimeline/);
 });

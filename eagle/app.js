@@ -634,9 +634,9 @@ const Eagle=(()=>{
     field.max=localDay();el(prefix+'NextDay').disabled=field.value>=field.max;el(prefix+'Today')?.classList.toggle('active',field.value===field.max);
   }
   function closeEvent(){
-    activeEventKey=null;activePreview=null;activeTrajectory=[];el('evBoxOverlay').setAttribute('hidden','');el('evBoxOverlay').replaceChildren();el('evDeleteEvent').hidden=true;el('evDeleteRecognition').hidden=true;eventPreviewId++;const v=el('evVideo');v.muted=true;v.defaultMuted=true;invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();if(eventBlob){URL.revokeObjectURL(eventBlob);eventBlob=null}
+    activeEventKey=null;activePreview=null;activeTrajectory=[];el('evBoxOverlay').setAttribute('hidden','');el('evBoxOverlay').replaceChildren();el('evDeleteEvent').hidden=true;el('evDeleteRecognition').hidden=true;eventPreviewId++;const v=el('evVideo');playbackSound.delete(v);v.muted=true;v.defaultMuted=true;invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();if(eventBlob){URL.revokeObjectURL(eventBlob);eventBlob=null}
     el('evExport').hidden=true;el('evExport').removeAttribute('href');
-    el('evPosition').hidden=true;el('evPosition').onclick=null;
+    el('evPosition').hidden=true;el('evPosition').onclick=null;el('evPlayerHint').hidden=false;el('evPlayerHint').textContent='Select an event to start playback.';
     el('evHover').hidden=true;el('evRecognition').hidden=true;el('evRecognition').replaceChildren();el('evNameForm').hidden=true;el('evNameForm').onsubmit=null;el('evAnalysisControls').hidden=true;el('evAnalysisStatus').textContent='';el('evReanalyze').onclick=el('evReanalyzeFrame').onclick=null;
     el('evTitle').textContent=(globalThis.EagleI18n?.t('Event preview')??'Event preview');el('evError').textContent='';el('evRows').querySelectorAll('.selected').forEach(r=>r.classList.remove('selected'));
   }
@@ -650,7 +650,7 @@ const Eagle=(()=>{
   function createSpeedController(v,{onState=()=>{},onBoundary=()=>{},onError=()=>{},
       schedule=(fn,delay)=>setTimeout(fn,delay),cancel=id=>clearTimeout(id),now=()=>Date.now()}={}){
     let timer=null,token=0,mode='idle',rate=1,savedMuted=null,stalledAt=null;
-    const rateAllowed=n=>v.id==='pbVideo'?Number.isFinite(n)&&Math.abs(n)>=.05&&Math.abs(n)<=10:TRANSPORT_RATES.includes(n);
+    const rateAllowed=n=>['pbVideo','evVideo'].includes(v.id)?Number.isFinite(n)&&Math.abs(n)>=.05&&Math.abs(n)<=10:TRANSPORT_RATES.includes(n);
     const report=()=>onState({mode,rate});
     const clear=()=>{token++;if(timer!==null){cancel(timer);timer=null}stalledAt=null};
     const normalRate=()=>{try{if(v.defaultPlaybackRate!==1)v.defaultPlaybackRate=1}catch{}try{if(v.playbackRate!==1)v.playbackRate=1}catch{}};
@@ -797,8 +797,9 @@ const Eagle=(()=>{
   }
   function bindPlaybackShuttle(v,root,onBoundary){
     if(!root)return null;
-    const state=el('pbSpeedState'),slider=root.querySelector('.playback-speed-slider');
-    const hold=el('pbHoldSpeed'),playButton=el('pbPlayToggle'),prevFrame=el('pbPrevFrame'),nextFrame=el('pbNextFrame');
+    const prefix=v.id==='evVideo'?'ev':'pb';
+    const state=el(prefix+'SpeedState'),slider=root.querySelector('.playback-speed-slider');
+    const hold=el(prefix+'HoldSpeed'),playButton=el(prefix+'PlayToggle'),prevFrame=el(prefix+'PrevFrame'),nextFrame=el(prefix+'NextFrame');
     let timer=null,pendingRate=null,lastApply=0,source='',pointer=null,keyHeld=false,fixed=false,gestureSource='';
     const held=()=>pointer!==null||keyHeld;
     function clearPendingRate(){if(timer!==null)clearTimeout(timer);timer=null;pendingRate=null}
@@ -891,7 +892,7 @@ const Eagle=(()=>{
   }
   function bindSpeedControls(v,root,onBoundary){
     if(!root)return null;
-    if(v.id==='pbVideo')return bindPlaybackShuttle(v,root,onBoundary);
+    if(['pbVideo','evVideo'].includes(v.id))return bindPlaybackShuttle(v,root,onBoundary);
     const state=root.querySelector('.playback-speed-state'),slider=root.querySelector('.playback-speed-slider');
     let timer=null,pendingRate=null,lastApply=0,source='';
     function clearPendingRate(){if(timer!==null)clearTimeout(timer);timer=null;pendingRate=null}
@@ -1369,7 +1370,8 @@ const Eagle=(()=>{
     el('evTitle').textContent=channelName(e.camera)+' · '+e.label.replaceAll('_',' ')+(eventResult(e)?' · '+eventResult(e):'')+' · '+clock(e.at);
     recognitionCard(el('evRecognition'),e);assignEvent(recognitionRow(e)||e,id);setupReanalysis(e,id);setupDeleteControls(e,id);
     const v=el('evVideo'),msg=el('evError'),clip=e.recording;
-    if(!clip){msg.textContent=(globalThis.EagleI18n?.t('No completed recording covers this event yet.')??'No completed recording covers this event yet.');return}
+    if(!clip){el('evPlayerHint').textContent=(globalThis.EagleI18n?.t('No completed recording covers this event yet.')??'No completed recording covers this event yet.');return}
+    el('evPlayerHint').hidden=true;
     loadEventTrajectory(e,id);
     const offset=Math.max(0,e.at-clip.at),position=el('evPosition');
     position.textContent='Event at '+clock(e.at);position.hidden=false;
@@ -1378,7 +1380,7 @@ const Eagle=(()=>{
     msg.textContent=(globalThis.EagleI18n?.t('Opening original recording…')??'Opening original recording…');
     v.onplaying=()=>{if(id===eventPreviewId)msg.textContent=''};
     v.onerror=()=>{if(id===eventPreviewId)msg.textContent=(globalThis.EagleI18n?.t('Recording unavailable.')??'Recording unavailable.')};
-    startEventVideo(v,recordingUrl(e.camera,clip),err=>{if(id===eventPreviewId)msg.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Recording unavailable.'},offset);
+    playbackRecording(v,recordingUrl(e.camera,clip),err=>{if(id===eventPreviewId)msg.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Recording unavailable.'},offset);
   }
   let eventCache=[],eventTypeFilter='',eventCameraFilter='',eventReady=false,eventLoadedDate='',eventPageIndex=0,eventCapped=0;
   let eventSort={field:'at',direction:'desc',source:'default'},eventHeaders=null,eventHeadOpen=null,eventPager=null;
@@ -2331,7 +2333,7 @@ const Eagle=(()=>{
     el('faceTrailClose').onclick=()=>{faceTrailRun++;el('faceTrailDialog').close()};el('portraitClose').onclick=()=>el('portraitDialog').close();el('portraitDialog').addEventListener('close',()=>{el('portraitLarge').removeAttribute('src');el('portraitDetails').replaceChildren()});
     bindSpeedControls(el('evVideo'),el('evSpeedControls'),()=>{});
     bindSpeedControls(el('pbVideo'),el('pbSpeedControls'),advancePlayback);
-    bindPlaybackSound(el('pbVideo'));
+    bindPlaybackSound(el('pbVideo'));bindPlaybackSound(el('evVideo'));
     document.addEventListener('keydown',keyboardPlayer,true);
     const suspendSpeed=()=>{frameCache.clear();for(const v of [el('evVideo'),el('pbVideo')]){invalidateVideo(v);v.pause()}};
     document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendSpeed()});
