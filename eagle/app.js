@@ -739,17 +739,111 @@ const Eagle=(()=>{
     }catch{if(frameRequests.get(v)===request)state.textContent='Frame index unavailable'}
     finally{if(frameRequests.get(v)===request)frameRequests.delete(v)}
   }
-  function bindSpeedControls(v,root,onBoundary){
+  function bindPlaybackShuttle(v,root,onBoundary){
     if(!root)return null;
     const state=root.querySelector('.playback-speed-state'),slider=root.querySelector('.playback-speed-slider');
-    const prev=v.id==='pbVideo'?el('pbPrevFrame'):null,next=v.id==='pbVideo'?el('pbNextFrame'):null;
+    const hold=el('pbHoldSpeed'),playButton=el('pbPlayToggle'),prevFrame=el('pbPrevFrame'),nextFrame=el('pbNextFrame');
+    let timer=null,pendingRate=null,lastApply=0,source='',pointer=null,keyHeld=false,fixed=false,gestureSource='';
+    const held=()=>pointer!==null||keyHeld;
+    function clearPendingRate(){if(timer!==null)clearTimeout(timer);timer=null;pendingRate=null}
+    const controller=createSpeedController(v,{onBoundary,
+      onError:message=>{state.textContent=message},
+      onState:({mode,rate})=>{
+        const ready=v.readyState>=1&&Number.isFinite(v.duration)&&v.duration>0,actual=mode==='idle'?0:rate;
+        slider.disabled=!ready;if(hold)hold.disabled=!ready;
+        if(playButton&&playButton!==hold){playButton.disabled=!ready;const label=mode==='idle'?'Play':'Pause';playButton.setAttribute('aria-label',label);playButton.setAttribute('data-playing',String(mode!=='idle'));playButton.title=label}
+        for(const button of [prevFrame,nextFrame])if(button&&button!==hold)button.disabled=!ready;
+        if(!ready||mode==='idle'||v.src!==source&&pendingRate!==null)clearPendingRate();
+        if(pendingRate===null){
+          if(!held())slider.value=String(fixed&&actual!==1?balancePosition(actual):0);
+          slider.setAttribute('aria-valuetext',balanceLabel(actual));
+          state.textContent=balanceLabel(actual)+(mode==='seek'?' · stepped':'');
+        }
+        if(mode==='seek'&&ready){if(v.id==='pbVideo')el('pbHint').hidden=true;else if(v.id==='evVideo')el('evError').textContent=''}
+      }});
+    function applyBalance(next){
+      clearPendingRate();
+      if(next===0&&controller.mode==='idle'||controller.mode!=='idle'&&controller.rate===next)return;
+      lastApply=Date.now();frameRequests.delete(v);cancelPendingPlayback(v);
+      if(next===0)controller.stop();else if(!controller.start(next))controller.report();
+    }
+    slider.oninput=()=>{
+      if(!held()&&!fixed){slider.value='0';return}
+      const next=balanceRate(slider.value);
+      // Neutral is immediate; coalesce rapid drag changes to spare the decoder.
+      if(next===0||Date.now()-lastApply>=120){applyBalance(next);return}
+      pendingRate=next;source=v.src;
+      slider.setAttribute('aria-valuetext',balanceLabel(next));state.textContent=balanceLabel(next);
+      if(timer===null)timer=setTimeout(()=>{
+        const wanted=pendingRate,valid=(held()||fixed)&&source===v.src&&!document.hidden&&slider.isConnected;
+        clearPendingRate();if(valid&&wanted!==null)applyBalance(wanted);
+      },120);
+    };
+    // Momentary shuttle: keep the chosen speed only while a pointer/key is held.
+    // A pending cross-segment seek must retain its own request, but resume at 1×.
+    function normal(onlyIfPlaying=false){
+      clearPendingRate();slider.value='0';
+      if(document.hidden){controller.report();return}
+      const request=playbackRequests.get(v);
+      if(request&&!request.started){request.rate=1;controller.report();return}
+      if(v.readyState>=1&&!v.ended&&(!onlyIfPlaying||controller.mode!=='idle'||!v.paused)){
+        applyBalance(1);controller.report();
+      }else controller.report();
+    }
+    function release(){
+      if(!held())return;
+      const wanted=balanceRate(slider.value);
+      pointer=null;keyHeld=false;clearPendingRate();
+      if(gestureSource!==v.src||document.hidden){controller.report();return}
+      if(fixed&&!document.hidden){
+        const request=playbackRequests.get(v);
+        if(request&&!request.started){request.rate=wanted||1;controller.report();return}
+        if(v.readyState>=1&&!v.ended)applyBalance(wanted);
+        controller.report();return;
+      }
+      normal();
+    }
+    if(hold){
+      hold.setAttribute('aria-pressed','false');
+      hold.onclick=()=>{
+        fixed=!fixed;hold.setAttribute('aria-pressed',String(fixed));
+        if(fixed){hold.title='Click again to return to 1×';slider.title='Move to set speed; double-click to pause';controller.report()}
+        else{hold.title='Keep the selected speed after releasing the slider';slider.title='Hold to shuttle; release to play at 1×. Double-click to pause.';normal(true)}
+      };
+    }
+    slider.onpointerdown=e=>{
+      if(slider.disabled||e.button!==0||pointer!==null)return;
+      pointer=e.pointerId;gestureSource=v.src;
+      // Native range owns pointer capture; explicit capture breaks thumb dragging in WebKit.
+    };
+    const finishPointer=e=>{if(pointer!==null&&e.pointerId===pointer)release()};
+    window.addEventListener('pointerup',finishPointer,true);
+    window.addEventListener('pointercancel',finishPointer,true);
+    slider.onlostpointercapture=finishPointer;
+    const shuttleKey=e=>['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(e.key);
+    slider.onkeydown=e=>{if(!slider.disabled&&shuttleKey(e)){if(!keyHeld)gestureSource=v.src;keyHeld=true}};
+    slider.onkeyup=e=>{if(keyHeld&&shuttleKey(e))release()};
+    slider.onblur=release;
+    window.addEventListener('blur',release);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)release()});
+    slider.onchange=()=>{if(held())applyBalance(balanceRate(slider.value));else if(fixed&&pendingRate!==null)applyBalance(pendingRate);else if(!fixed)slider.value='0'};
+    slider.ondblclick=()=>{slider.value='0';applyBalance(0);controller.report()};
+    if(playButton&&playButton!==hold)playButton.onclick=()=>{frameRequests.delete(v);cancelPendingPlayback(v);if(controller.mode==='seek'||!v.paused)controller.stop();else controller.start(1)};
+    if(prevFrame)prevFrame.onclick=()=>stepPlaybackFrame(v,controller,-1,state);
+    if(nextFrame)nextFrame.onclick=()=>stepPlaybackFrame(v,controller,1,state);
+    speedControllers.set(v,controller);controller.report();return controller;
+  }
+  function bindSpeedControls(v,root,onBoundary){
+    if(!root)return null;
+    if(v.id==='pbVideo')return bindPlaybackShuttle(v,root,onBoundary);
+    const state=root.querySelector('.playback-speed-state'),slider=root.querySelector('.playback-speed-slider');
     let timer=null,pendingRate=null,lastApply=0,source='';
     function clearPendingRate(){if(timer!==null)clearTimeout(timer);timer=null;pendingRate=null}
     const controller=createSpeedController(v,{onBoundary,
       onError:message=>{state.textContent=message},
       onState:({mode,rate})=>{
         const ready=v.readyState>=1&&Number.isFinite(v.duration)&&v.duration>0,actual=mode==='idle'?0:rate;
-        slider.disabled=!ready;for(const b of [prev,next])if(b)b.disabled=!ready;
+        slider.disabled=!ready;
         if(!ready||mode==='idle'||v.src!==source&&pendingRate!==null)clearPendingRate();
         if(pendingRate===null){
           slider.value=String(balancePosition(actual));
@@ -777,8 +871,6 @@ const Eagle=(()=>{
     };
     slider.onchange=()=>applyBalance(balanceRate(slider.value));
     slider.ondblclick=()=>{slider.value='0';applyBalance(0);controller.report()};
-    if(prev)prev.onclick=()=>stepPlaybackFrame(v,controller,-1,state);
-    if(next)next.onclick=()=>stepPlaybackFrame(v,controller,1,state);
     speedControllers.set(v,controller);controller.report();return controller;
   }
   function playerKeyAction(event){
@@ -839,14 +931,14 @@ const Eagle=(()=>{
   }
   function startEventVideo(v,url,onBlocked,offset=0,start=true,rate=1){
     invalidateVideo(v);
-    const request={started:false,source:null};
+    const request={started:false,source:null,rate};
     playbackRequests.set(v,request);
     v.playsInline=true;v.preload='auto';v.autoplay=false;
     const active=()=>playbackRequests.get(v)===request&&(!request.source||v.src===request.source);
     const begin=()=>{
       if(!active()||!start||request.started)return;
       request.started=true;
-      if(rate!==1&&speedControllers.has(v)){speedControllers.get(v).start(rate);return}
+      if(request.rate!==1&&speedControllers.has(v)){speedControllers.get(v).start(request.rate);return}
       v.play().catch(err=>{
         if(!active()||err.name==='AbortError')return;
         if(err.name==='NotAllowedError'&&!v.muted){

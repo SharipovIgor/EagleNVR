@@ -126,7 +126,7 @@ test('15 second jumps clamp cleanly to the media bounds',()=>{
 test('Both desktop players show a compact shortcut hint directly above the speed fader',()=>{
  const html=fs.readFileSync(new URL('../web.html','file://'+__filename),'utf8');
  assert.equal((html.match(/class="player-keyboard-hint"/g)||[]).length,2);
- for(const id of ['ev','pb'])assert.ok(html.includes('Volume</p><div id="'+id+'SpeedControls"'));
+ assert.ok(html.includes('Volume</p><div id="evSpeedControls"'));assert.match(html,/Volume<\/p><button[^>]*id="pbHoldSpeed"[^>]*>Hold speed<\/button><\/div><div id="pbSpeedControls"/);
  const css=fs.readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
  assert.match(css,/\.player-keyboard-hint\{[^}]*text-align:center;[^}]*color:var\(--muted\)/);
  assert.match(css,/@media\(hover:none\) and \(pointer:coarse\)\{\.player-keyboard-hint\{display:none\}/);
@@ -142,5 +142,56 @@ test('single-frame buttons use exact variable-rate presentation timestamps',()=>
  const html=fs.readFileSync(new URL('../web.html','file://'+__filename),'utf8');
  assert.match(html,/id="pbPrevFrame"[^>]*title="Previous frame"/);
  assert.match(html,/id="pbNextFrame"[^>]*title="Next frame"/);
- assert.doesNotMatch(html,/id="pbPlayToggle"/);
+ assert.equal((html.match(/id="pbPlayToggle"/g)||[]).length,1);
+});
+
+function playbackShuttleFixture(){
+ const listeners={},jobs=new Map(),elements={},seq={n:0};
+ const element=()=>({setAttribute(k,v){this[k]=v}});
+ for(const id of ['pbHoldSpeed','pbPlayToggle','pbPrevFrame','pbNextFrame','pbHint'])elements[id]=element();
+ const ctx={el:id=>elements[id],window:{addEventListener(k,f){(listeners[k]??=[]).push(f)}},document:{hidden:false,addEventListener(){}},setTimeout(fn){jobs.set(++seq.n,fn);return seq.n},clearTimeout(id){jobs.delete(id)},Date:{now:()=>1000}};
+ const {bindPlaybackShuttle}=vm.runInNewContext(source.slice(a,b)+';({bindPlaybackShuttle});',ctx);
+ const {v}=fixture();v.id='pbVideo';const slider={...element(),value:'0',isConnected:true},state={textContent:''};
+ const c=bindPlaybackShuttle(v,{querySelector:s=>s.includes('state')?state:slider},()=>{});
+ const down=()=>slider.onpointerdown({button:0,pointerId:1});
+ const move=n=>{slider.value=String(n);slider.oninput()};
+ const up=(event='pointerup')=>listeners[event].forEach(f=>f({pointerId:1}));
+ return {v,c,slider,state,down,move,up,elements,jobs};
+}
+test('Playback shuttle springs to 1x and cancels pending drag changes',()=>{
+ for(const n of [-50,50]){
+  const {v,c,slider,down,move,up,jobs}=playbackShuttleFixture();
+  c.start(1);assert.equal(slider.value,'0');down();move(n);assert.equal(c.rate,n/10);
+  move(-n);up(n<0?'pointercancel':'pointerup');assert.equal(c.rate,1);assert.equal(slider.value,'0');assert.equal(v.paused,false);assert.equal(jobs.size,0);
+  slider.onchange();assert.equal(c.rate,1);
+ }
+});
+test('Hold speed locks selected speed and the central Play/Pause is one toggle',()=>{
+ const {v,c,slider,elements,down,move,up}=playbackShuttleFixture();
+ const hold=elements.pbHoldSpeed,play=elements.pbPlayToggle;
+ hold.onclick();down();move(50);up();assert.equal(c.rate,5);assert.equal(slider.value,'50');assert.equal(hold['aria-pressed'],'true');
+ hold.onclick();assert.equal(c.rate,1);assert.equal(slider.value,'0');assert.equal(play['data-playing'],'true');
+ play.onclick();assert.equal(v.paused,true);assert.equal(play['data-playing'],'false');
+ play.onclick();assert.equal(v.paused,false);assert.equal(c.rate,1);assert.equal(play['data-playing'],'true');
+});
+test('keyboard shuttle springs back without explicit pointer capture',()=>{
+ const {v,c,slider,move,elements}=playbackShuttleFixture();
+ slider.onkeydown({key:'ArrowRight'});move(20);assert.equal(c.rate,2);
+ slider.onkeyup({key:'ArrowRight'});assert.equal(c.rate,1);assert.equal(slider.value,'0');
+ elements.pbHoldSpeed.onclick();v.pause();elements.pbHoldSpeed.onclick();assert.ok(v.paused);
+});
+
+test('frame step requests only current representation, pauses, reuses metadata and cancels stale response',async()=>{
+ let calls=[],resolve;
+ const ctx={URL,URLSearchParams,location:{href:'https://eagle.local/'},api:url=>{calls.push(url);return new Promise(r=>{resolve=r})}};
+ const {stepPlaybackFrame,invalidateVideo}=vm.runInNewContext(source.slice(a,b)+';({stepPlaybackFrame,invalidateVideo});',ctx);
+ const state={},v={src:'https://eagle.local/api/eagle/clip?camera=cam1&volume=SSD&file=a.mp4&sound=off',readyState:2,seeking:false,paused:false,currentTime:.101,duration:10};
+ const ctl={stop(){v.paused=true}};
+ const task=stepPlaybackFrame(v,ctl,1,state);
+ assert.equal(v.paused,true);assert.match(calls[0],/sound=off/);
+ resolve({positions:[0,.041,.1,.145,.2]});await task;
+ assert.equal(v.currentTime,.146);
+ await stepPlaybackFrame(v,ctl,-1,state);assert.equal(v.currentTime,.101);assert.equal(calls.length,1);
+ v.src=v.src.replace('a.mp4','b.mp4');const stale=stepPlaybackFrame(v,ctl,1,state);
+ invalidateVideo(v);resolve({positions:[0,.041,.1,.2]});await stale;assert.equal(v.currentTime,.101);
 });
