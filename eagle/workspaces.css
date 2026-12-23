@@ -381,4 +381,5 @@ body[data-screen=home] #page-home .e-counters{justify-content:center}
 
 /* Warnings remain visible without shifting the Monitor cards downward. */
 body[data-screen=live] .workspace{position:relative}
-body[data-screen=live] .workspace>#error:not(:empty){position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;margin:0;padding:4px 10px;max-width:55%;width:max-content;white-space:normal;overflow-wrap:anywhere;font-size:12px;font-weight:600;color:var(--bad);background:var(--panel);border:1px solid var(--line);border-radius:7px;pointer-events:none}
+body[data-screen=live] .workspace>#error:not(:empty){position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;margin:0;padding:0;max-width:55%;width:max-content;height:32px;line-height:32px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:600;color:var(--bad);background:none;border:0;pointer-events:none}
+@media(max-width:760px){body[data-screen=live] .workspace>#error:not(:empty){top:10px;max-width:45%;font-size:11px}}
