@@ -314,3 +314,20 @@ test('Monitor drag cursor is shared across destination tiles and cleared on rele
  assert.match(html,/document\.body\.classList\.add\('monitor-reordering'\)/);
  assert.match(html,/document\.body\.classList\.remove\('monitor-reordering'\)/);
 });
+
+test('Active drag maintains grabbing across a destination and releases on drop or cancellation',()=>{
+ const cls=()=>{const values=new Set();return {add:x=>values.add(x),remove:x=>values.delete(x),has:x=>values.has(x)}};
+ const a={el:{classList:cls()}},b={el:{classList:cls()}},body={classList:cls()},swaps=[];
+ const ctx=vm.createContext({tiles:new Map([['cam1',a],['cam2',b]]),zoomed:'',grid:{setPointerCapture(){}},document:{body,elementFromPoint:()=>({closest:()=>({dataset:{channel:'cam2'}})})},monitorDrag:null,suppressMonitorClick:false,swapMonitorSlots:(a,b)=>swaps.push([a,b]),setTimeout(){}});
+ const f=vm.runInContext(html.slice(html.indexOf('function clearMonitorDrag('),html.indexOf('let wallPage='))+';({moveMonitorDrag,finishMonitorDrag})',ctx);
+ const event={pointerId:1,clientX:25,clientY:0,cancelable:true,preventDefault(){}};
+ ctx.monitorDrag={id:1,x:0,y:0,from:'cam1',started:false,target:null};f.moveMonitorDrag(event);
+ assert.equal(body.classList.has('monitor-reordering'),true);assert.equal(b.el.classList.has('monitor-drop'),true);
+ f.finishMonitorDrag(event);assert.equal(body.classList.has('monitor-reordering'),false);assert.deepEqual(swaps,[['cam1','cam2']]);assert.equal(ctx.monitorDrag,null);
+ ctx.monitorDrag={id:1,x:0,y:0,from:'cam1',started:false,target:null};f.moveMonitorDrag(event);f.finishMonitorDrag(event,false);
+ assert.equal(body.classList.has('monitor-reordering'),false);assert.equal(swaps.length,1);
+ const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.match(css,/videoGrid:not\(\.zoomed\) \.tile:not\(\.empty\)\{cursor:zoom-in\}/);
+ assert.match(css,/videoGrid\.zoomed \.tile:not\(\.empty\)\{cursor:zoom-out\}/);
+ assert.match(html,/el\.ondblclick=e=>\{e\.preventDefault\(\);if\(!suppressMonitorClick\)toggleZoom\(name\)\}/);
+});
