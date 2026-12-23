@@ -1253,8 +1253,8 @@ body[data-screen=playback] .workspace{padding-block:10px 12px}
 #pbCutOverlay[data-complete=true]{pointer-events:auto;cursor:move;touch-action:none}
 #pbCutOverlay[data-moving=true]{cursor:grabbing}
 
-/* Home metrics stay transparent and work as native navigation buttons. */
-#page-home .e-counters button{background:transparent!important;color:inherit;box-shadow:none}
-#page-home .e-counters button:not(:disabled):hover{background:rgba(255,255,255,.10)!important}
-#page-home .e-counters button:not(:disabled):active{background:rgba(255,255,255,.18)!important}
+/* Invisible native hit areas: only the original metric text is visible. */
+#page-home .e-counters button,
+#page-home .e-counters button:is(:hover,:active){appearance:none;background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;color:inherit!important;cursor:pointer;border-radius:0}
+#page-home .e-counters button+button{border-left:1px solid #ffffff32!important}
 #page-home .e-counters button:focus-visible{outline:2px solid #b8e9ff;outline-offset:2px}

@@ -222,3 +222,5 @@ html[data-theme=liquid]{
 
 /* Key authorization guidance sits outside the terminal field. */
 :root:is([data-theme=liquid],[data-theme=dark]) :is(#sshKeyInfo,#sshTargetInfo,#sshEnroll){color:#ffffff!important}
+
+:root[data-theme=liquid] #page-home .e-counters #eEventsBox strong{color:#9eeae8!important}
