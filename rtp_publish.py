@@ -2,9 +2,22 @@
 import socket,struct,secrets,threading,base64,time
 from eagle.transport import local_port, local_url
 
+def keyframe_feedback(data):
+    # RTCP compound packets: accept only complete v2 PLI/FIR messages.
+    p=0
+    while p+4<=len(data):
+        first,kind,words=struct.unpack_from('!BBH',data,p)
+        size=(words+1)*4
+        if first>>6!=2 or p+size>len(data):return False
+        fmt=first&31
+        if kind==206 and ((fmt==1 and size>=12) or (fmt==4 and size>=20)):return True
+        p+=size
+    return False
+
 class Publisher:
-    def __init__(self,path,hevc,fps,params,audio_pt=None):
+    def __init__(self,path,hevc,fps,params,audio_pt=None,on_keyframe=None):
         self.url=local_url(path)
+        self.on_keyframe=on_keyframe
         self.hevc=hevc;self.pt=97 if hevc else 96
         self.seq=secrets.randbelow(65536);self.timestamp=secrets.randbits(32);self.ssrc=secrets.randbits(32)
         self.audio_pt=audio_pt;self.audio_seq=secrets.randbelow(65536);self.audio_ts=secrets.randbits(32);self.audio_ssrc=secrets.randbits(32)
@@ -59,7 +72,8 @@ class Publisher:
                 if b==b'$':
                     h=self.r.read(3)
                     if len(h)!=3:break
-                    self.r.read(int.from_bytes(h[1:3],'big'))
+                    packet=self.r.read(int.from_bytes(h[1:3],'big'))
+                    if h[0]==1 and self.on_keyframe and keyframe_feedback(packet):self.on_keyframe()
                 else:
                     self.r.readline()
                     n=0

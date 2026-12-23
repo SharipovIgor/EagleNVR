@@ -29,6 +29,12 @@ def readexact(r,n):
     b=r.read(n)
     if len(b)!=n: raise EOFError('camera disconnected')
     return b
+def recovery_delay(path):
+    if not path.endswith('_sub'):return 10
+    try:metrics=read(path+'.metrics.json',{})
+    except (OSError,ValueError,TypeError):metrics={}
+    return retry_seconds(path,metrics,time.time())
+
 def main():
     path=os.environ.get('MTX_PATH') or sys.argv[1]
     path=path.removeprefix('ingest/')
@@ -40,12 +46,29 @@ def main():
     stopped=threading.Event()
     revision=ROOT/(cam+'.revision')
     initial_revision=revision.read_text() if revision.exists() else ''
+    requested=threading.Event()
+    started_event=threading.Event()
     def keyframes():
         endpoint='/NetSDK/Video/encode/channel/'+('1' if main else '2')+'/requestKeyFrame'
-        while not stopped.wait(2.5):
-            try:
-                with request(ip,endpoint,'PUT',b'') as resp:resp.read(1024)
-            except Exception as e:print(path,'keyframe request:',e,file=sys.stderr,flush=True)
+        if main:
+            # Preserve recording stream behavior during this Sub-only trial.
+            while not stopped.wait(2.5):
+                try:
+                    with request(ip,endpoint,'PUT',b'') as resp:resp.read(1024)
+                except Exception as e:print(path,'keyframe request:',e,file=sys.stderr,flush=True)
+            return
+        last=0
+        while not stopped.is_set():
+            request_now=requested.wait(2.5)
+            if stopped.is_set():break
+            now=time.monotonic()
+            if (request_now or not started_event.is_set()) and now-last>=2.5:
+                requested.clear();last=now
+                try:
+                    with request(ip,endpoint,'PUT',b'',timeout=5) as resp:resp.read(1024)
+                except Exception as e:print(path,'keyframe request:',type(e).__name__,file=sys.stderr,flush=True)
+            elif request_now:
+                if stopped.wait(max(.05,2.5-(now-last))):break
     with request(ip,'/NetSDK/Video/encode/channel/'+('101' if main else '102'),timeout=connection_timeout(path)) as r:
         fps=int(json.load(r)['frameRate'])
     meter=StreamMeter(path,fps)
@@ -74,6 +97,7 @@ def main():
         def stop(*_):
             raise SystemExit(0)
         signal.signal(signal.SIGTERM,stop);signal.signal(signal.SIGINT,stop)
+        if not main:requested.set()
         threading.Thread(target=keyframes,daemon=True).start()
         started=False
         params={}
@@ -103,16 +127,17 @@ def main():
                 if not started:
                     key=any(16<=typ<=23 if main else typ==5 for typ in naltypes)
                     if not key or not required.issubset(params):continue
-                    publisher=Publisher(path,main,fps,params,audio_pt)
+                    publisher=Publisher(path,main,fps,params,audio_pt,None if main else requested.set)
                     time.sleep(0.8)
                     started=True
+                    started_event.set()
                     from eagle import diagnostics
                     diagnostics.log(path,'stream_connected')
                 if units:
                     publisher.send(units,int.from_bytes(d[4:8],"big"))
                     meter.frame(len(frame))
         finally:
-            stopped.set()
+            stopped.set();requested.set()
             if publisher:publisher.close()
 if __name__=='__main__':
     from eagle import diagnostics
@@ -122,12 +147,12 @@ if __name__=='__main__':
         main()
     except SystemExit as e:
         if e.code:
-            delay=retry_seconds(path,read(path+'.metrics.json',{}),time.time())
+            delay=recovery_delay(path)
             diagnostics.log(path,'stream_disconnected',f'Publisher exited; retry in {delay} seconds','warning')
             time.sleep(delay)
         raise
     except Exception as exc:
-        delay=retry_seconds(path,read(path+'.metrics.json',{}),time.time())
+        delay=recovery_delay(path)
         diagnostics.log(path,'stream_error',f'{type(exc).__name__}; retry in {delay} seconds','warning')
         print(path,'stream error:',type(exc).__name__,file=sys.stderr,flush=True)
         time.sleep(delay)
