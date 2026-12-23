@@ -428,3 +428,6 @@ body[data-screen=live] .workspace>#error:not(:empty){position:absolute;top:8px;l
 .record-policy-detail .record-policy-fields :is(select,input[type=number],.record-policy-status){font-size:13px;font-weight:500;line-height:18px;box-sizing:border-box}
 .record-policy-detail .record-policy-status{display:flex;align-items:center;min-height:34px;padding:5px 8px}
 @media(max-width:600px){.record-policy-detail .record-policy-status{min-height:42px}}
+.record-policy-detail .record-policy-fields :is(label,.record-policy-state){text-align:center}
+.record-policy-detail .record-policy-fields :is(select,input[type=number]){text-align:center;text-align-last:center}
+.record-policy-detail .record-policy-status{justify-content:center;text-align:center}
