@@ -1764,60 +1764,63 @@ const Eagle=(()=>{
         return out;
       },[]);
   }
+  let coverageLoading=false,currentCoverage=null;
   function compareChoices(){
     const root=el('pbCompareChoices');root.replaceChildren();
     for(const cam of names()){
       if(cam===query?.camera)continue;
-      const label=node('label'), box=node('input');box.type='checkbox';box.checked=comparisons.has(cam);
-      box.disabled=!box.checked&&comparisons.size>=3;
-      box.onchange=()=>{if(box.checked&&comparisons.size<3)comparisons.add(cam);else comparisons.delete(cam);compareChoices();loadCoverage()};
+      const label=node('label'),box=node('input');box.type='checkbox';box.checked=comparisons.has(cam);
+      box.onchange=()=>{if(box.checked)comparisons.add(cam);else{comparisons.delete(cam);coverageCache.delete(cam)}compareChoices();loadCoverage()};
       label.append(box,node('span',channelName(cam)));root.append(label);
     }
+    el('pbMainCamera').textContent=query?.camera?channelName(query.camera):'';
   }
   async function loadCoverage(){
-    if(!el('pbCompareBox').open||!query||!Number.isFinite(dayStart))return;
-    const id=searchId, begin=dayStart,end=dayEnd;
-    const selected=[...comparisons].filter(c=>c!==query.camera);
+    if(!query||!Number.isFinite(dayStart)||page!=='playback')return;
     drawCoverage();
-    await Promise.all(selected.map(async camera=>{
-      if(coverageCache.has(camera))return;
-      coverageCache.set(camera,{loading:true});
-      try{
-        const d=await api('/api/eagle/day?'+new URLSearchParams({volume:'*',camera,begin,end}));
-        if(id===searchId)coverageCache.set(camera,d);
-      }catch{if(id===searchId)coverageCache.set(camera,{failed:true})}
-    }));
-    if(id===searchId)drawCoverage();
+    if(coverageLoading)return;
+    coverageLoading=true;
+    try{
+      // At most one extra archive query at a time, even when many cameras are selected.
+      while(page==='playback'&&query&&Number.isFinite(dayStart)){
+        const camera=[...comparisons].find(c=>c!==query.camera&&!coverageCache.has(c));
+        if(!camera)break;
+        const token={loading:true},begin=dayStart,end=dayEnd;
+        coverageCache.set(camera,token);
+        try{
+          const d=await api('/api/eagle/day?'+new URLSearchParams({volume:'*',camera,begin,end}));
+          if(coverageCache.get(camera)===token&&begin===dayStart&&end===dayEnd)coverageCache.set(camera,d);
+        }catch{if(coverageCache.get(camera)===token)coverageCache.set(camera,{failed:true})}
+        if(page==='playback')drawCoverage();
+      }
+    }finally{coverageLoading=false}
+  }
+  function comparisonTime(start,end,fraction){
+    return start+Math.max(0,Math.min(.99999,fraction))*(end-start);
   }
   function drawCoverage(){
-    const box=el('pbCompareBox'), root=el('pbCompareRows');
-    if(!box.open||!query||!Number.isFinite(viewStart)||viewEnd<=viewStart)return;
+    const root=el('pbCompareRows');root.replaceChildren();
+    if(!query||!Number.isFinite(viewStart)||viewEnd<=viewStart)return;
     const x=t=>1200*(t-viewStart)/(viewEnd-viewStart);
-    root.replaceChildren();
-    for(const cam of comparisons){
+    for(const cam of [...comparisons].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))){
       if(cam===query.camera)continue;
-      const row=node('div','','pb-coverage-row'),display=channelName(cam), data=coverageCache.get(cam);
-      const label=node('span',display+(data?.offline?.length?' · Some storage offline':''));
-      row.append(label); root.append(row);
-      if(!data||data.loading||data.failed){row.append(node('span',data?.failed?'Recording status unavailable':'Loading…'));continue}
+      const row=node('div','','pb-coverage-row'),display=channelName(cam),data=coverageCache.get(cam);
+      const label=node('span',display,'pb-lane-label');label.title=display+(data?.offline?.length?' · Some storage offline':'');
+      row.append(label);root.append(row);
+      if(!data||data.loading||data.failed){row.append(node('span',data?.failed?'Recording status unavailable':'Loading…','pb-lane-state'));continue}
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-      svg.setAttribute('viewBox','0 0 1200 24');svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('role','img');
-      svg.setAttribute('aria-label',display+' recording coverage');
-      function rect(a,b,color){
-        const r=document.createElementNS('http://www.w3.org/2000/svg','rect');
-        r.setAttribute('x',a);r.setAttribute('width',Math.max(.25,b-a));r.setAttribute('height',24);r.setAttribute('fill',color);
-        svg.append(r);
-      }
-      for(const [a,b] of coverageIntervals(data.clips||[],viewStart,viewEnd))rect(x(a),x(b),'#20bfae');
+      svg.setAttribute('viewBox','0 0 1200 13');svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('role','img');
+      svg.setAttribute('aria-label',display+' recording coverage and AI events');
+      const addPath=(d,fill)=>{const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',d);path.setAttribute('fill',fill);svg.append(path)};
+      addPath(coverageIntervals(data.clips||[],viewStart,viewEnd).map(([a,b])=>'M'+x(a)+' 0H'+Math.max(x(a)+.25,x(b))+'V13H'+x(a)+'Z').join(' '),'var(--timeline-video)');
       const marks=new Set((data.events||[]).filter(e=>e.at>=viewStart&&e.at<viewEnd).map(e=>Math.floor(x(e))));
-      for(const at of marks)rect(at,at+1,'#ffb953');
-      if(cursor>=viewStart&&cursor<viewEnd)rect(x(cursor),x(cursor)+2,'#fa4960');
+      addPath([...marks].map(at=>'M'+at+' 0h2v13h-2Z').join(' '),'var(--timeline-event)');
       svg.onclick=ev=>{
         const bounds=svg.getBoundingClientRect();if(!bounds.width)return;
-        const at=viewStart+Math.max(0,Math.min(.99999,(ev.clientX-bounds.left)/bounds.width))*(viewEnd-viewStart);
-        const previous=query.camera; comparisons.delete(cam);comparisons.add(previous);
+        const at=comparisonTime(viewStart,viewEnd,(ev.clientX-bounds.left)/bounds.width);
+        const previous=query.camera;comparisons.delete(cam);comparisons.add(previous);
         el('pbCam').value=cam;
-        search(null,at);
+        search(null,at,true);
       };
       row.append(svg);
     }
@@ -1881,12 +1884,13 @@ const Eagle=(()=>{
     return EagleRegional.formatTime(t*1000,{seconds:step<60});
   }
   function mark(at){
-    cursor=at;const line=el('pbMarker');if(line)line.setAttribute('x',at<viewStart||at>viewEnd?-10:Math.min(1197,Math.max(0,1200*(at-viewStart)/(viewEnd-viewStart))));
+    cursor=at;const line=el('pbMarker');
+    if(line){const valid=Number.isFinite(at)&&viewEnd>viewStart&&at>=viewStart&&at<=viewEnd;line.hidden=!valid;if(valid)line.style.left=Math.min(99.95,Math.max(0,100*(at-viewStart)/(viewEnd-viewStart)))+'%'}
   }
   function timeline(){
     const svg=el('pbLine');svg.replaceChildren();
     if(!Number.isFinite(viewStart)||!Number.isFinite(viewEnd)||viewEnd<=viewStart){el('pbTicks').replaceChildren();return}
-    const rect=(x,width,color,y=19,height=25)=>{
+    const rect=(x,width,color,y=19,height=13)=>{
       const r=document.createElementNS('http://www.w3.org/2000/svg','rect');
       r.setAttribute('x',x);r.setAttribute('y',y);r.setAttribute('width',width);r.setAttribute('height',height);r.setAttribute('fill',color);
       svg.append(r);return r;
@@ -1906,8 +1910,8 @@ const Eagle=(()=>{
       path.setAttribute('fill','none');path.setAttribute('stroke',kind==='major'?'var(--timeline-major)':'var(--timeline-minor)');
       path.setAttribute('stroke-width',kind==='major'?'1.25':'1');path.setAttribute('vector-effect','non-scaling-stroke');path.setAttribute('pointer-events','none');svg.append(path);
     }
-    for(const e of events){if(e.at<viewStart||e.at>=viewEnd)continue;const r=rect((e.at-viewStart)*scale,3,'var(--timeline-event)',19,25);r.addEventListener('click',ev=>{ev.stopPropagation();playEvent(e.at)})}
-    rect(-10,2,'var(--timeline-cursor)',0,44).id='pbMarker';el('pbMarker').setAttribute('pointer-events','none');
+    for(const e of events){if(e.at<viewStart||e.at>=viewEnd)continue;const r=rect((e.at-viewStart)*scale,3,'var(--timeline-event)',19,13);r.addEventListener('click',ev=>{ev.stopPropagation();playEvent(e.at)})}
+
     el('pbTicks').replaceChildren(...labels.map(t=>{
       const fraction=(t-viewStart)/(viewEnd-viewStart),label=node('span',archiveTickLabel(t,major));
       label.style.left=(fraction*100)+'%';
@@ -1960,26 +1964,33 @@ const Eagle=(()=>{
     }
     if(!count)list.append(node('p',byEvent?'No matching AI events.':'No completed recordings.'));
   }
-  async function search(_event,seek){
-    const id=++searchId;lastPlaybackLoadOk=false;coverageCache.clear();el('pbCompareRows').replaceChildren();
-    const [a,b]=EagleRegional.dayBounds(el('pbDate').value);
-    dayStart=a;dayEnd=b;cursor=dayStart;viewStart=dayStart;viewEnd=dayEnd;
-    query={volume:'*',camera:el('pbCam').value};
+  async function search(_event,seek,fromComparison=false){
+    const id=++searchId;lastPlaybackLoadOk=false;
+    const [a,b]=EagleRegional.dayBounds(el('pbDate').value),next=el('pbCam').value;
+    const preserve=fromComparison===true&&query&&a===dayStart&&b===dayEnd&&viewEnd>viewStart;
+    let cached=null;
+    if(preserve){
+      const found=coverageCache.get(next);if(found&&!found.loading&&!found.failed)cached=found;
+      if(currentCoverage)coverageCache.set(query.camera,currentCoverage);
+      coverageCache.delete(next);
+    }else{coverageCache.clear();el('pbCompareRows').replaceChildren();viewStart=a;viewEnd=b;cursor=a}
+    dayStart=a;dayEnd=b;currentCoverage=null;mark(cursor);
+    query={volume:'*',camera:next};
     compareChoices();
     clearVideo();clips=[];events=[];archiveClipAt=()=>-1;el('pbItems').replaceChildren();el('pbLine').replaceChildren();
     el('pbHint').textContent=query.volume?'Select a channel and day.':'Set the storage destination in Recording.';el('archiveStatus').textContent='';
     if(query.volume&&query.camera&&Number.isFinite(dayStart)){
       try{
-        const result=await api('/api/eagle/day?'+new URLSearchParams({...query,begin:dayStart,end:dayEnd}));
+        const result=cached||await api('/api/eagle/day?'+new URLSearchParams({...query,begin:dayStart,end:dayEnd}));
         if(id!==searchId)return;
-        ({clips,events}=result);lastPlaybackLoadOk=!result.offline?.length;archiveClipAt=recordingLookup(clips);
+        currentCoverage=result;({clips,events}=result);lastPlaybackLoadOk=!result.offline?.length;archiveClipAt=recordingLookup(clips);
         el('archiveStatus').textContent=clips.length+' recordings · '+events.length+' AI events'+(result.offline?.length?' · Offline: '+result.offline.join(', '):'');
         el('pbHint').textContent=clips.length?'Select a recording or an event.':'No completed recording for this day.';
       }catch(e){if(id!==searchId)return;el('archiveStatus').textContent=e.message}
     }
     const filter=el('pbFilter');filter.replaceChildren(new Option('All objects',''));
     for(const label of new Set(events.map(e=>e.label)))filter.add(new Option(label,label));
-    if(Number.isFinite(seek)){zoom(seek);jump(seek)}else{if(clips.length)cursor=clips[clips.length-1].at;zoom(cursor)}
+    if(Number.isFinite(seek)){if(preserve)timeline();else zoom(seek);jump(seek)}else{if(clips.length)cursor=clips[clips.length-1].at;zoom(cursor)}
     listing();loadCoverage();
   }
   let diagEvents=[],diagCategory='system',diagRequest=0,opsAlertRequest=0,opsDismissBusy=false;

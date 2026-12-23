@@ -111,7 +111,7 @@ test('passive timeline selection seeks without playing',()=>{
 
 test('timeline follows speed fader directly, no redundant scale/time or clip navigation buttons',()=>{
  const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
- const slider=html.indexOf('id="pbSpeedControls"'),axis=html.indexOf('class="pb-axis"',slider),toolbar=html.indexOf('class="pb-toolbar"',axis);
+ const slider=html.indexOf('id="pbSpeedControls"'),axis=html.indexOf('class="pb-axis pb-combined-timeline"',slider),toolbar=html.indexOf('class="pb-toolbar"',axis);
  assert.ok(slider>=0&&axis>slider&&toolbar>axis);
  for(const id of ['pbZoom','pbGoTime','pbGo','pbPrev','pbNext'])assert.doesNotMatch(html,new RegExp('id="'+id+'"'));
  assert.match(source,/archiveWheelSpan\(span,amount\)/);
@@ -179,4 +179,36 @@ test('lower timeline controls removed; sound still accessible under player',()=>
  for(const id of ['pbBack','pbForward','pbTime','pbSound'])assert.doesNotMatch(html,new RegExp('id="'+id+'"'));
  assert.match(source,/bindPlaybackSound\(el\('pbVideo'\)\)/);
  assert.match(html,/<div class="pb-toolbar"><a id="pbExport"/);
+});
+
+
+test('comparison lanes share one ruler, thin tracks, labels and one cursor',()=>{
+ const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
+ const block=html.slice(html.indexOf('class="pb-axis pb-combined-timeline"'),html.indexOf('class="pb-toolbar"'));
+ for(const id of ['pbTicks','pbLine','pbMainCamera','pbCompareRows','pbMarker'])assert.ok(block.includes('id="'+id+'"'));
+ assert.match(block,/id="pbLine" viewBox="0 0 1200 32"/);
+ assert.match(source,/svg.setAttribute\('viewBox','0 0 1200 13'\)/);
+ assert.match(source,/search\(null,at,true\)/);
+ assert.match(source,/const result=cached\|\|await api/);
+ assert.match(source,/if\(coverageLoading\)return/);
+ const a=source.indexOf('  function comparisonTime('),b=source.indexOf('  function drawCoverage(',a);
+ const at=vm.runInNewContext(source.slice(a,b)+';comparisonTime;');
+ assert.equal(at(100,200,.5),150);assert.equal(at(100,200,-1),100);assert.ok(at(100,200,2)<200);
+});
+
+test('clicking a cached camera preserves day zoom and avoids a second archive request',async()=>{
+ const a=source.indexOf('  async function search(_event,seek,'),b=source.indexOf('  let diagEvents=',a);
+ const cam={value:'cam2'},date={value:'2026-12-22'},oldData={clips:[{at:100,end:200}],events:[]},fresh={clips:[{at:120,end:180}],events:[]};
+ const els=new Map([['pbCam',cam],['pbDate',date]]);
+ const el=id=>{if(!els.has(id))els.set(id,{replaceChildren(){},add(){},hidden:false,textContent:''});return els.get(id)};
+ let requests=0,seekAt,zoomCount=0;
+ const ctx={el,EagleRegional:{dayBounds:()=>[100,1000]},Option:class{},URLSearchParams,
+  searchId:1,lastPlaybackLoadOk:true,coverageCache:new Map([['cam2',fresh]]),query:{camera:'cam1',volume:'*'},currentCoverage:oldData,
+  viewStart:120,viewEnd:240,dayStart:100,dayEnd:1000,cursor:140,clips:oldData.clips,events:[],archiveClipAt:()=>-1,
+  mark(){},compareChoices(){},clearVideo(){},recordingLookup:()=>()=>0,api:async()=>{requests++;throw Error('unexpected second request')},
+  zoom(){zoomCount++},timeline(){},jump(at){seekAt=at},listing(){},loadCoverage(){}};
+ const search=vm.runInNewContext(source.slice(a,b)+';search;',ctx);
+ await search(null,150,true);
+ assert.equal(requests,0);assert.equal(zoomCount,0);assert.equal(ctx.viewStart,120);assert.equal(ctx.viewEnd,240);
+ assert.equal(ctx.query.camera,'cam2');assert.equal(ctx.clips,fresh.clips);assert.equal(ctx.coverageCache.get('cam1'),oldData);assert.equal(seekAt,150);
 });

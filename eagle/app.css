@@ -1134,3 +1134,22 @@ tr[data-table-filter-hidden=true]{display:none!important}
 #page-playback .pb-left .e-note i:first-of-type{background:var(--timeline-video)}#page-playback .pb-left .e-note i:nth-of-type(2){background:var(--timeline-event)}
 
 #page-playback .pb-toolbar:has(#pbExport[hidden]){display:none}
+
+/* Unified camera lanes: all recording/event strips share the same time origin. */
+.pb-combined-timeline{--pb-label-width:clamp(58px,10%,112px);--pb-lane-gap:6px}
+.pb-combined-timeline .pb-compare{border:0;padding:0;margin:0 0 5px;font-size:12px}
+.pb-combined-timeline #pbCompareChoices label{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.pb-timeline-tracks{position:relative;min-width:0}
+.pb-main-ruler,.pb-main-lane,#pbCompareRows .pb-coverage-row{display:grid;grid-template-columns:var(--pb-label-width) minmax(0,1fr);gap:var(--pb-lane-gap);align-items:center}
+.pb-lane-label{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;text-align:right}
+#pbMainCamera{font-weight:700;color:var(--accent)}
+#pbCompareRows .pb-coverage-row{margin-top:3px}
+#pbCompareRows .pb-coverage-row svg,#pbCompareRows .pb-lane-state{display:block;width:100%;height:16px;min-width:0;background:var(--timeline-track);border:0;border-radius:3px}
+#pbCompareRows .pb-lane-state{font-size:10px;color:var(--muted);text-align:center}
+.pb-cursor-overlay{position:absolute;pointer-events:none;top:calc(1.35em + 2px);bottom:0;left:calc(var(--pb-label-width) + var(--pb-lane-gap));right:0}
+#pbMarker{position:absolute;top:0;bottom:0;width:2px;background:var(--timeline-cursor);pointer-events:none}
+
+#page-playback #pbLine{height:32px}
+#pbCompareRows .pb-coverage-row svg,#pbCompareRows .pb-lane-state{height:13px}
+.pb-main-lane #pbMainCamera{align-self:end;line-height:13px}
+.pb-timeline-tracks .pb-cursor-overlay{top:16px}
