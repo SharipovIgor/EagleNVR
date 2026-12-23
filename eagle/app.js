@@ -573,7 +573,7 @@ const Eagle=(()=>{
     function choose(v){closeDatePopover();field.value=v>localDay()?localDay():v;syncDateButtons(prefix,field);remember();load()}
     el(prefix+'PrevDay').onclick=()=>choose(shiftDay(field.value,-1));
     el(prefix+'NextDay').onclick=()=>choose(shiftDay(field.value,1));
-    el(prefix+'Today').onclick=()=>choose(localDay());
+    const todayButton=el(prefix+'Today');if(todayButton)todayButton.onclick=()=>choose(localDay());
     field.readOnly=true;field.setAttribute('aria-haspopup','dialog');field.setAttribute('aria-expanded','false');
     el(prefix+'Calendar').setAttribute('aria-haspopup','dialog');el(prefix+'Calendar').setAttribute('aria-expanded','false');
     el(prefix+'Calendar').onclick=()=>openDatePopover(field,prefix);
@@ -583,7 +583,7 @@ const Eagle=(()=>{
     syncDateButtons(prefix,field);
   }
   function syncDateButtons(prefix,field){
-    field.max=localDay();el(prefix+'NextDay').disabled=field.value>=field.max;el(prefix+'Today').classList.toggle('active',field.value===field.max);
+    field.max=localDay();el(prefix+'NextDay').disabled=field.value>=field.max;el(prefix+'Today')?.classList.toggle('active',field.value===field.max);
   }
   function closeEvent(){
     activeEventKey=null;activePreview=null;activeTrajectory=[];el('evBoxOverlay').setAttribute('hidden','');el('evBoxOverlay').replaceChildren();el('evDeleteEvent').hidden=true;el('evDeleteRecognition').hidden=true;eventPreviewId++;const v=el('evVideo');v.muted=true;v.defaultMuted=true;invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();if(eventBlob){URL.revokeObjectURL(eventBlob);eventBlob=null}
@@ -1890,7 +1890,7 @@ const Eagle=(()=>{
     const d=await status();if(id!==run)return;
     view.dataset.volume='*';
     const cam=el('pbCam'),old=cam.value;cam.replaceChildren();
-    names().forEach(n=>cam.add(new Option(channelName(n),n)));
+    enabledPlaybackCameras().forEach(n=>cam.add(new Option(channelName(n),n)));
     if(names().includes(old))cam.value=old;
     for(const c of comparisons)if(!enabledPlaybackCameras().includes(c))comparisons.delete(c);
     const field=el('pbDate'),implicit=prepareDate(field,'eagle.playback.date');dateControls('pb',field,'eagle.playback.date',search);

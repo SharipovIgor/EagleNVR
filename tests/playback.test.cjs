@@ -282,3 +282,14 @@ test('lane positions remain stable when active camera switches or selection grow
  const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
  assert.match(html,/id="pbMainLine" viewBox="0 0 1200 13"/);
 });
+
+
+test('compact playback header hides duplicate camera chooser and keeps Today inside calendar',()=>{
+ const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
+ assert.match(html,/<select id="pbCam"[^>]*hidden>/);
+ assert.doesNotMatch(html,/id="pbToday"/);
+ assert.match(html,/id="calendarToday"/);
+ assert.match(source,/enabledPlaybackCameras\(\)\.forEach\(n=>cam.add/);
+ const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.match(css,/#page-playback \.date-nav,#page-playback \.date-field\{min-height:24px/);
+});
