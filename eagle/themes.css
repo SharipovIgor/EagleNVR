@@ -83,7 +83,7 @@ html[data-theme=liquid]{
 /* Theme changes are cosmetic: keep the Control Center and original eagle artwork visible. */
 :root[data-theme=liquid] #page-home .e-kicker{color:#9eeae8}
 :root[data-theme=liquid] #page-home .e-intro h2{color:#f4f9ff}
-:root[data-theme=liquid] #page-home .e-counters div:not(:first-child){border-color:#d4eaff42}
+:root[data-theme=liquid] #page-home .e-counters button:not(:first-child){border-color:#d4eaff42}
 :root[data-theme=liquid] #page-home .e-city{filter:none;opacity:1}
 :root[data-theme=liquid] .brand .e-logo{box-sizing:border-box;object-fit:contain}
 
@@ -121,7 +121,7 @@ html[data-theme=liquid]{
 }
 :root[data-theme=liquid] #page-home .e-counters span{color:#d4e4f4}
 :root[data-theme=liquid] #page-home .e-counters strong{color:#f2f8ff}
-:root[data-theme=liquid] #page-home .e-counters div:nth-child(2) strong{color:#9eeae8}
+:root[data-theme=liquid] #page-home .e-counters button:nth-child(2) strong{color:#9eeae8}
 
 /* XBond optical material: clear navigation, regular readable content.
    Static backgrounds and edge reflections avoid compositing a blur per card.

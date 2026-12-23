@@ -214,9 +214,9 @@ body[data-screen=home] #page-home .e-tiles,#page-settings .settings-tiles{
 body[data-screen=home] #page-home .e-tile,#page-settings .e-tile{min-width:0;min-height:clamp(105px,10vw,150px);padding:clamp(10px,1.3vw,20px);overflow-wrap:anywhere}
 body[data-screen=home] #page-home .e-tile strong,#page-settings .e-tile strong{white-space:normal;overflow-wrap:anywhere}
 body[data-screen=home] .e-counters{width:max-content;max-width:100%;justify-content:flex-start;flex-wrap:wrap;gap:0}
-body[data-screen=home] .e-counters div{flex:0 1 auto;min-width:0;padding-inline:12px}
-body[data-screen=home] .e-counters div:first-child{padding-inline-start:0}
-body[data-screen=home] .e-counters div:last-child{padding-inline-end:0}
+body[data-screen=home] .e-counters button{flex:0 1 auto;min-width:0;padding-inline:12px}
+body[data-screen=home] .e-counters button:first-child{padding-inline-start:0}
+body[data-screen=home] .e-counters button:last-child{padding-inline-end:0}
 .page .fields,.page .archive-fields-grid{width:100%;max-width:none;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:var(--reflow-gap)}
 .page .fields>label,.page .archive-fields-grid>label{min-width:0;max-width:none;width:auto}
 .page .fields :is(input:not([type=checkbox]):not([type=radio]),select,textarea),.page .archive-fields-grid :is(input:not([type=checkbox]),select,textarea){min-width:0;width:100%;max-width:100%;box-sizing:border-box}

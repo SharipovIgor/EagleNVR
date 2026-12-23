@@ -83,7 +83,7 @@ test('System overview counts enabled channels and shows only the actual daily AI
  assert.match(src,/homeEventLast<60000/);
  assert.match(src,/setInterval\(update,60000\)/);
  const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
- assert.match(css,/\.e-counters div\{[^}]*justify-items:center;text-align:center/);
+ assert.match(css,/\.e-counters button\{[^}]*justify-items:center;text-align:center/);
 });
 test('Home event count deduplicates mirrored rows, bounds concurrency and fails closed on missing data',async()=>{
  const start=src.indexOf('  function homeEventKey('),end=src.indexOf('  let homeEventCache=',start);
@@ -402,4 +402,17 @@ test('Recording disclosures open one camera, preserve mode and schedule, and kee
  assert.equal(result.channelConfig.cam2.scheduleValue()[0],'1'.repeat(96));
  assert.match(src,/record:\[\.\.\.\(cfg\.record\|\|\[\]\)\.filter\(n=>!registered\.includes\(n\)\)/);
  assert.match(src,/recording_modes:\{\.\.\.cfg\.recording_modes/);
+});
+
+test('Home counters navigate to live and strictly today’s unfiltered AI events',()=>{
+ assert.match(html,/<button id="eChannelsBox" type="button"/);
+ assert.match(html,/<button id="eEventsBox" hidden type="button"/);
+ assert.match(html,/\$\('eChannelsBox'\)\.onclick=\(\)=>showPage\('live'\)/);
+ assert.match(html,/\$\('eEventsBox'\)\.onclick=\(\)=>Eagle\.openTodayEvents\(\)/);
+ const fields={evDate:{value:'2026-12-21'},evQuery:{value:'car'}},pages=[],memory={};
+ const ctx={currentRole:'admin',homeTodayOpen:false,smartRun:1,smartPlan:{},eventCameraFilter:'cam1',eventTypeFilter:'car',eventPageIndex:3,eventSort:{field:'score'},el:id=>fields[id],localDay:()=>'2026-12-23',sessionStorage:{setItem:(k,v)=>memory[k]=v},showPage:n=>pages.push(n)};
+ const f=vm.runInNewContext(src.slice(src.indexOf('  function openTodayEvents(){'),src.indexOf('  async function eventPage(){'))+';openTodayEvents',ctx);
+ f();assert.equal(fields.evDate.value,'2026-12-23');assert.equal(fields.evQuery.value,'');assert.equal(ctx.eventCameraFilter,'');assert.equal(ctx.eventTypeFilter,'');assert.equal(ctx.smartPlan,null);assert.equal(ctx.homeTodayOpen,true);assert.equal(pages[0],'events');
+ ctx.currentRole='viewer';f();assert.equal(pages.length,1);
+ assert.match(src,/fromOverview&&page==='events'.*eventCache.length===1\)\{openEvent\(eventCache\[0\]\)/);
 });

@@ -41,7 +41,7 @@ test('AI search and calendar controls align to the right above the event table',
 
 test('System Overview counters remain grouped below the heading',()=>{
  assert.match(layout,/body\[data-screen=home\] \.e-counters\{width:max-content;max-width:100%;justify-content:flex-start;flex-wrap:wrap;gap:0\}/);
- assert.match(layout,/body\[data-screen=home\] \.e-counters div\{flex:0 1 auto;min-width:0;padding-inline:12px\}/);
+ assert.match(layout,/body\[data-screen=home\] \.e-counters button\{flex:0 1 auto;min-width:0;padding-inline:12px\}/);
 });
 
 test('Overview kicker, heading and counters share one center axis',()=>{

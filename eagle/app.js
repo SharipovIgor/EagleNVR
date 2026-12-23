@@ -1731,8 +1731,17 @@ const Eagle=(()=>{
     refreshEventHeaders();
     el('evStatus').textContent=found.length+' matching AI events'+(el('evDate').value===today?' · Live':'')+(visible.pages>1?' · Showing '+(visible.begin+1)+'–'+visible.end:'')+(eventFailures?' · Some channels or storage unavailable':'')+(eventCapped?' · Event history query limit reached':'')+(smartPlan?' · '+smartPlan.mode:'');
   }
-  let eventFailures=0;
+  let eventFailures=0,homeTodayOpen=false;
+  function openTodayEvents(){
+    if(currentRole==='viewer')return;
+    homeTodayOpen=true;smartRun++;smartPlan=null;eventCameraFilter='';eventTypeFilter='';eventPageIndex=0;
+    eventSort={field:'at',direction:'desc',source:'default'};
+    el('evQuery').value='';const today=localDay();el('evDate').value=today;
+    try{sessionStorage.setItem('eagle.events.date',today)}catch{}
+    showPage('events');
+  }
   async function eventPage(){
+    const fromOverview=homeTodayOpen;homeTodayOpen=false;
     eventReady=true;mountEventHeaders();cameraChecks();typeChecks();
     const field=el('evDate'),implicit=prepareDate(field,'eagle.events.date');dateControls('ev',field,'eagle.events.date',eventSearch);
     el('evSearch').onclick=()=>eventSearch();el('evQuery').oninput=()=>{smartRun++;smartPlan=null;eventPageIndex=0;renderEvents(true)};
@@ -1740,7 +1749,8 @@ const Eagle=(()=>{
     library.hidden=currentRole!=='admin';
     library.onclick=()=>{dialog.showModal();loadLibrary()};
     el('evLibraryClose').onclick=()=>dialog.close();
-    const initialId=eventSearchId+1;await eventSearch({preservePage:field.value===eventLoadedDate});
+    const initialId=eventSearchId+1;await eventSearch({preservePage:!fromOverview&&field.value===eventLoadedDate});
+    if(fromOverview&&page==='events'&&eventSearchId===initialId&&field.value===localDay()&&!eventFailures&&!eventCapped&&eventCache.length===1){openEvent(eventCache[0]);renderEvents()}
     if(implicit&&eventSearchId===initialId&&field.value===localDay()&&!eventCache.length&&!eventFailures){
       const today=field.value;field.value=shiftDay(today,-1);await eventSearch();
       if(!eventCache.length&&!eventFailures){field.value=today;await eventSearch()}
@@ -2493,7 +2503,7 @@ const Eagle=(()=>{
     }
   }
   init();
-  return {captureStill:maskStill,enter,leave,role,smartSearch,refreshOpsAlerts:opsAlerts,storageDestinations:nas=>storageDestinations?.(nas),clearStorageDestinations};
+  return {captureStill:maskStill,enter,leave,role,smartSearch,openTodayEvents,refreshOpsAlerts:opsAlerts,storageDestinations:nas=>storageDestinations?.(nas),clearStorageDestinations};
 })();
 
 /* Optional, local-only performance diagnostics. Alt+Shift+D or ?perf=1.
