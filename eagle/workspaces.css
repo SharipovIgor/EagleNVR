@@ -373,3 +373,8 @@ body[data-screen=home] #page-home .e-counters{justify-content:center}
  body[data-screen=live] #videoWall:not(:fullscreen):not(.expanded) .wall-bottom{flex:none}
  body[data-screen=live] .monitor-body #channelsPane{height:100%;max-height:none;min-height:0;align-self:stretch}
 }
+
+.alert-head-actions,.alert-confirm-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.alert-clear-confirm{width:min(340px,calc(100vw - 28px));margin:auto;padding:20px;border-radius:14px}
+.alert-clear-confirm p{margin:8px 0 16px;color:var(--muted)}
+.alert-confirm-actions button{min-width:66px}

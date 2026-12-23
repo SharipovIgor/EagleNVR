@@ -145,6 +145,23 @@ class AlertTests(unittest.TestCase):
         with self.assertRaises(state.Error):alerts.dismiss('igor',ident,t)
         self.assertEqual(alerts.dismiss('igor',fresh,v)['unread'],0)
 
+    def test_clear_all_is_bounded_by_account_and_preserves_log(self):
+        for i in range(368):self.event('signal_lost',self.now-i*.001)
+        self.event('ordinary_info')
+        before=alerts.unread('igor',100)
+        self.assertEqual(before['unread'],368)
+        self.assertEqual(len(before['alerts']),100)
+        target=before['alerts'][0];alerts.mark_read('igor',target['id'],target['at'])
+        result=alerts.dismiss_all('igor')
+        self.assertEqual(result,{'ok':True,'cleared':368,'unread':0})
+        self.assertEqual(alerts.history('igor')['total'],0)
+        self.assertEqual(alerts.unread('other')['unread'],368)
+        self.assertEqual(alerts.dismiss_all('igor')['cleared'],0)
+        with diagnostics.connection() as c:
+            self.assertEqual(c.execute('select count(*) from events').fetchone()[0],369)
+        self.event('signal_lost',self.now+.5)
+        self.assertEqual(alerts.unread('igor')['unread'],1)
+
     def test_history_limit_and_dismiss_does_not_acknowledge_alarm(self):
         from eagle import alarm_rules
         row=dict(id='2'*32,at=self.now,camera='cam1',rule_id='line1',rule_name='test line',
@@ -193,5 +210,13 @@ class AlertTests(unittest.TestCase):
             self.assertEqual((code,result),(200,{'ok':True,'unread':0}))
             self.assertEqual(alerts.history('other')['total'],1)
             self.assertEqual(alerts.history('igor')['total'],0)
+            self.event('signal_lost',self.now+.1)
+            for bad in (False,'yes',None):
+                self.assertEqual(api.dispatch(fake('/api/eagle/alert-clear',command='POST',body={'confirmed':bad}),web)[1],400)
+            self.assertEqual(alerts.unread('igor')['unread'],1)
+            self.assertEqual(api.dispatch(fake('/api/eagle/alert-clear',role='operator',command='POST',body={'confirmed':True}),web)[1],403)
+            result,code=api.dispatch(fake('/api/eagle/alert-clear',command='POST',body={'confirmed':True,'username':'other'}),web)
+            self.assertEqual((code,result),(200,{'ok':True,'cleared':1,'unread':0}))
+            self.assertEqual(alerts.history('other')['total'],2)
 
 if __name__=='__main__':unittest.main()

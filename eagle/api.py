@@ -508,6 +508,9 @@ def dispatch(h,web):
                     diagnostics.log('system','regional_settings_changed',h.user);return h.reply(regional.public(admin=True))
                 if path=='/api/eagle/alert-read':return h.reply(alerts.mark_read(h.user,data.get('id'),data.get('at')))
                 if path=='/api/eagle/alert-dismiss':return h.reply(alerts.dismiss(h.user,data.get('id'),data.get('at')))
+                if path=='/api/eagle/alert-clear':
+                    if data.get('confirmed') is not True:raise state.Error('Confirm clearing alerts.')
+                    return h.reply(alerts.dismiss_all(h.user))
                 if path=='/api/eagle/disk-health':return h.reply(storage_monitor.request(data.get('volume','')))
                 if path=='/api/eagle/sftp-archive':return h.reply(sftp_service.configure(data))
                 if path=='/api/eagle/alarm-settings':return h.reply(alarm_rules.configure(data))

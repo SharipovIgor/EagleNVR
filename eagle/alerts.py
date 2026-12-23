@@ -175,3 +175,22 @@ def dismiss(user, ident, at):
                     (user, ident, at, now))
         remaining = _count(con, user, cutoff)
     return dict(ok=True, unread=remaining)
+
+def dismiss_all(user):
+    """Dismiss every retained alert for this account in one transaction.
+
+    The source diagnostic events and other accounts remain untouched. New rows
+    arriving after this transaction are still visible.
+    """
+    user = _user(user)
+    cfg, now = diagnostics.settings(), time.time()
+    cutoff = now-cfg['days']*86400
+    with diagnostics.connection() as con:
+        _schema(con)
+        con.execute('BEGIN IMMEDIATE')
+        result = con.execute('INSERT OR IGNORE INTO alert_dismissals(username,event_id,event_at,dismissed_at) '
+                             'SELECT ?, e.id, e.at, ? FROM events e WHERE ' + _VISIBLE,
+                             (user, now, *ALERT_EVENTS, cutoff, user))
+        cleared = result.rowcount
+        remaining = _count(con, user, cutoff)
+    return dict(ok=True, cleared=cleared, unread=remaining)

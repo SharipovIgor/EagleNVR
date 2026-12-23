@@ -121,8 +121,27 @@ const EagleWorkspaces=(()=>{
    const user=$('userArea');if(!user)return;
    const b=button('',()=>{const d=$('topAlertsDialog');if(!d.open)d.showModal();renderAlerts();refreshAlerts()},'top-alerts');b.id='topAlerts';b.hidden=true;b.title=(globalThis.EagleI18n?.t('Alerts')??'Alerts');b.setAttribute('aria-label',(globalThis.EagleI18n?.t('Alerts')??'Alerts'));
    b.append(icons('alarm'));const badge=make('span','0','top-alert-badge');badge.id='topAlertCount';badge.hidden=true;b.append(badge);user.before(b);
-   const d=make('dialog','','pro-card alert-dialog');d.id='topAlertsDialog';const head=make('div','','pro-title');head.append(make('h2',(globalThis.EagleI18n?.t('Alerts')??'Alerts')),button((globalThis.EagleI18n?.t('Close')??'Close'),()=>d.close()));const l=make('div','','alert-list');l.id='topAlertList';const msg=make('p','','pro-status');msg.id='topAlertStatus';msg.setAttribute('role','status');d.append(head,l,msg);document.body.append(d);
+   const d=make('dialog','','pro-card alert-dialog');d.id='topAlertsDialog';const head=make('div','','pro-title'),actions=make('div','','alert-head-actions');
+   const clear=button('Clear',()=>{if(!alertWriteBusy&&currentRole==='admin'){confirm.showModal();no.focus()}});clear.id='topAlertClear';
+   actions.append(clear,button((globalThis.EagleI18n?.t('Close')??'Close'),()=>d.close()));
+   head.append(make('h2',(globalThis.EagleI18n?.t('Alerts')??'Alerts')),actions);const l=make('div','','alert-list');l.id='topAlertList';const msg=make('p','','pro-status');msg.id='topAlertStatus';msg.setAttribute('role','status');d.append(head,l,msg);document.body.append(d);
+   const confirm=make('dialog','','pro-card alert-clear-confirm');confirm.id='topAlertConfirm';confirm.setAttribute('aria-labelledby','topAlertConfirmTitle');
+   const title=make('h3','Are you sure?');title.id='topAlertConfirmTitle';
+   const buttons=make('div','','alert-confirm-actions'),no=button('No',()=>confirm.close()),yes=button('Yes',()=>{confirm.close();clearAllAlerts()},'primary');
+   no.setAttribute('autofocus','');buttons.append(no,yes);confirm.append(title,make('p','Clear all alerts? The system log will be kept.'),buttons);document.body.append(confirm);
+   confirm.addEventListener('click',event=>{if(event.target===confirm)confirm.close()});
+   d.addEventListener('close',()=>{if(confirm.open)confirm.close()});
    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentRole==='admin')refreshAlerts()})
+ }
+ async function clearAllAlerts(){
+   if(alertWriteBusy||currentRole!=='admin')return;
+   const b=$('topAlertClear');alertWriteBusy=true;alertEpoch++;if(b)b.disabled=true;
+   try{
+     const result=await api('/api/eagle/alert-clear',{confirmed:true});
+     alertState={unread:result.unread,alerts:[]};renderAlerts();stateStatus($('topAlertStatus'),'Alerts cleared.');
+     if(page==='health')Eagle.refreshOpsAlerts?.();
+   }catch(e){stateStatus($('topAlertStatus'),e.message,true)}
+   finally{alertWriteBusy=false;if(b)b.disabled=false;if(alertFetchBusy)alertRefreshPending=true;else refreshAlerts()}
  }
  function setAlertRole(role){
    const b=$('topAlerts');if(!b)return;clearInterval(alertTimer);alertTimer=null;alertEpoch++;b.hidden=role!=='admin';
