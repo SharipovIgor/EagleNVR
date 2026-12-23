@@ -959,7 +959,7 @@ function makeTile(name){
   el.title=channelName(name)+' · Double-click to '+(zoomed?'restore':'enlarge');
   el.setAttribute('role','group');el.setAttribute('aria-label',channelName(name));
   img.alt='Live '+name;img.draggable=false;
-  head.className='tile-head';label.className='tile-name-grip';label.textContent=channelName(name);sig.append(signal(name));
+  head.className='tile-head';label.className='tile-name-grip';label.textContent=channelName(name);sig.className='tile-signal-control';sig.append(signal(name));
   const actions=document.createElement('span'),modeBtn=document.createElement('button');
   actions.className='tile-actions';modeBtn.textContent=modeFor(name)==='main'?'M':'S';
   modeBtn.title='Switch stream · '+name.toUpperCase();modeBtn.setAttribute('aria-label',modeBtn.title);modeBtn.disabled=!live||!!stats[name]?.paused;
