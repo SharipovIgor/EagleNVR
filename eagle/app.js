@@ -1852,8 +1852,16 @@ const Eagle=(()=>{
       svg.setAttribute('aria-label',display+' recording coverage and AI events');
       const addPath=(d,fill)=>{const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',d);path.setAttribute('fill',fill);svg.append(path)};
       addPath(coverageIntervals(data.clips||[],viewStart,viewEnd).map(([a,b])=>'M'+x(a)+' 0H'+Math.max(x(a)+.25,x(b))+'V13H'+x(a)+'Z').join(' '),'var(--timeline-video)');
-      const marks=new Set((data.events||[]).filter(e=>e.at>=viewStart&&e.at<viewEnd).map(e=>Math.floor(x(e))));
-      addPath([...marks].map(at=>'M'+at+' 0h2v13h-2Z').join(' '),'var(--timeline-event)');
+      const visibleEvents=(data.events||[]).filter(e=>Number.isFinite(e.at)&&e.at>=viewStart&&e.at<viewEnd);
+      const marks=new Set(visibleEvents.map(e=>Math.floor(x(e.at))));
+      const eventPath=document.createElementNS('http://www.w3.org/2000/svg','path');
+      eventPath.setAttribute('class','pb-event-marks');
+      eventPath.setAttribute('d',[...marks].map(at=>'M'+at+' 0V13').join(' '));
+      eventPath.setAttribute('fill','none');eventPath.setAttribute('stroke','var(--timeline-event)');
+      eventPath.setAttribute('stroke-width','2.5');eventPath.setAttribute('vector-effect','non-scaling-stroke');
+      eventPath.setAttribute('pointer-events','none');svg.append(eventPath);
+      svg.setAttribute('aria-label',display+' · '+visibleEvents.length+' AI events in visible time range');
+      label.title=display+' · '+visibleEvents.length+' AI events'+(data.offline?.length?' · Some storage offline':'');
       svg.onclick=ev=>{
         const bounds=svg.getBoundingClientRect();if(!bounds.width)return;
         const at=comparisonTime(viewStart,viewEnd,(ev.clientX-bounds.left)/bounds.width);

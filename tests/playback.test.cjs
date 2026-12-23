@@ -244,3 +244,20 @@ test('inline timeline camera picker excludes paused cameras and includes the cur
  const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
  assert.match(html,/id="pbCompareChoices" class="pb-camera-checks"/);assert.doesNotMatch(html,/>Compare cameras</);
 });
+
+test('each comparison camera exposes its own AI event marks above recording path',()=>{
+ const a=source.indexOf('  function drawCoverage('),b=source.indexOf('  function clearVideo(',a);
+ const create=()=>({attrs:{},children:[],append(...x){this.children.push(...x)},replaceChildren(){this.children=[]},setAttribute(k,v){this.attrs[k]=v}});
+ const root=create(),ctx={el:()=>root,query:{camera:'cam1'},viewStart:100,viewEnd:200,cursor:140,
+ comparisons:new Set(['cam2','cam3','cam4']),comparisonExports:new Map(),node:()=>create(),document:{createElementNS:()=>create()},
+ channelName:n=>n,coverageIntervals:vm.runInNewContext(source.slice(source.indexOf('  function coverageIntervals('),source.indexOf('  let coverageLoading='))+';coverageIntervals;'),updateLaneExports(){},coverageCache:new Map([
+ ['cam2',{clips:[{at:100,end:200}],events:[{at:120},{at:150}]}],['cam3',{clips:[{at:110,end:180}],events:[]}],['cam4',{clips:[],events:[{at:180}]}]])};
+ vm.runInNewContext(source.slice(a,b)+';drawCoverage();',ctx);
+ assert.equal(root.children.length,3);
+ const timeline=root.children.map(row=>row.children[1]);
+ assert.equal(timeline[0].children[1].attrs.d,'M240 0V13 M600 0V13');
+ assert.equal(timeline[1].children[1].attrs.d,'');
+ assert.equal(timeline[2].children[1].attrs.d,'M960 0V13');
+ assert.equal(timeline[0].children[1].attrs['stroke-width'],'2.5');
+ assert.equal(timeline[0].children[1].attrs['vector-effect'],'non-scaling-stroke');
+});
