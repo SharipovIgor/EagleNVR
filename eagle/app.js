@@ -127,7 +127,7 @@ const Eagle=(()=>{
   function leave(name){
     run++;clearInterval(timer);if(calendarField)closeDatePopover();
     if(name==='backup'){wipe();resetBackup();el('eFile').value=''}
-    if(name==='playback'){clearVideo();el('archiveView').hidden=true;searchId++}
+    if(name==='playback'){if(!cutBusy)cancelCut();clearVideo();el('archiveView').hidden=true;searchId++}
     if(name==='events'){eventSearchId++;closeEventHead();closeEvent()}
   }
   function enter(name){
@@ -1769,30 +1769,6 @@ const Eagle=(()=>{
     const wanted=[...new Set([active,...selected].filter(Boolean))];
     return [...previous.filter(c=>wanted.includes(c)),...wanted.filter(c=>!previous.includes(c))];
   }
-  const comparisonExports=new Map(),exportLookups=new WeakMap();
-  function exportUrlAt(camera,data,at,preferred=null){
-    if(!data||!Array.isArray(data.clips)||!Number.isFinite(at))return null;
-    let clip=preferred&&preferred.at<=at&&at<preferred.end?preferred:null;
-    if(!clip){
-      let find=exportLookups.get(data);
-      if(!find){find=recordingLookup(data.clips);exportLookups.set(data,find)}
-      clip=data.clips[find(at)];
-    }
-    if(!clip||!clip.volume||!clip.file)return null;
-    return recordingUrl(camera,clip)+'&download=1';
-  }
-  function setLaneExport(link,camera,data,at,preferred=null){
-    const href=exportUrlAt(camera,data,at,preferred);
-    if(href){if(link.getAttribute('href')!==href)link.setAttribute('href',href)}
-    else if(link.hasAttribute('href'))link.removeAttribute('href');
-    const disabled=String(!href);
-    if(link.getAttribute('aria-disabled')!==disabled)link.setAttribute('aria-disabled',disabled);
-    const title=href?'Export the recording at the timeline cursor':'No recording at the timeline cursor';if(link.title!==title)link.title=title;
-  }
-  function updateLaneExports(at){
-    setLaneExport(el('pbExport'),query?.camera,currentCoverage,at,clips[current]);
-    for(const [camera,link] of comparisonExports)setLaneExport(link,camera,coverageCache.get(camera),at);
-  }
   function enabledPlaybackCameras(){
     return monitorNames(cameras,stats).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   }
@@ -1837,6 +1813,74 @@ const Eagle=(()=>{
       }
     }finally{coverageLoading=false}
   }
+  let cutSelection=null,cutBusy=false;
+  function cutText(text){const status=el('pbCutStatus');status.hidden=!text;status.textContent=text||''}
+  function showCutRange(){
+    const overlay=el('pbCutOverlay'),r=cutSelection,span=viewEnd-viewStart;
+    if(!r||!Number.isFinite(r.start)||!(span>0)){overlay.hidden=true;return}
+    const lo=Math.min(r.start,Number.isFinite(r.end)?r.end:r.start),hi=Math.max(r.start,Number.isFinite(r.end)?r.end:r.start);
+    if(hi<viewStart||lo>viewEnd){overlay.hidden=true;return}
+    overlay.hidden=false;overlay.style.left=(Math.max(lo,viewStart)-viewStart)/span*100+'%';
+    overlay.style.width=Math.max(.12,(Math.min(hi,viewEnd)-Math.max(lo,viewStart))/span*100)+'%';
+  }
+  function cutLabel(){
+    const r=cutSelection;
+    if(!r)return '';
+    if(!Number.isFinite(r.start))return channelName(r.camera)+' · Select start';
+    if(!Number.isFinite(r.end))return channelName(r.camera)+' · '+clock(r.start)+' · Select end';
+    return channelName(r.camera)+' · '+clock(Math.min(r.start,r.end))+' – '+clock(Math.max(r.start,r.end));
+  }
+  function refreshCut(){
+    const active=!!cutSelection;el('pbCut').setAttribute('aria-pressed',String(active));
+    el('pbCutCancel').hidden=!active||cutBusy;el('pbCutMode').hidden=!active||!cutSelection?.modeNeeded;el('pbCutMode').disabled=cutBusy;
+    el('pbCutExport').disabled=cutBusy||!active||!Number.isFinite(cutSelection?.start)||!Number.isFinite(cutSelection?.end)||Math.abs(cutSelection.start-cutSelection.end)<.1;
+    showCutRange();if(!cutBusy)cutText(cutLabel());
+  }
+  function cancelCut(){if(cutBusy)return;cutSelection=null;refreshCut()}
+  function toggleCut(){
+    if(cutBusy||!query?.camera)return;
+    if(!cutSelection){cutSelection={camera:query.camera,start:null,end:null};el('pbCutMode').value='exact';refreshCut()}
+    else if(Number.isFinite(cutSelection.start)&&Number.isFinite(cutSelection.end))exportCut();
+    else cancelCut();
+  }
+  function selectCutAt(at){
+    if(!cutSelection||cutBusy||!Number.isFinite(at))return false;
+    at=Math.max(dayStart,Math.min(dayEnd,Math.round(at)));
+    if(!Number.isFinite(cutSelection.start)||Number.isFinite(cutSelection.end)){cutSelection.start=at;cutSelection.end=null}
+    else cutSelection.end=at;
+    cutSelection.modeNeeded=false;cutSelection.gapsAccepted=false;el('pbCutMode').value='exact';
+    refreshCut();return true;
+  }
+  async function exportCut(){
+    if(cutBusy||!cutSelection||!Number.isFinite(cutSelection.start)||!Number.isFinite(cutSelection.end))return;
+    const selection=cutSelection,begin=Math.min(selection.start,selection.end),end=Math.max(selection.start,selection.end);
+    if(end-begin<.1)return;
+    cutBusy=true;refreshCut();cutText('Checking selected recording…');
+    try{
+      const plan=await api('/api/eagle/export-range-plan?'+new URLSearchParams({camera:selection.camera,begin,end}));
+      if(cutSelection!==selection)return;
+      const notes=[];
+      if(plan.gapSeconds>.2)notes.push('Recording gaps: '+Math.round(plan.gapSeconds*10)/10+' seconds. Existing video will be joined.');
+      if(notes.length&&!selection.gapsAccepted){if(!window.confirm(notes.join('\n')+'\nExport available footage?')){cutText(cutLabel());return;}selection.gapsAccepted=true}
+      let mode='exact';
+      if(plan.fastAvailable&&plan.fastLoss<=.001)mode='fast';
+      else if(plan.fastAvailable&&end-begin>30){
+        if(!selection.modeNeeded){
+          selection.modeNeeded=true;cutBusy=false;refreshCut();
+          cutText(cutLabel()+' · Fast omits up to '+plan.fastLoss.toFixed(1)+' s; precise may take longer. Choose mode and Export.');
+          return;
+        }
+        mode=el('pbCutMode').value==='fast'?'fast':'exact';
+      }
+      cutText('Preparing '+(mode==='fast'?'fast':'precise')+' export…');
+      const result=await api('/api/eagle/export-range',{camera:selection.camera,begin,end,mode,acceptedGap:plan.gapSeconds,acceptedLoss:mode==='fast'?plan.fastLoss:0});
+      if(!result.token)throw Error('Export unavailable');
+      const link=node('a');link.href='/api/eagle/export-range-download?'+new URLSearchParams({token:result.token});link.download=result.filename||'recording.mp4';
+      document.body.append(link);link.click();link.remove();
+      cutSelection=null;cutBusy=false;refreshCut();cutText('Export ready · '+(result.filename||'MP4'));
+    }catch(e){cutText(e.message||'Export failed')}
+    finally{cutBusy=false;el('pbCutExport').disabled=!cutSelection||!Number.isFinite(cutSelection.end);el('pbCutCancel').hidden=!cutSelection;el('pbCutMode').disabled=false;}
+  }
   function comparisonTime(start,end,fraction){
     return start+Math.max(0,Math.min(.99999,fraction))*(end-start);
   }
@@ -1854,7 +1898,7 @@ const Eagle=(()=>{
     switchPlaybackCamera(camera,at,playing,playing?(control?.rate||1):1);
   }
   function drawCoverage(){
-    const root=el('pbCompareRows');root.replaceChildren();comparisonExports.clear();
+    const root=el('pbCompareRows');root.replaceChildren();
     if(!query||!Number.isFinite(viewStart)||viewEnd<=viewStart)return;
     const x=t=>1200*(t-viewStart)/(viewEnd-viewStart);
     laneOrder=orderedPlaybackLanes(laneOrder,query.camera,[...comparisons]);
@@ -1864,9 +1908,8 @@ const Eagle=(()=>{
       const row=node('div','','pb-coverage-row'),display=channelName(cam),data=coverageCache.get(cam);
       row.style.order=String(laneOrder.indexOf(cam)+1);
       const label=node('button',display,'pb-lane-label pb-lane-select');label.type='button';label.title=display+(data?.offline?.length?' · Some storage offline':'');label.setAttribute('aria-label','Switch to '+display+' at current time');label.onclick=()=>switchPlaybackCameraAtCursor(cam);
-      const link=node('a',(globalThis.EagleI18n?.t('Export recording')??'Export recording'),'pb-lane-export');link.setAttribute('download','');link.setAttribute('aria-disabled','true');comparisonExports.set(cam,link);
       row.append(label);root.append(row);
-      if(!data||data.loading||data.failed){row.append(node('span',data?.failed?'Recording status unavailable':'Loading…','pb-lane-state'),link);continue}
+      if(!data||data.loading||data.failed){row.append(node('span',data?.failed?'Recording status unavailable':'Loading…','pb-lane-state'));continue}
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
       svg.setAttribute('viewBox','0 0 1200 13');svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('role','img');
       svg.setAttribute('aria-label',display+' recording coverage and AI events');
@@ -1887,9 +1930,9 @@ const Eagle=(()=>{
         const at=comparisonTime(viewStart,viewEnd,(ev.clientX-bounds.left)/bounds.width);
         switchPlaybackCamera(cam,at);
       };
-      row.append(svg,link);
+      row.append(svg);
     }
-    updateLaneExports(cursor);
+
   }
   function clearVideo(){
     const v=el('pbVideo');playbackSound.delete(v);invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();v.hidden=true;
@@ -1952,7 +1995,7 @@ const Eagle=(()=>{
   function mark(at){
     cursor=at;const line=el('pbMarker');
     if(line){const valid=Number.isFinite(at)&&viewEnd>viewStart&&at>=viewStart&&at<=viewEnd;line.hidden=!valid;if(valid)line.style.left=Math.min(99.95,Math.max(0,100*(at-viewStart)/(viewEnd-viewStart)))+'%'}
-    updateLaneExports(at);
+
   }
   function timeline(){
     const svg=el('pbLine'),lane=el('pbMainLine');svg.replaceChildren();lane.replaceChildren();
@@ -1986,7 +2029,7 @@ const Eagle=(()=>{
       return label;
     }));
     if(Number.isFinite(cursor))mark(cursor);
-    drawCoverage();
+    showCutRange();drawCoverage();
   }
   function zoom(center=cursor||dayStart,anchor=.5,requested){
     if(requested===undefined)requested=Number.isFinite(viewEnd-viewStart)&&viewEnd>viewStart?viewEnd-viewStart:dayEnd-dayStart;
@@ -2030,7 +2073,7 @@ const Eagle=(()=>{
     if(!count)list.append(node('p',byEvent?'No matching AI events.':'No completed recordings.'));
   }
   async function search(_event,seek,fromComparison=false,start=true,rate=1){
-    const id=++searchId;lastPlaybackLoadOk=false;
+    const id=++searchId;lastPlaybackLoadOk=false;if(!cutBusy)cancelCut();
     const [a,b]=EagleRegional.dayBounds(el('pbDate').value),next=el('pbCam').value;
     const preserve=fromComparison===true&&query&&a===dayStart&&b===dayEnd&&viewEnd>viewStart;
     let cached=null;
@@ -2038,7 +2081,7 @@ const Eagle=(()=>{
       const found=coverageCache.get(next);if(found&&!found.loading&&!found.failed)cached=found;
       if(currentCoverage)coverageCache.set(query.camera,currentCoverage);
       coverageCache.delete(next);
-    }else{coverageCache.clear();el('pbCompareRows').replaceChildren();comparisonExports.clear();viewStart=a;viewEnd=b;cursor=a}
+    }else{coverageCache.clear();el('pbCompareRows').replaceChildren();viewStart=a;viewEnd=b;cursor=a}
     dayStart=a;dayEnd=b;currentCoverage=null;mark(cursor);
     query={volume:'*',camera:next};
     compareChoices();
@@ -2215,6 +2258,8 @@ const Eagle=(()=>{
     el('pbList').onclick=()=>{byEvent=false;listing()};el('pbEvents').onclick=()=>{byEvent=true;listing()};el('pbFilter').onchange=listing;
     el('pbCam').onchange=search;
     const axis=el('pbLine'),trackZone=el('pbTimelineTracks');
+    el('pbCut').onclick=toggleCut;el('pbCutExport').onclick=exportCut;el('pbCutCancel').onclick=cancelCut;
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&page==='playback'&&cutSelection&&!cutBusy)cancelCut()});
     let wheelPending=0,wheelFrame=0,wheelFraction=.5;
     trackZone.addEventListener('wheel',e=>{
       if(!Number.isFinite(viewStart)||!Number.isFinite(viewEnd)||viewEnd<=viewStart||!axis.clientWidth)return;
@@ -2273,7 +2318,12 @@ const Eagle=(()=>{
       suppressClick=drag.moved;drag=null;axis.classList.remove('dragging')
     };
     trackZone.addEventListener('pointerup',endDrag);trackZone.addEventListener('pointercancel',endDrag);trackZone.addEventListener('lostpointercapture',endDrag);
-    trackZone.addEventListener('click',e=>{if(suppressClick){e.preventDefault();e.stopImmediatePropagation();suppressClick=false}},true);
+    trackZone.addEventListener('click',e=>{
+      if(suppressClick){e.preventDefault();e.stopImmediatePropagation();suppressClick=false;return}
+      if(cutSelection&&e.target.closest?.('svg')){
+        const r=axis.getBoundingClientRect();if(r.width){e.preventDefault();e.stopImmediatePropagation();selectCutAt(comparisonTime(viewStart,viewEnd,(e.clientX-r.left)/r.width))}
+      }
+    },true);
     el('pbVideo').ontimeupdate=e=>{const at=clips[current]?clips[current].at+e.target.currentTime:NaN;if(Number.isFinite(at))mark(at)};
     el('pbVideo').onended=()=>advancePlayback(speedControllers.get(el('pbVideo'))?.rate||1);
     const seekLane=e=>{const r=e.currentTarget.getBoundingClientRect();if(r.width)jump(viewStart+(e.clientX-r.left)/r.width*(viewEnd-viewStart))};

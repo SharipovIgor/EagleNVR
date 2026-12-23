@@ -178,7 +178,7 @@ test('lower timeline controls removed; sound still accessible under player',()=>
  const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
  for(const id of ['pbBack','pbForward','pbTime','pbSound'])assert.doesNotMatch(html,new RegExp('id="'+id+'"'));
  assert.match(source,/bindPlaybackSound\(el\('pbVideo'\)\)/);
- assert.match(html,/<a id="pbExport" class="pb-lane-export"/);
+ assert.doesNotMatch(html,/id="pbExport"/);assert.match(html,/id="pbCutExport"/);
 });
 
 
@@ -203,7 +203,7 @@ test('clicking a cached camera preserves day zoom and avoids a second archive re
  const el=id=>{if(!els.has(id))els.set(id,{replaceChildren(){},add(){},hidden:false,textContent:''});return els.get(id)};
  let requests=0,seekAt,zoomCount=0;
  const ctx={el,EagleRegional:{dayBounds:()=>[100,1000]},Option:class{},URLSearchParams,
-  searchId:1,lastPlaybackLoadOk:true,coverageCache:new Map([['cam2',fresh]]),query:{camera:'cam1',volume:'*'},currentCoverage:oldData,
+  searchId:1,lastPlaybackLoadOk:true,cutBusy:false,cancelCut(){},coverageCache:new Map([['cam2',fresh]]),query:{camera:'cam1',volume:'*'},currentCoverage:oldData,
   viewStart:120,viewEnd:240,dayStart:100,dayEnd:1000,cursor:140,clips:oldData.clips,events:[],archiveClipAt:()=>-1,
   mark(){},compareChoices(){},clearVideo(){},recordingLookup:()=>()=>0,api:async()=>{requests++;throw Error('unexpected second request')},
   zoom(){zoomCount++},timeline(){},jump(at){seekAt=at},listing(){},loadCoverage(){},fitPlaybackTimeline(){}};
@@ -213,18 +213,11 @@ test('clicking a cached camera preserves day zoom and avoids a second archive re
  assert.equal(ctx.query.camera,'cam2');assert.equal(ctx.clips,fresh.clips);assert.equal(ctx.coverageCache.get('cam1'),oldData);assert.equal(seekAt,150);
 });
 
-test('per-camera exports select only the original recording covering the shared cursor',()=>{
- const a=source.indexOf('  function exportUrlAt('),b=source.indexOf('  function setLaneExport(',a);
- const ctx={recordingLookup,recordingUrl,exportLookups:new WeakMap()};
- const exportAt=vm.runInNewContext(source.slice(a,b)+';exportUrlAt;',ctx);
- const cam1={clips:[{at:100,end:120,file:'one.mp4',volume:'SSD'},{at:125,end:140,file:'two.mp4',volume:'SSD'}]};
- const cam2={clips:[{at:90,end:110,file:'other.mp4',volume:'NAS'},{at:110,end:150,file:'next.mp4',volume:'NAS'}]};
- assert.equal(exportAt('cam1',cam1,115),'/api/eagle/clip?camera=cam1&volume=SSD&file=one.mp4&download=1');
- assert.equal(exportAt('cam2',cam2,115),'/api/eagle/clip?camera=cam2&volume=NAS&file=next.mp4&download=1');
- assert.equal(exportAt('cam1',cam1,122),null);
- assert.equal(exportAt('cam2',cam2,150),null);
- assert.equal(exportAt('cam3',null,115),null);
+test('one scissors/export tool replaces per-camera download links and preserves whole timeline panel',()=>{
  const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
+ assert.equal((html.match(/id="pbCutExport"/g)||[]).length,1);
+ assert.match(html,/id="pbCutOverlay"/);assert.doesNotMatch(html,/id="pbExport"/);
+ assert.match(source,/export-range-plan/);assert.match(source,/export-range-download/);
  assert.ok(html.indexOf('class="pb-timeline-panel"')>html.indexOf('id="pbItems"'));
  const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
  assert.match(css,/\.pb-timeline-panel\{grid-column:1\/-1/);
@@ -248,7 +241,7 @@ test('inline timeline camera picker excludes paused cameras and includes the cur
 test('each comparison camera exposes its own AI event marks above recording path',()=>{
  const a=source.indexOf('  function drawCoverage('),b=source.indexOf('  function clearVideo(',a);
  const create=()=>({attrs:{},style:{},children:[],append(...x){this.children.push(...x)},replaceChildren(){this.children=[]},setAttribute(k,v){this.attrs[k]=v}});
- const root=create(),main=create(),ctx={el:id=>id==='pbMainLane'?main:root,query:{camera:'cam1'},viewStart:100,viewEnd:200,cursor:140,laneOrder:[],orderedPlaybackLanes:vm.runInNewContext(source.slice(source.indexOf('  function orderedPlaybackLanes('),source.indexOf('  const comparisonExports='))+';orderedPlaybackLanes;'),
+ const root=create(),main=create(),ctx={el:id=>id==='pbMainLane'?main:root,query:{camera:'cam1'},viewStart:100,viewEnd:200,cursor:140,laneOrder:[],orderedPlaybackLanes:vm.runInNewContext(source.slice(source.indexOf('  function orderedPlaybackLanes('),source.indexOf('  function enabledPlaybackCameras('))+';orderedPlaybackLanes;'),
  comparisons:new Set(['cam2','cam3','cam4']),comparisonExports:new Map(),node:()=>create(),document:{createElementNS:()=>create()},
  channelName:n=>n,coverageIntervals:vm.runInNewContext(source.slice(source.indexOf('  function coverageIntervals('),source.indexOf('  let coverageLoading='))+';coverageIntervals;'),updateLaneExports(){},coverageCache:new Map([
  ['cam2',{clips:[{at:100,end:200}],events:[{at:120},{at:150}]}],['cam3',{clips:[{at:110,end:180}],events:[]}],['cam4',{clips:[],events:[{at:180}]}]])};
@@ -273,7 +266,7 @@ test('Playback status and actual speed move into existing rows without player re
  assert.doesNotMatch(source,/fitPlaybackTimeline/);
 });
 test('lane positions remain stable when active camera switches or selection grows',()=>{
- const a=source.indexOf('  function orderedPlaybackLanes('),b=source.indexOf('  const comparisonExports=',a);
+ const a=source.indexOf('  function orderedPlaybackLanes('),b=source.indexOf('  function enabledPlaybackCameras(',a);
  const order=vm.runInNewContext(source.slice(a,b)+';orderedPlaybackLanes;');
  const initial=order([],'cam1',['cam2','cam3','cam4']);assert.equal(JSON.stringify(initial),'["cam1","cam2","cam3","cam4"]');
  const switched=order(initial,'cam4',['cam1','cam2','cam3']);assert.equal(JSON.stringify(switched),JSON.stringify(initial));
@@ -304,4 +297,21 @@ test('camera name changes viewpoint at exact media time and preserves paused sta
  go('cam2');assert.deepEqual(calls[0],[null,112.345,true,true,1.5]);assert.equal(cam.value,'cam2');
  v.paused=true;go('cam3');assert.deepEqual(calls[1],[null,112.345,true,false,1]);
  go('cam1');assert.equal(calls.length,2);
+});
+
+test('scissors selects reversed bounds, keeps camera, and downloads only selected interval',async()=>{
+ const a=source.indexOf('  let cutSelection='),b=source.indexOf('  function comparisonTime(',a),elements={},requests=[],downloads=[];
+ const el=id=>elements[id]??=( {style:{},setAttribute(k,v){this[k]=v},value:'exact'} );
+ const ctx={el,query:{camera:'cam2'},viewStart:100,viewEnd:300,dayStart:100,dayEnd:300,channelName:n=>n,clock:t=>String(t),URLSearchParams,
+  api:async(url,data)=>{requests.push({url,data});return data?{token:'token',filename:'cam2.mp4'}:{gapSeconds:0,fastAvailable:false,fastLoss:0}},
+  node:()=>({click(){downloads.push([this.href,this.download])},remove(){}}),document:{body:{append(){}}}};
+ const c=vm.runInNewContext(source.slice(a,b)+';({toggleCut,selectCutAt,exportCut});',ctx);
+ c.toggleCut();assert.equal(el('pbCut')['aria-pressed'],'true');assert.equal(el('pbCutExport').disabled,true);
+ c.selectCutAt(125.1);c.selectCutAt(115.2);assert.equal(el('pbCutExport').disabled,false);
+ assert.equal(el('pbCutOverlay').style.left,'7.5%');
+ await c.exportCut();
+ assert.match(requests[0].url,/camera=cam2&begin=115&end=125/);
+ assert.equal(requests[1].data.camera,'cam2');assert.equal(requests[1].data.mode,'exact');
+ assert.deepEqual(downloads,[['/api/eagle/export-range-download?token=token','cam2.mp4']]);
+ assert.equal(el('pbCut')['aria-pressed'],'false');
 });

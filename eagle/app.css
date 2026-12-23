@@ -1225,3 +1225,19 @@ body[data-screen=playback] .workspace{padding-block:10px 12px}
 /* Camera names switch viewpoint at the current playback time, without a button face. */
 #page-playback .pb-lane-select{display:block;text-align:right;min-width:0;width:100%;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent!important;color:var(--text);font-size:11px;line-height:13px;min-height:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #page-playback .pb-lane-select:hover,#page-playback .pb-lane-select:focus-visible{color:var(--accent);text-decoration:underline}
+
+/* Common cut tools and equal ruler gutters; no individual export columns. */
+.pb-combined-timeline{--pb-export-width:var(--pb-label-width)}
+.pb-timeline-tools{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px}
+.pb-timeline-tools .pb-camera-checks{margin:0;flex:1}
+.pb-cut-tools{display:flex;align-items:center;gap:5px;flex:none}
+.pb-cut-tools button{font-size:11px;min-height:25px;padding:3px 8px;border-radius:6px}
+#pbCut{display:grid;place-items:center;width:28px;padding:3px}
+#pbCut svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#pbCut[aria-pressed=true]{color:white;background:#176bd7!important}
+#pbCutCancel[hidden],#pbCutStatus[hidden],#pbCutOverlay[hidden]{display:none!important}
+#pbCutStatus{font-size:11px;color:var(--muted);margin-bottom:3px;text-align:center}
+#pbCutOverlay{position:absolute;top:0;bottom:0;background:#4a91e94d;border-left:2px solid #70afff;border-right:2px solid #70afff;pointer-events:none}
+@media(max-width:760px){.pb-combined-timeline{--pb-export-width:var(--pb-label-width)}}
+
+#pbCutMode{font-size:11px;min-height:25px;padding:2px 5px}

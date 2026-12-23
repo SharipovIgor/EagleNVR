@@ -429,11 +429,20 @@ def archive(h,data,web):
     finally:backup.GATE.release()
 
 
+def range_inputs(q):
+    from . import range_export
+    camera=q.get('camera');begin,end=range_export.interval(camera,q.get('begin'),q.get('end'))
+    data=playback({'camera':camera,'volume':'*','begin':math.floor(begin),'end':math.ceil(end)})
+    if data.get('offline'):raise state.Error('Some recording storage is offline. Restore it before exporting.')
+    def file_for(c):return recording_file(c['volume'],camera,day(int(c['at'])),c['file'])
+    return camera,begin,end,data['clips'],file_for
+
 def dispatch(h,web):
     u=urllib.parse.urlsplit(h.path)
     path=u.path
-    if h.role!='admin' and not (h.command=='GET' and ((h.role in ('operator','viewer') and path=='/api/eagle/regional') or
-                                  (h.role=='operator' and path in ('/api/eagle/status','/api/eagle/day','/api/eagle/clip','/api/eagle/frames','/api/eagle/event-clip')))):
+    if h.role!='admin' and not ((h.command=='GET' and ((h.role in ('operator','viewer') and path=='/api/eagle/regional') or
+                                  (h.role=='operator' and path in ('/api/eagle/status','/api/eagle/day','/api/eagle/clip','/api/eagle/frames','/api/eagle/event-clip','/api/eagle/export-range-plan','/api/eagle/export-range-download')))) or
+                                  (h.role=='operator' and h.command=='POST' and path=='/api/eagle/export-range')):
         return h.reply({'error':'Administrator required.'},403)
     try:
         webssh.origin(h,required=h.command=='POST')
@@ -507,6 +516,18 @@ def dispatch(h,web):
             if path=='/api/eagle/frames':
                 if not isinstance(h.connection,ssl.SSLSocket):return h.reply({'error':'Use HTTPS.'},403)
                 return h.reply(frame_positions(q))
+            if path=='/api/eagle/export-range-plan':
+                if not isinstance(h.connection,ssl.SSLSocket):return h.reply({'error':'Use HTTPS.'},403)
+                from . import range_export
+                camera,begin,end,clips,file_for=range_inputs(q)
+                if not range_export._GATE.acquire(blocking=False):raise state.Error('Another export is running.')
+                try:
+                    with range_export.selected(camera,begin,end,clips,file_for) as (_,summary):return h.reply(summary)
+                finally:range_export._GATE.release()
+            if path=='/api/eagle/export-range-download':
+                if not isinstance(h.connection,ssl.SSLSocket):return h.reply({'error':'Use HTTPS.'},403)
+                from . import range_export
+                return range_export.download(h,q.get('token',''))
             if path=='/api/eagle/clip':return send_clip(h,q)
             if path=='/api/eagle/event-clip':
                 return h.reply({'error':'Short clips were removed. Open the original recording at the event timestamp.'},410)
@@ -517,6 +538,13 @@ def dispatch(h,web):
             if not 0<n<=(12*1024*1024 if path=='/api/eagle/backup' else 128*1024 if path=='/api/eagle/alarm-settings' else 16384):raise state.Error('Invalid request size.')
             data=json.loads(h.rfile.read(n))
             if not isinstance(data,dict):raise state.Error('Invalid request.')
+            if path=='/api/eagle/export-range':
+                if not isinstance(h.connection,ssl.SSLSocket):return h.reply({'error':'Use HTTPS.'},403)
+                if not h.web_identity or h.web_identity!=webssh.identity(h.user,web.users().get(h.user)):
+                    return h.reply({'error':'Sign in again.'},403)
+                from . import range_export
+                camera,begin,end,clips,file_for=range_inputs(data)
+                return h.reply(range_export.prepare(h.user,camera,begin,end,data.get('mode'),clips,file_for,data.get('acceptedGap',0),data.get('acceptedLoss',0)))
             if path=='/api/eagle/nas-shares':
                 try:return h.reply(nas.shares(data))
                 except ValueError as e:return h.reply({'error':str(e)},400)
