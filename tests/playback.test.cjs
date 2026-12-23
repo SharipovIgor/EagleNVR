@@ -206,7 +206,7 @@ test('clicking a cached camera preserves day zoom and avoids a second archive re
   searchId:1,lastPlaybackLoadOk:true,coverageCache:new Map([['cam2',fresh]]),query:{camera:'cam1',volume:'*'},currentCoverage:oldData,
   viewStart:120,viewEnd:240,dayStart:100,dayEnd:1000,cursor:140,clips:oldData.clips,events:[],archiveClipAt:()=>-1,
   mark(){},compareChoices(){},clearVideo(){},recordingLookup:()=>()=>0,api:async()=>{requests++;throw Error('unexpected second request')},
-  zoom(){zoomCount++},timeline(){},jump(at){seekAt=at},listing(){},loadCoverage(){}};
+  zoom(){zoomCount++},timeline(){},jump(at){seekAt=at},listing(){},loadCoverage(){},fitPlaybackHeight(){}};
  const search=vm.runInNewContext(source.slice(a,b)+';search;',ctx);
  await search(null,150,true);
  assert.equal(requests,0);assert.equal(zoomCount,0);assert.equal(ctx.viewStart,120);assert.equal(ctx.viewEnd,240);
@@ -260,4 +260,15 @@ test('each comparison camera exposes its own AI event marks above recording path
  assert.equal(timeline[2].children[1].attrs.d,'M960 0V13');
  assert.equal(timeline[0].children[1].attrs['stroke-width'],'2.5');
  assert.equal(timeline[0].children[1].attrs['vector-effect'],'non-scaling-stroke');
+});
+
+
+test('desktop player height budget preserves all camera lanes in the viewport',()=>{
+ const a=source.indexOf('  function playbackVisibleHeight('),b=source.indexOf('  function fitPlaybackHeight(',a);
+ const fit=vm.runInNewContext(source.slice(a,b)+';playbackVisibleHeight;');
+ assert.equal(fit(900,180,100,100,15,40),465);
+ assert.equal(fit(768,180,100,100,15,40),333);
+ assert.equal(fit(768,180,100,148,15,40),285);
+ assert.equal(fit(500,180,100,200,15,40),150);
+ assert.match(source,/new ResizeObserver\(fitPlaybackHeight\)/);
 });

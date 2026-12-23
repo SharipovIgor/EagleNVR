@@ -1177,3 +1177,7 @@ tr[data-table-filter-hidden=true]{display:none!important}
 .pb-camera-checks{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;margin-bottom:5px;min-height:20px}
 .pb-camera-checks label{display:inline-flex;align-items:center;gap:4px;font-size:11px;white-space:nowrap;cursor:pointer}
 .pb-camera-checks input[type=checkbox]{width:13px;height:13px;margin:0;min-width:13px;min-height:13px;accent-color:var(--accent)}
+
+/* Avoid the browser jumping to growing camera rows and keep the video in view. */
+#page-playback{overflow-anchor:none}
+#page-playback .pb-timeline-panel{overflow-anchor:none}
