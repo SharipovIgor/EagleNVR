@@ -1217,3 +1217,6 @@ body[data-screen=playback] .workspace{padding-block:10px 12px}
 #page-playback .pb-grid{gap:10px}
 #page-playback .pb-timeline-panel{padding-top:6px}
 @media(max-width:760px){#page-playback .date-nav,#page-playback .date-field,#page-playback .date-nav>button,#page-playback .date-field button,#page-playback .date-field input[type=date]{min-height:32px}#page-playback .date-field input[type=date]{height:32px}}
+
+/* Leave a small symmetrical inset around the Playback shuttle. */
+#page-playback #pbSpeedControls{padding-inline:14px}
