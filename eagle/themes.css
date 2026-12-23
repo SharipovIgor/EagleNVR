@@ -252,3 +252,15 @@ html[data-theme=liquid]{
 :root[data-theme=liquid] #userMenu #manageAccounts:not([hidden]){background:#294968;color:white}
 :root[data-theme=liquid] #userMenu #manageAccounts:not([hidden]):hover{background:#345a7b}
 :root[data-theme=liquid] #userMenu #manageAccounts svg{color:#a6edf3}
+
+/* AI Events match the flat, selected-or-hovered row treatment in Playback. */
+:root[data-theme=liquid] #page-events #evRows tr{
+ background:transparent!important;border-radius:0;box-shadow:none;color:var(--text)
+}
+:root[data-theme=liquid] #page-events #evRows tr>td{
+ background:transparent;border-radius:0;box-shadow:none;border-bottom:1px solid var(--line)
+}
+:root[data-theme=liquid] #page-events #evRows tr:is(:hover,.selected){
+ background:var(--theme-hover,#eaf2ff)!important;color:var(--text)!important
+}
+:root[data-theme=liquid] #page-events #evRows a{color:inherit;text-decoration:none}
