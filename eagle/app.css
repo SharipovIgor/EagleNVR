@@ -1285,3 +1285,13 @@ body[data-screen=playback] .workspace{padding-block:10px 12px}
  #page-events .ev-preview .pb-shuttle-bar .player-keyboard-hint{grid-column:2;grid-row:1}
  #page-events #evSpeedState{grid-column:3;grid-row:1}
 }
+
+/* Recording and event lists are flat rows, not individually styled buttons.
+   The active record uses exactly the same fill as a hovered record. */
+#page-playback #pbItems button{
+ appearance:none;background:transparent!important;border:0!important;border-bottom:1px solid var(--line)!important;
+ border-radius:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+ color:var(--text)!important;text-align:left;cursor:pointer
+}
+#page-playback #pbItems button:is(:hover,.selected){background:var(--theme-hover,#eaf2ff)!important;color:var(--text)!important}
+#page-playback #pbItems button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
