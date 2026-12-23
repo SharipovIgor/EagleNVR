@@ -498,12 +498,12 @@ function swapMonitorSlots(from,to){
 }
 function clearMonitorDrag(){
   if(monitorDrag){tiles.get(monitorDrag.from)?.el.classList.remove('monitor-dragging');tiles.get(monitorDrag.target)?.el.classList.remove('monitor-drop')}
-  monitorDrag=null;
+  monitorDrag=null;document.body.classList.remove('monitor-reordering');
 }
 function moveMonitorDrag(event){
   const drag=monitorDrag;if(!drag||event.pointerId!==drag.id||zoomed)return;
   if(!drag.started&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<7)return;
-  if(!drag.started){drag.started=true;tiles.get(drag.from)?.el.classList.add('monitor-dragging');try{grid.setPointerCapture(event.pointerId)}catch{}}
+  if(!drag.started){drag.started=true;document.body.classList.add('monitor-reordering');tiles.get(drag.from)?.el.classList.add('monitor-dragging');try{grid.setPointerCapture(event.pointerId)}catch{}}
   if(event.cancelable)event.preventDefault();
   const hit=document.elementFromPoint(event.clientX,event.clientY)?.closest('#videoGrid .tile:not(.empty)'),name=hit?.dataset.channel;
   const target=name&&name!==drag.from&&tiles.has(name)?name:null;

@@ -1069,3 +1069,11 @@ tr[data-table-filter-hidden=true]{display:none!important}
 #videoGrid .tile:is(:hover,:focus-within) .tile-actions button,#videoGrid .tile-actions button.audible{opacity:1;visibility:visible;pointer-events:auto}
 @media(hover:none) and (pointer:coarse){#videoGrid .tile.focused .tile-actions button{opacity:1;visibility:visible;pointer-events:auto}}
 @media(prefers-reduced-motion:reduce){#videoGrid .tile-actions button{transition:none}}
+
+/* One drag cursor throughout the wall, including the destination tile. */
+@media(hover:hover) and (pointer:fine){
+ #videoGrid:not(.zoomed) .tile:not(.empty){cursor:grab}
+ #videoGrid.zoomed .tile:not(.empty){cursor:default}
+ #videoGrid .tile button{cursor:pointer}
+ body.monitor-reordering,body.monitor-reordering *{cursor:grabbing!important}
+}

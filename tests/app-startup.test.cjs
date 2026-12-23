@@ -307,3 +307,10 @@ test('Monitor hides tile buttons until hover, focus or touch selection; active a
  assert.match(css,/\.tile\.focused \.tile-actions button\{opacity:1/);
  assert.match(css,/button\.audible\{opacity:1;visibility:visible;pointer-events:auto\}/);
 });
+
+test('Monitor drag cursor is shared across destination tiles and cleared on release',()=>{
+ const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.match(css,/body\.monitor-reordering,body\.monitor-reordering \*\{cursor:grabbing!important\}/);
+ assert.match(html,/document\.body\.classList\.add\('monitor-reordering'\)/);
+ assert.match(html,/document\.body\.classList\.remove\('monitor-reordering'\)/);
+});
