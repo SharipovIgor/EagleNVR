@@ -249,7 +249,7 @@ const EagleWorkspaces=(()=>{
    if(tourPrefsKey!==key){tourPrefsKey=key;tourPrefs=null;try{const p=JSON.parse(localStorage.getItem(key));if(validTourPrefs(p))tourPrefs=p}catch{}}
    return tourPrefs;
  }
- function validTourPrefs(p){return !!p&&[1,4,16,64].includes(p.size)&&Number.isFinite(p.dwellSeconds)&&p.dwellSeconds>=5&&p.dwellSeconds<=120&&Array.isArray(p.cameras)&&p.cameras.length<=256&&p.cameras.every(n=>typeof n==='string'&&n.length>0&&n.length<=128)}
+ function validTourPrefs(p){return !!p&&[1,4,6,16,64].includes(p.size)&&Number.isFinite(p.dwellSeconds)&&p.dwellSeconds>=5&&p.dwellSeconds<=120&&Array.isArray(p.cameras)&&p.cameras.length<=256&&p.cameras.every(n=>typeof n==='string'&&n.length>0&&n.length<=128)}
  function persistTourPrefs(p){loadTourPrefs();if(!validTourPrefs(p))return false;tourPrefs={...p,cameras:[...new Set(p.cameras)]};try{localStorage.setItem(tourPrefsKey,JSON.stringify(tourPrefs))}catch{}return true}
  function startTour(msg){
    const eligible=visibleCameras(), prefs=loadTourPrefs()||{cameras:chosenNames().length?chosenNames():eligible,size:1,dwellSeconds:15};
@@ -276,14 +276,14 @@ const EagleWorkspaces=(()=>{
    refresh();c.append(grid);return c;
  }
  function display(){const s=$('page-display');s.querySelectorAll('.pro-columns').forEach(x=>x.remove());const col=make('div','','pro-columns'), c=card((globalThis.EagleI18n?.t('Automatic tour')??'Automatic tour'),'Cycle through selected cameras in one visible Monitor layout. No additional streams.'), a=card((globalThis.EagleI18n?.t('Monitor layout')??'Monitor layout'),'Select a layout and open your live view.');
-   const size=select([['1','One camera'],['4','2 × 2 · 4 cameras'],['16','4 × 4 · 16 cameras'],['64','8 × 8 · 64 cameras']]), seconds=input('number',15,5,120);
+   const size=select([['1','One camera'],['4','2 × 2 · 4 cameras'],['6','1 large + 5 small cameras'],['16','4 × 4 · 16 cameras'],['64','8 × 8 · 64 cameras']]), seconds=input('number',15,5,120);
    const prefs=loadTourPrefs();if(prefs){size.value=String(prefs.size);seconds.value=String(prefs.dwellSeconds)}
    const pick=make('div','','pro-list');for(const n of visibleCameras()){const cb=check(!prefs||prefs.cameras.includes(n));cb.value=n;pick.append(row(channelName(n),cb))}
    const msg=make('p','','pro-status');
    const saveTourPrefs=()=>persistTourPrefs({cameras:[...pick.querySelectorAll('input:checked')].map(x=>x.value),size:Number(size.value),dwellSeconds:Number(seconds.value)});
    size.onchange=saveTourPrefs;seconds.onchange=saveTourPrefs;pick.addEventListener('change',saveTourPrefs);
    c.append(row('Cameras per view',size),row('Dwell (seconds)',seconds),pick,button('Start tour',()=>{if(!saveTourPrefs())return stateStatus(msg,'Enter 5–120 seconds.',true);startTour(msg)},'primary'),msg);
-   for(const [v,l] of [['auto','Automatic'],['4','2 × 2 · 4 cameras'],['16','4 × 4 · 16 cameras'],['64','8 × 8 · 64 cameras']])a.append(row(l,button('Open Monitor',()=>{showPage('live');document.querySelector('[data-layout="'+v+'"]')?.click()})));
+   for(const [v,l] of [['auto','Automatic'],['4','2 × 2 · 4 cameras'],['6','1 large + 5 small cameras'],['16','4 × 4 · 16 cameras'],['64','8 × 8 · 64 cameras']])a.append(row(l,button('Open Monitor',()=>{showPage('live');document.querySelector('[data-layout="'+v+'"]')?.click()})));
    col.append(appearance(),c,a);s.append(col)
  }
  function audioPage(){

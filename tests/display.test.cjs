@@ -109,3 +109,14 @@ test("sound preview plays every explicit click, even when disabled; chosen tone 
  audio.set({alarmTone:"invalid"});assert.equal(audio.settings.alarmTone,"double");
  audio.set({volume:0});assert.equal(await audio.previewAlarm(),false);
 });
+
+test("1+5 tour uses six cameras per view, advances and restores", () => {
+  const clock=new Clock(), pages=[], restored=[];
+  const original={layout:"4",cameras:["a","b"]};
+  const tour=new Tour({apply:p=>pages.push(p),restore:p=>restored.push(p),clock,document:doc()});
+  tour.start({cameras:[1,2,3,4,5,6,7],size:6,dwellSeconds:15,current:original});
+  assert.deepEqual(pages[0].cameras,[1,2,3,4,5,6]);
+  clock.tick(15000); assert.deepEqual(pages[1].cameras,[7]); assert.equal(pages[1].size,6);
+  clock.tick(15000); assert.deepEqual(pages[2].cameras,[1,2,3,4,5,6]);
+  tour.stop(); assert.deepEqual(restored,[original]); assert.equal(clock.pending.size,0);
+});

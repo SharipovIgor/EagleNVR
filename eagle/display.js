@@ -28,7 +28,7 @@
     start({cameras, size = 1, dwellSeconds = 10, layout = null, current = null} = {}) {
       // Eligibility is provided by the caller and refreshed on configuration change.
       if (!Array.isArray(cameras)) throw new TypeError("Tour requires a list of enabled camera IDs");
-      if (![1, 4, 9, 16, 64].includes(size)) throw new RangeError("Unsupported tour layout");
+      if (![1, 4, 6, 9, 16, 64].includes(size)) throw new RangeError("Unsupported tour layout");
       const ids = [...new Set(cameras.filter(x => (typeof x === "string" && x.length > 0) ||
         (typeof x === "number" && Number.isInteger(x))))];
       if (!ids.length) throw new RangeError("No enabled cameras");

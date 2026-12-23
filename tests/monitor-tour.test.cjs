@@ -21,3 +21,27 @@ vm.runInContext(fs.readFileSync('eagle/workspaces.js','utf8').replace('const Eag
 ctx.W2.enter('live');const reloaded=byId.proTourStop;reloaded.onclick();assert.deepEqual([...ctx.checked],['b']);assert.equal(ctx.live,'auto');assert.equal(ctx.layout,'4');
 reloaded.onclick();assert.equal(ctx.live,'');assert.equal(ctx.layout,'auto');assert.deepEqual([...ctx.checked],['a','b']);assert.equal(timers.size,0);
 console.log('Saved user settings reload, paused filtering and stopped preview restore: PASS');
+
+// Exercise both actual Display controls, then restore the saved 1+5 tour.
+const displayPage=new El();displayPage.id='page-display';
+const descendants=el=>el.children.flatMap(x=>[x,...descendants(x)]);
+El.prototype.querySelectorAll=function(selector){if(selector==='.pro-columns')return [];if(selector==='input:checked')return descendants(this).filter(x=>x.type==='checkbox'&&x.checked);return []};
+ctx.EagleThemes={options:[],getChoice:()=>''};
+ctx.channelName=n=>n;
+let saved, opened;
+ctx.localStorage={getItem(){return JSON.stringify({cameras:['a','b'],size:6,dwellSeconds:21})},setItem(k,v){saved=JSON.parse(v)}};
+ctx.showPage=p=>{ctx.page=p};
+doc.querySelector=s=>({click(){opened=s}});
+vm.runInContext(fs.readFileSync('eagle/workspaces.js','utf8').replace('const EagleWorkspaces=','const LayoutWorkspace=')+'\nglobalThis.W3=LayoutWorkspace;',ctx);
+ctx.W3.enter('display');
+const all=descendants(displayPage);
+const select6=all.find(e=>e.children.some(x=>x.value==='6'&&x.textContent==='1 large + 5 small cameras')&&e.onchange);
+assert.ok(select6);assert.equal(select6.value,'6');
+select6.onchange();assert.equal(saved.size,6);
+const layout6=all.find(e=>e.children.some(x=>x.textContent==='1 large + 5 small cameras')&&e.children.some(x=>x.textContent==='Open Monitor'));
+assert.ok(layout6);layout6.children.find(x=>x.textContent==='Open Monitor').onclick();
+assert.equal(opened,'[data-layout="6"]');
+ctx.page='live';ctx.W3.enter('live');const b6=byId.proTourStop;b6.onclick();
+assert.equal(ctx.layout,'6');assert.deepEqual([...ctx.checked],['a','b']);assert.equal(timers.size,0);
+b6.onclick();assert.equal(ctx.layout,'auto');
+console.log('Display 1+5 settings, persistence, direct start and layout restore: PASS');
