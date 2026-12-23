@@ -239,3 +239,16 @@ html[data-theme=liquid]{
 @media(prefers-reduced-transparency:reduce){
  :root[data-theme=liquid] :is(button.e-tile,button.settings-tile,button.home-tile)::before{display:none}
 }
+
+/* The profile menu must stay legible over moving camera footage. */
+:root[data-theme=liquid] #userMenu{
+ background:linear-gradient(155deg,#2b4e70,#203b59)!important;
+ color:#f5f9ff;opacity:1;border-color:#a6edf36b;
+ box-shadow:inset 0 1px 0 #edfaff55,0 12px 30px #05193185;
+ -webkit-backdrop-filter:none!important;backdrop-filter:none!important
+}
+:root[data-theme=liquid] #userMenu :is(#menuRole,#accessNote){color:#e0edf7!important}
+:root[data-theme=liquid] #userMenu .identity{border-bottom-color:#d1e8ff3d}
+:root[data-theme=liquid] #userMenu #manageAccounts:not([hidden]){background:#294968;color:white}
+:root[data-theme=liquid] #userMenu #manageAccounts:not([hidden]):hover{background:#345a7b}
+:root[data-theme=liquid] #userMenu #manageAccounts svg{color:#a6edf3}
