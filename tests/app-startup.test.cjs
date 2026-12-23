@@ -333,7 +333,7 @@ test('Active drag maintains grabbing across a destination and releases on drop o
 });
 
 test('A selected camera can occupy the exact empty slot rather than being compacted',()=>{
- const a=html.indexOf('function resolveMonitorSlots('),b=html.indexOf('function saveMonitorPins(',a);
+ const a=html.indexOf('function resolveMonitorSlots('),b=html.indexOf('function monitorPositions(',a);
  const f=vm.runInNewContext(html.slice(a,b)+';resolveMonitorSlots');
  assert.deepEqual(Array.from(f(['cam1','cam2','cam3'],6,{cam1:0,cam2:1,cam3:5})),['cam1','cam2',null,null,null,'cam3']);
  assert.deepEqual(Array.from(f(['cam1','cam3'],6,{cam1:0,cam3:5})),['cam1',null,null,null,null,'cam3']);
@@ -348,4 +348,12 @@ test('1+5 is a manually chosen six-slot layout with one large tile and five fixe
  assert.match(css,/data-slot="0"\]\{grid-column:1\/span 2;grid-row:1\/span 2\}/);
  const f=vm.runInNewContext(html.slice(html.indexOf('function gridCapacity('),html.indexOf('function updatePager('))+';gridCapacity',{layout:'6'});
  assert.equal(f(4),6);assert.equal(f(9),6);
+});
+
+test('Move an already-open camera to an empty slot leaving the former slot empty',()=>{
+ const ctx=vm.createContext({monitorPins:{},monitorSlotScope:'16:16',monitorSlotStart:0,monitorSlotCapacity:16,monitorOrderKey:'',zoomed:'',cameras:{cam1:1,cam2:2},stats:{},checked:new Set(['cam1','cam2']),chosenNames:()=>['cam1','cam2'],monitorNames:()=>['cam1','cam2'],closeMonitorPicker(){},buildGrid(){},selectionChanged(){}});
+ const code=html.slice(html.indexOf('function resolveMonitorSlots('),html.indexOf('function closeMonitorPicker('));
+ const f=vm.runInContext(code+';({monitorPositions,moveMonitorCamera})',ctx);
+ f.moveMonitorCamera('cam1',8,'16:16');const positions=f.monitorPositions(['cam1','cam2'],16,'16:16');
+ assert.equal(positions[0],null);assert.equal(positions[1],'cam2');assert.equal(positions[8],'cam1');assert.equal(positions.filter(x=>x==='cam1').length,1);
 });
