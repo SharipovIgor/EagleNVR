@@ -363,12 +363,12 @@ test('Recording policy status distinguishes disabled, off, armed, and waiting',(
  const status=vm.runInNewContext(src.slice(from,to)+';recordingPolicyStatus');
  const cfg={record:['cam1','cam2','cam3','cam4'],paused:['cam3'],recording_modes:{cam2:'motion',cam4:'ai'}};
  const live={online:true,armed:['cam1'],published:['cam1']};
- assert.equal(status('cam1',cfg,live).text,'Armed · video available');
+ assert.equal(status('cam1',cfg,live).text,'Video available');
  assert.equal(status('cam2',cfg,live).text,'Waiting for motion');
  assert.equal(status('cam3',cfg,live).text,'Disabled');
  assert.equal(status('cam4',cfg,live).text,'Waiting for AI event');
  assert.equal(status('cam5',cfg,live).text,'Off');
- assert.equal(status('cam1',cfg,{online:true,armed:['cam1'],published:[]}).text,'Armed · waiting for video');
+ assert.equal(status('cam1',cfg,{online:true,armed:['cam1'],published:[]}).text,'Waiting for video');
  assert.match(src,/record-policy-list/);assert.match(src,/channelConfig\[name\]=\{mode,sensitivity,scheduleValue/);
  assert.doesNotMatch(src,/eagle\.recording\.camera/);
 });

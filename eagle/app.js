@@ -266,7 +266,7 @@ const Eagle=(()=>{
     if(!(cfg.record||[]).includes(name))return {text:'Off',kind:'off'};
     if(!live.online)return {text:'Service offline',kind:'warning'};
     if(live.storage_error)return {text:'Storage unavailable',kind:'warning'};
-    if((live.armed||[]).includes(name))return (live.published||[]).includes(name)?{text:'Armed · video available',kind:'ok'}:{text:'Armed · waiting for video',kind:'warning'};
+    if((live.armed||[]).includes(name))return (live.published||[]).includes(name)?{text:'Video available',kind:'ok'}:{text:'Waiting for video',kind:'warning'};
     const mode=cfg.recording_modes?.[name]||'continuous';
     return {text:mode==='motion'?'Waiting for motion':mode==='ai'?'Waiting for AI event':mode==='schedule'?'Outside schedule':'Not armed',kind:'idle'};
   }
@@ -441,7 +441,7 @@ const Eagle=(()=>{
       const options=[['Continuous','continuous'],['Weekly schedule','schedule'],['Motion','motion'],['AI event','ai']];
       for(const [label,v] of options)mode.add(new Option(label,v));
       mode.value=cfg.recording_modes?.[name]||'continuous';mode.setAttribute('aria-label',name+' Recording mode');modeLabel.append(mode);
-      const statusCell=node('div','','record-policy-state'),state=recordingPolicyStatus(name,cfg,live),badge=node('span',state.text,'record-policy-status');badge.dataset.kind=state.kind;statusCell.append(node('small','Recorder status (last snapshot)'),badge);
+      const statusCell=node('div','','record-policy-state'),state=recordingPolicyStatus(name,cfg,live),badge=node('span',state.text,'record-policy-status');badge.dataset.kind=state.kind;statusCell.append(node('small','Recorder status'),badge);
       const sensitivityLabel=node('label','Motion sensitivity (%)'),sensitivity=node('input');
       sensitivity.type='number';sensitivity.min='1';sensitivity.max='100';sensitivity.step='1';sensitivity.value=cfg.motion_sensitivity_by_camera?.[name]??'';
       sensitivity.placeholder='General: '+(cfg.motion_sensitivity||50)+'%';sensitivity.setAttribute('aria-label',name+' Motion sensitivity');
