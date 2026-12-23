@@ -10,7 +10,7 @@ import time
 import secrets
 import sqlite3
 import credentials as db
-from . import state,diagnostics,identities,coral,trajectory
+from . import state,diagnostics,identities,coral,trajectory,motion_roi
 from .transport import local_url
 from .video_decode import vaapi_args,frame_format,frame_bytes,motion_grid,rgb_bytes
 from .signal_health import TamperGate
@@ -75,7 +75,7 @@ class ObjectTracker:
         self.tracks={}
         self.observed={}
         self.serial=0
-    def update(self,cam,objects,now,frame=None):
+    def update(self,cam,objects,now,frame=None,require_vehicle_motion=False):
         tracks=self.tracks.setdefault(cam,{})
         for k,t in list(tracks.items()):
             if now-t['seen']>30:
@@ -105,15 +105,38 @@ class ObjectTracker:
                             continue
                     elif not self.similar(t['patch'],patch):
                         continue
-                candidates.append((overlap(e['box'],t['box']),k))
+                score=overlap(e['box'],t['box'])
+                if require_vehicle_motion and e['label'] in motion_roi.VEHICLES and score<.25:
+                    score=max(score,motion_roi.follow_score(t,e,now))
+                candidates.append((score,k))
             score,k=max(candidates,default=(0,None))
             if score<.25:
                 self.serial+=1;k=self.serial
-                new.append(dict(e,track_id=k))
-            previous_binding=tracks.get(k,{}).get('trajectory')
-            tracks[k]=dict(e,seen=now,patch=patch,changed=0)
+            previous_track=tracks.get(k,{})
+            previous_binding=previous_track.get('trajectory')
+            clean={key:value for key,value in e.items() if not key.startswith('_')}
+            emitted=previous_track.get('event_emitted',False)
+            anchor=previous_track.get('stationary_anchor',clean['box'])
+            gated=require_vehicle_motion and e['label'] in motion_roi.VEHICLES
+            if not gated:confirmed=True
+            elif not previous_track:
+                confirmed=bool(e.get('_motion_verified'))
+            else:
+                # A detected parked car can receive motion evidence from a
+                # passing vehicle or headlight reflection. It only becomes
+                # a new event if its own geometry leaves the stationary anchor.
+                confirmed=bool(e.get('_local_motion') and motion_roi.movement({'box':anchor},e))
+            if confirmed and not emitted:
+                new.append(dict(clean,track_id=k));emitted=True
+            motion_seen=bool(e.get('_motion_verified') and (confirmed or emitted))
+            vx=previous_track.get('vx',0.)
+            if motion_seen and previous_track.get('motion_seen') and now>previous_track['seen']:
+                oldx=motion_roi.center(previous_track['box'])[1];newx=motion_roi.center(clean['box'])[1]
+                vx=(newx-oldx)/(now-previous_track['seen'])
+            tracks[k]=dict(clean,seen=now,patch=patch,changed=0,event_emitted=emitted,
+                           stationary_anchor=anchor,motion_seen=motion_seen,vx=vx)
             if previous_binding is not None:tracks[k]['trajectory']=previous_binding
-            observed.append(dict(e,track_id=k))
+            observed.append(dict(clean,track_id=k))
             used.add(k)
         self.observed[cam]=observed
         return new
@@ -143,9 +166,9 @@ def log_event(volume,cam,event,now):
     return True
 
 
-def motion_score(np,buffer,previous,sensitivity,included=None,fmt="rgb24"):
+def motion_score(np,buffer,previous,sensitivity,included=None,fmt="rgb24",width=300,height=300):
     # Sample a small grayscale grid; remove uniform exposure changes before thresholding.
-    frame=motion_grid(np,buffer,fmt)
+    frame=motion_grid(np,buffer,fmt,width,height)
     if previous is None:return frame,0
     changed=motion_delta(np,frame,previous,sensitivity,included)
     # Scale against the full image so a tiny unmasked region cannot dominate.
@@ -157,7 +180,10 @@ def run():
     semantic.start(log_event)
     cfg=state.policy()
     import numpy as np
-    fmt=frame_format();size=frame_bytes(fmt)
+    import cv2
+    cv2.setNumThreads(1)
+    fmt=frame_format();width,height=640,360;size=frame_bytes(fmt,width,height)
+    roi_budget=motion_roi.Budget()
     channels=state.worker_channels(cfg)
     detect=(set(cfg['detect'])|{c for c in cfg['record'] if state.mode(cfg,c)=='ai'})-set(cfg['paused'])
     motion={c for c in cfg['record'] if state.mode(cfg,c)=='motion' and c not in cfg['paused']}
@@ -166,11 +192,11 @@ def run():
     gates={c:MotionGate(cfg['event_hold']) for c in detect}
     tamper={c:TamperGate() for c in channels}
     masks={c:motion_mask(np,values) for c,values in cfg['motion_masks'].items() if values}
-    stats={'motion_frames':0,'idle_refreshes':0,'inferences':0,'inferences_skipped':0}
+    stats={'motion_frames':0,'idle_refreshes':0,'inferences':0,'inferences_skipped':0,'roi_inferences':0,'vehicle_observations':0,'vehicle_events':0}
     model,engine,engine_note=coral.select(cfg['engine'],Detector) if detect and labels else (None,'cpu','')
     pipes={};last={};recent={};next_try={};last_report=0
     gpu=vaapi_args();cpu_until={};using_gpu=set();received=set()
-    previous={};triggers={};boxes={};motion_counts={};tracker=ObjectTracker()
+    previous={};references={};triggers={};boxes={};motion_counts={};tracker=ObjectTracker()
     alarm_runtime=alarm_rules.Runtime()
     track_maintenance=trajectory.Maintenance()
     def event(cam,e,now):
@@ -203,7 +229,7 @@ def run():
                 next_try[cam]=time.time()
                 diagnostics.log(cam,'ai_decode_cpu_fallback','VAAPI did not produce frames','warning')
             using_gpu.discard(cam);received.discard(cam)
-            previous.pop(cam,None);motion_counts.pop(cam,None);boxes.pop(cam,None)
+            previous.pop(cam,None);references.pop(cam,None);motion_counts.pop(cam,None);boxes.pop(cam,None)
             tracker.observed.pop(cam,None);alarm_runtime.reset_camera(cam)
             if cam in gates:gates[cam]=MotionGate(cfg['event_hold'])
 
@@ -218,7 +244,7 @@ def run():
                         if hw:using_gpu.add(cam)
                         cmd=['ffmpeg','-nostdin','-loglevel','error','-rtsp_transport','tcp',
                              '-threads','1',*hw,'-i',local_url(cam+'_sub'),'-an','-filter_threads','1',
-                             '-vf','fps=1,scale=300:300','-pix_fmt',fmt,'-f','rawvideo','pipe:1']
+                             '-vf','fps=1,scale=640:360','-pix_fmt',fmt,'-f','rawvideo','pipe:1']
                         p=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
                         pipes[cam]=[p,bytearray(),now]
                         sel.register(p.stdout,selectors.EVENT_READ,cam)
@@ -236,7 +262,7 @@ def run():
                         received.add(cam)
                         before=previous.get(cam)
                         sensitivity=state.motion_sensitivity_for(cfg,cam)
-                        previous[cam],score=motion_score(np,buf,before,sensitivity,masks.get(cam),fmt)
+                        previous[cam],score=motion_score(np,buf,before,sensitivity,masks.get(cam),fmt,width,height)
                         change=tamper[cam].update(np,previous[cam],time.monotonic())
                         if change:
                             diagnostics.log(cam,change,'Possible lens occlusion or sudden darkness' if change=='lens_obstructed' else 'Normal image texture restored','warning' if change=='lens_obstructed' else 'info')
@@ -260,21 +286,31 @@ def run():
                                 continue
                             stats['inferences']+=1
                             if not active:stats['idle_refreshes']+=1
-                            rgb=rgb_bytes(np,buf,fmt)
-                            try:found=model.infer(rgb,labels,cfg['threshold'])
+                            frame=np.frombuffer(rgb_bytes(np,buf,fmt,width,height),dtype=np.uint8).reshape(height,width,3)
+                            if cam not in references or not moving:references[cam]=frame.copy()
+                            changed,regions=motion_roi.components(np,previous[cam],before,sensitivity,masks.get(cam))
+                            roi=motion_roi.choose_roi(regions,width,height) if moving else None
+                            roi_labels=[label for label in labels if label in motion_roi.VEHICLES or label=='pet']
+                            selected_roi=roi if roi is not None and roi_labels and roi_budget.allow(cam,time.monotonic()) else None
+                            def infer_scene(detector):
+                                if selected_roi is not None:stats['roi_inferences']+=1
+                                return motion_roi.detect_frame(np,detector,frame,changed,labels,cfg['threshold'],selected_roi,references.get(cam))
+                            try:found=infer_scene(model)
                             except (OSError,RuntimeError):
                                 if cfg['engine']!='auto' or engine=='cpu':raise
                                 previous_engine=engine
                                 model,engine=Detector('cpu'),'cpu'
                                 engine_note='Fallback to CPU: '+previous_engine+' became unavailable'
                                 diagnostics.log(cam,'ai_backend_fallback',engine_note,'warning')
-                                found=model.infer(rgb,labels,cfg['threshold'])
-                            shown=[e for e in found if e['label'] in visible]
+                                found=infer_scene(model)
+                            stats['vehicle_observations']+=sum(e['label'] in motion_roi.VEHICLES for e in found)
+                            shown=[{k:v for k,v in e.items() if not k.startswith('_')} for e in found if e['label'] in visible]
                             boxes[cam]=dict(at=now,objects=shown)
                             # Archive-only enrichment cannot arm recording retrospectively.
                             if shown or (state.mode(cfg,cam)=='ai' and enrichment_labels(kinds,found)):
                                 observe(cam,now)
-                            tracked=tracker.update(cam,found,now,np.frombuffer(rgb,dtype=np.uint8).reshape(300,300,3))
+                            tracked=tracker.update(cam,found,now,frame,require_vehicle_motion=True)
+                            stats['vehicle_events']+=sum(e['label'] in motion_roi.VEHICLES for e in tracked)
                             new=[e for e in tracked if e['label'] in visible]
                             for e in tracked:
                                 eligible=bool(enrichment_labels(kinds,[e])) and deferred.accepts(cfg,cam,now)
