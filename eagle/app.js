@@ -383,14 +383,10 @@ const Eagle=(()=>{
     }
     el('recChannels').replaceChildren();
     const channelConfig={},maskConfig={},registered=names();
-    let policyBody=null;
+    const policyBody=node('div','','record-policy-list');
+    let closePolicy=null;
     if(!ai&&registered.length){
-      const wrap=node('div','','record-policy-scroll'),table=node('table','','pro-table record-policy-table'),head=node('thead'),header=node('tr');
-      for(const title of ['Camera','Record','Recording mode','Schedule','Status']){
-        const th=node('th',title);th.scope='col';header.append(th);
-      }
-      head.append(header);policyBody=node('tbody');table.append(head,policyBody);wrap.append(table);el('recChannels').append(wrap);
-      const note=node('p','Status shows the last recorder snapshot. Changes take effect only after Save settings.','e-note record-policy-note');el('recChannels').append(note);
+      el('recChannels').append(policyBody,node('p','Changes take effect only after Save settings.','e-note record-policy-note'));
     }
     for(const name of registered){
       if(ai){
@@ -399,16 +395,20 @@ const Eagle=(()=>{
         box.value=name;box.name='detect';box.setAttribute('aria-label',name+' AI detection');
         row.append(switches);maskConfig[name]=motionEditor(name,cfg.motion_masks?.[name]);row.append(maskConfig[name].element);el('recChannels').append(row);continue;
       }
-      const row=node('tr'),cell=title=>{const c=node('td');c.dataset.label=title;row.append(c);return c};
-      const cameraCell=cell('Camera');cameraCell.append(node('strong',channelName(name)));
-      const recordCell=cell('Record'),box=toggle(recordCell,'',cfg.record.includes(name));box.value=name;box.name='record';box.setAttribute('aria-label',name+' Record');
-      const modeCell=cell('Recording mode'),mode=node('select');
-      for(const [label,v] of [['Continuous','continuous'],['Weekly schedule','schedule'],['Motion','motion'],['AI event','ai']])mode.add(new Option(label,v));
-      mode.value=cfg.recording_modes?.[name]||'continuous';mode.setAttribute('aria-label',name+' Recording mode');modeCell.append(mode);
-      const scheduleCell=cell('Schedule'),edit=node('button','Edit schedule');edit.type='button';edit.setAttribute('aria-label','Edit weekly schedule for '+channelName(name));edit.setAttribute('aria-expanded','false');scheduleCell.append(edit);
-      const statusCell=cell('Status'),state=recordingPolicyStatus(name,cfg,live),badge=node('span',state.text,'record-policy-status');badge.dataset.kind=state.kind;statusCell.append(badge);
-      const detail=node('tr','','record-policy-detail'),detailCell=node('td'),schedule=node('div','','record-schedule');
-      detail.hidden=true;detailCell.colSpan=5;detailCell.append(schedule);detail.append(detailCell);
+      const card=node('div','','record-policy-card'),row=node('div','','record-policy-row');
+      const expand=node('button','','record-policy-expand'),title=node('strong',channelName(name)),summary=node('span','','record-policy-mode'),chevron=node('span','','record-policy-chevron');
+      expand.type='button';expand.setAttribute('aria-expanded','false');chevron.setAttribute('aria-hidden','true');
+      expand.append(title,summary,chevron);
+      const recordCell=node('div','','record-policy-switch'),box=toggle(recordCell,'Record',cfg.record.includes(name));box.value=name;box.name='record';box.setAttribute('aria-label',name+' Record');
+      row.append(expand,recordCell);
+      const detail=node('div','','record-policy-detail'),fields=node('div','','record-policy-fields'),modeLabel=node('label','Recording mode'),mode=node('select');
+      detail.id='record-policy-'+name;detail.hidden=true;expand.setAttribute('aria-controls',detail.id);
+      const options=[['Continuous','continuous'],['Weekly schedule','schedule'],['Motion','motion'],['AI event','ai']];
+      for(const [label,v] of options)mode.add(new Option(label,v));
+      mode.value=cfg.recording_modes?.[name]||'continuous';mode.setAttribute('aria-label',name+' Recording mode');modeLabel.append(mode);
+      const statusCell=node('div','','record-policy-state'),state=recordingPolicyStatus(name,cfg,live),badge=node('span',state.text,'record-policy-status');badge.dataset.kind=state.kind;statusCell.append(node('small','Recorder status (last snapshot)'),badge);
+      const schedule=node('div','','record-schedule');schedule.hidden=true;fields.append(modeLabel,statusCell);detail.append(fields,schedule);
+      card.append(row,detail);
       const original=cfg.schedules?.[name]||Array(7).fill('1'.repeat(24));
       const pattern=original.map(r=>r.length===24?[...r].map(x=>x.repeat(4)).join(''):r);let cells=null;
       // Build only the schedule the operator opens; unopened schedules remain unchanged.
@@ -424,11 +424,17 @@ const Eagle=(()=>{
         const all=node('button','All hours'),clear=node('button',(globalThis.EagleI18n?.t('Clear')??'Clear'));all.type=clear.type='button';all.onclick=()=>cells.flat().forEach(b=>b.checked=true);clear.onclick=()=>cells.flat().forEach(b=>b.checked=false);
         const bar=node('div','','bar');bar.append(all,clear);schedule.append(bar,grid);
       };
-      const closeSchedule=()=>{detail.hidden=true;edit.textContent='Edit schedule';edit.setAttribute('aria-expanded','false')};
-      edit.disabled=mode.value!=='schedule';
-      edit.onclick=()=>{if(!detail.hidden){closeSchedule();return}buildSchedule();detail.hidden=false;edit.textContent='Close schedule';edit.setAttribute('aria-expanded','true')};
-      mode.onchange=()=>{edit.disabled=mode.value!=='schedule';if(edit.disabled)closeSchedule()};
-      policyBody.append(row,detail);
+      const updateMode=()=>{
+        summary.textContent=options.find(([,v])=>v===mode.value)?.[0]||'Continuous';
+        const show=!detail.hidden&&mode.value==='schedule';schedule.hidden=!show;if(show)buildSchedule();
+      };
+      const close=()=>{detail.hidden=true;expand.setAttribute('aria-expanded','false');updateMode();if(closePolicy===close)closePolicy=null};
+      expand.onclick=()=>{
+        if(!detail.hidden){close();return}
+        closePolicy?.();closePolicy=close;detail.hidden=false;expand.setAttribute('aria-expanded','true');updateMode();
+      };
+      mode.onchange=updateMode;updateMode();
+      policyBody.append(card);
       channelConfig[name]={mode,scheduleValue:()=>cells?cells.map(row=>row.map(box=>box.checked?'1':'0').join('')):original.slice()};
     }
     if(!names().length)el('recChannels').append(node('p','Register cameras in Device Manager first.'));
