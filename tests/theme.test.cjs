@@ -9,7 +9,7 @@ test('dark, light and Liquid Glass persist as browser preference',()=>{
  const x=fixture();theme.init({document:x.doc,storage:x.storage,media:x.media});
  assert.equal(x.doc.documentElement.dataset.theme,'light');
  assert.equal(theme.setChoice('liquid'),true);assert.equal(x.doc.documentElement.dataset.theme,'liquid');assert.equal(x.storage.getItem('eagle.appearance.v1'),'liquid');
- assert.equal(x.color(),'#223d5a');theme.setChoice('dark');assert.equal(x.doc.documentElement.dataset.theme,'dark');
+ assert.equal(x.color(),'#1d3c63');theme.setChoice('dark');assert.equal(x.doc.documentElement.dataset.theme,'dark');
  assert.equal(theme.init({document:x.doc,storage:x.storage,media:x.media}),'dark');
 });
 test('System follows device only while selected, invalid values do not change theme',()=>{
@@ -81,7 +81,7 @@ test('XBond-inspired Liquid Glass uses transparent blue material across navigati
 
 test('Blue frosted palette stays original while recording and other labels remain readable',()=>{
  const css=fs.readFileSync('eagle/themes.css','utf8');
- assert.match(css,/radial-gradient\(ellipse at 12% 12%,#30658d/);
+ assert.match(css,/radial-gradient\(ellipse at 12% 12%,#28629a/);
  assert.doesNotMatch(css,/--glass-action:/);
  assert.match(css,/#pbItems strong\{color:var\(--text\)!important\}/);
  assert.match(css,/\.e-tile>span,\.avatar\)\{[^}]*color:#b9ecff/);
@@ -97,7 +97,7 @@ test('Lighter optical glass palette preserves white text contrast against repres
  const rgb=s=>s.match(/../g).map(x=>parseInt(x,16));
  const L=c=>c.map(x=>{x=x/255;return x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4)}).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
  const composite=(bg,fg,alpha)=>bg.map((x,i)=>x*(1-alpha)+fg[i]*alpha);
- const bg=rgb('30658d'),glass=composite(bg,rgb('d8f3ff'),.12);
+ const bg=rgb('28629a'),glass=composite(bg,rgb('d8f3ff'),.12);
  assert.ok((L([255,255,255])+.05)/(L(glass)+.05)>=4.5);
  const content=composite(bg,rgb('e1f2ff'),.06);
  assert.ok((L(rgb('e3edf6'))+.05)/(L(content)+.05)>=4.5);
