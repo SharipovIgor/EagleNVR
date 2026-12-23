@@ -345,3 +345,13 @@ test('Playback selection follows recordings and chronological visible AI events 
   vm.runInContext('setPlaybackRow(null);byEvent=false;playbackRows=rows.slice(0,2);current=0;syncPlaybackRow(110)',c);assert.equal(rows[0].button.selected,true);
   vm.runInContext('current=1;syncPlaybackRow(200)',c);assert.equal(rows[0].button.selected,false);assert.equal(rows[1].button.selected,true);
 });
+
+test('diagnostic percentile and video counters handle reset without negative frame counts',()=>{
+  const from=source.indexOf('  function percentile(values,p)'),to=source.indexOf('  function videoQuality(v)',from);
+  const {percentile,qualityDelta}=vm.runInNewContext(source.slice(from,to)+';({percentile,qualityDelta});');
+  assert.equal(percentile([20,10,30,40],.5),20);
+  assert.equal(percentile([],.95),null);
+  assert.equal(qualityDelta({total:10,dropped:1},{total:20,dropped:3}).total,10);
+  assert.equal(qualityDelta({total:10,dropped:1},{total:20,dropped:3}).dropped,2);
+  assert.equal(qualityDelta({total:100,dropped:9},{total:2,dropped:0}).total,0);
+});
