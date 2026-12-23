@@ -263,14 +263,14 @@ test('each comparison camera exposes its own AI event marks above recording path
 });
 
 
-test('desktop timeline height is bounded independently of the player',()=>{
- const a=source.indexOf('  function playbackTimelineHeight('),b=source.indexOf('  function fitPlaybackTimeline(',a);
- const fit=vm.runInNewContext(source.slice(a,b)+';playbackTimelineHeight;');
- assert.equal(fit(900,720,40),140);
- assert.equal(fit(768,620,40),108);
- assert.equal(fit(500,480,40),90);
- assert.match(source,/new ResizeObserver\(fitPlaybackTimeline\)/);
+test('Playback status and actual speed move into existing rows without player resize',()=>{
+ const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
+ assert.match(html,/class="pb-page-heading"><h2 id="archiveTitle">Playback<\/h2><p id="archiveStatus"/);
+ const toolbar=html.slice(html.indexOf('class="pb-shuttle-bar"'),html.indexOf('id="pbSpeedControls"'));
+ assert.match(toolbar,/id="pbSpeedState"/);
+ assert.match(source,/const state=el\('pbSpeedState'\)/);
  assert.doesNotMatch(source,/screen.style.setProperty\('--pb-height-limit'/);
+ assert.doesNotMatch(source,/fitPlaybackTimeline/);
 });
 test('lane positions remain stable when active camera switches or selection grows',()=>{
  const a=source.indexOf('  function orderedPlaybackLanes('),b=source.indexOf('  const comparisonExports=',a);

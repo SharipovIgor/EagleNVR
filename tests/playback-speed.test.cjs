@@ -152,7 +152,7 @@ function playbackShuttleFixture(){
  const ctx={el:id=>elements[id],window:{addEventListener(k,f){(listeners[k]??=[]).push(f)}},document:{hidden:false,addEventListener(){}},setTimeout(fn){jobs.set(++seq.n,fn);return seq.n},clearTimeout(id){jobs.delete(id)},Date:{now:()=>1000}};
  const {bindPlaybackShuttle}=vm.runInNewContext(source.slice(a,b)+';({bindPlaybackShuttle});',ctx);
  const {v}=fixture();v.id='pbVideo';const slider={...element(),value:'0',isConnected:true},state={textContent:''};
- const c=bindPlaybackShuttle(v,{querySelector:s=>s.includes('state')?state:slider},()=>{});
+ elements.pbSpeedState=state;const c=bindPlaybackShuttle(v,{querySelector:s=>s.includes('state')?state:slider},()=>{});
  const down=()=>slider.onpointerdown({button:0,pointerId:1});
  const move=n=>{slider.value=String(n);slider.oninput()};
  const up=(event='pointerup')=>listeners[event].forEach(f=>f({pointerId:1}));
