@@ -2013,7 +2013,7 @@ const Eagle=(()=>{
     let count=0;
     for(let i=rows.length-1;i>=0;i--){
       const r=rows[i];if(byEvent&&filter.value&&r.label!==filter.value)continue;
-      const b=node('button');b.append(node('span',clock(r.at)),node('strong',byEvent?(r.label==='semantic'?'Semantic · '+r.description:r.label+' · '+r.score+'%'):(r.size/1048576).toFixed(1)+' MB'));
+      const b=node('button');b.append(node('span',clock(r.at)));if(byEvent)b.append(node('strong',r.label==='semantic'?'Semantic · '+r.description:r.label+' · '+r.score+'%'));
       b.onclick=()=>{if(byEvent)playEvent(r.at);else{zoom(r.at);play(i)}};list.append(b);count++;
     }
     if(!count)list.append(node('p',byEvent?'No matching AI events.':'No completed recordings.'));
