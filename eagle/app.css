@@ -1248,3 +1248,7 @@ body[data-screen=playback] .workspace{padding-block:10px 12px}
 #pbCutOverlay .pb-cut-handle:after{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:6px;height:15px;border-radius:2px;background:#70afff;border:1px solid #e1efff}
 #pbCutOverlay .pb-cut-handle:hover:after,#pbCutOverlay .pb-cut-handle:focus-visible:after{background:#d3e8ff}
 @media(pointer:coarse){#pbCutOverlay .pb-cut-handle{width:24px}}
+
+/* Dragging the center moves the complete interval, without changing its duration. */
+#pbCutOverlay[data-complete=true]{pointer-events:auto;cursor:move;touch-action:none}
+#pbCutOverlay[data-moving=true]{cursor:grabbing}

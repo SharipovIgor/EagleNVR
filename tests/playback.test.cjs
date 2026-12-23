@@ -305,15 +305,27 @@ test('scissors selects reversed bounds, keeps camera, and downloads only selecte
  const ctx={el,query:{camera:'cam2'},viewStart:100,viewEnd:300,dayStart:100,dayEnd:300,channelName:n=>n,clock:t=>String(t),URLSearchParams,
   api:async(url,data)=>{requests.push({url,data});return data?{token:'token',filename:'cam2.mp4'}:{gapSeconds:0,fastAvailable:false,fastLoss:0}},
   node:()=>({click(){downloads.push([this.href,this.download])},remove(){}}),document:{body:{append(){}}}};
- const c=vm.runInNewContext(source.slice(a,b)+';({toggleCut,selectCutAt,moveCutBoundary,exportCut});',ctx);
+ const c=vm.runInNewContext(source.slice(a,b)+';({toggleCut,selectCutAt,moveCutBoundary,moveCutInterval,exportCut});',ctx);
  c.toggleCut();assert.equal(el('pbCut')['aria-pressed'],'true');assert.equal(el('pbCutExport').disabled,true);
  c.selectCutAt(125.1);c.selectCutAt(115.2);assert.equal(el('pbCutExport').disabled,false);
  assert.equal(el('pbCutOverlay').style.left,'7.5%');
  assert.equal(el('pbCutStartHandle').hidden,false);assert.equal(el('pbCutEndHandle').hidden,false);
  c.moveCutBoundary('start',114);c.moveCutBoundary('end',126);assert.equal(el('pbCutOverlay').style.width,'6%');
+ c.moveCutInterval(114,126,10);assert.equal(el('pbCutOverlay').style.left,'12%');assert.equal(el('pbCutOverlay').style.width,'6%');
  await c.exportCut();
- assert.match(requests[0].url,/camera=cam2&begin=114&end=126/);
+ assert.match(requests[0].url,/camera=cam2&begin=124&end=136/);
  assert.equal(requests[1].data.camera,'cam2');assert.equal(requests[1].data.mode,'exact');
  assert.deepEqual(downloads,[['/api/eagle/export-range-download?token=token','cam2.mp4']]);
  assert.equal(el('pbCut')['aria-pressed'],'false');
+});
+
+
+test('moving an export interval clamps to day boundaries without changing length',()=>{
+ const a=source.indexOf('  function shiftedCutBounds('),b=source.indexOf('  function moveCutInterval(',a);
+ const move=vm.runInNewContext(source.slice(a,b)+';shiftedCutBounds;');
+ const clamped=move(100,700,-300,0,3600);
+ assert.equal(clamped.start,0);assert.equal(clamped.end,600);
+ const shifted=move(100,700,300,0,3600);
+ assert.equal(shifted.start,400);assert.equal(shifted.end,1000);
+ const right=move(3100,3500,500,0,3600);assert.equal(right.start,3200);assert.equal(right.end,3600);
 });

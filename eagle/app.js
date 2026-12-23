@@ -1824,6 +1824,7 @@ const Eagle=(()=>{
     overlay.style.width=Math.max(.12,(Math.min(hi,viewEnd)-Math.max(lo,viewStart))/span*100)+'%';
     el('pbCutStartHandle').hidden=cutBusy||!Number.isFinite(r.end)||lo<viewStart||lo>viewEnd;
     el('pbCutEndHandle').hidden=cutBusy||!Number.isFinite(r.end)||hi<viewStart||hi>viewEnd;
+    const complete=!cutBusy&&Number.isFinite(r.end)&&hi>lo;overlay.setAttribute('data-complete',String(complete));overlay.setAttribute('tabindex',complete?'0':'-1');
   }
   function cutLabel(){
     const r=cutSelection;
@@ -1861,6 +1862,45 @@ const Eagle=(()=>{
     if(edge==='start'){r.start=Math.max(dayStart,Math.min(hi-1,at));r.end=hi}
     else{r.start=lo;r.end=Math.min(dayEnd,Math.max(lo+1,at))}
     r.modeNeeded=false;r.gapsAccepted=false;el('pbCutMode').value='exact';refreshCut();return true;
+  }
+  function shiftedCutBounds(start,end,delta,lo,hi){
+    const duration=end-start;
+    if(![start,end,delta,lo,hi].every(Number.isFinite)||duration<=0||hi-lo<duration)return null;
+    const next=Math.max(lo,Math.min(hi-duration,start+Math.round(delta)));
+    return {start:next,end:next+duration};
+  }
+  function moveCutInterval(start,end,delta){
+    if(!cutSelection||cutBusy)return false;
+    const result=shiftedCutBounds(start,end,delta,dayStart,dayEnd);
+    if(!result)return false;
+    cutSelection.start=result.start;cutSelection.end=result.end;
+    cutSelection.modeNeeded=false;cutSelection.gapsAccepted=false;el('pbCutMode').value='exact';
+    refreshCut();return true;
+  }
+  function bindCutInterval(overlay,axis){
+    let pointer=null;
+    overlay.addEventListener('pointerdown',e=>{
+      if(e.target!==overlay||e.button!==0||cutBusy||!cutSelection||!Number.isFinite(cutSelection.end))return;
+      const width=axis.getBoundingClientRect().width;if(!width)return;
+      e.preventDefault();e.stopPropagation();
+      pointer={id:e.pointerId,x:e.clientX,start:cutSelection.start,end:cutSelection.end,secondsPerPixel:(viewEnd-viewStart)/width,moved:false};
+      try{overlay.setPointerCapture(pointer.id)}catch{}
+    });
+    const adjust=e=>moveCutInterval(pointer.start,pointer.end,(e.clientX-pointer.x)*pointer.secondsPerPixel);
+    overlay.addEventListener('pointermove',e=>{
+      if(e.pointerId!==pointer?.id)return;e.preventDefault();e.stopPropagation();
+      if(pointer.moved||Math.abs(e.clientX-pointer.x)>=2){pointer.moved=true;overlay.setAttribute('data-moving','true');adjust(e)}
+    });
+    overlay.addEventListener('pointerup',e=>{
+      if(e.pointerId!==pointer?.id)return;e.preventDefault();e.stopPropagation();if(pointer.moved)adjust(e);
+      pointer=null;overlay.setAttribute('data-moving','false');
+    });
+    for(const n of ['pointercancel','lostpointercapture'])overlay.addEventListener(n,e=>{if(e.pointerId===pointer?.id){pointer=null;overlay.setAttribute('data-moving','false')}});
+    overlay.addEventListener('click',e=>{if(e.target===overlay){e.preventDefault();e.stopPropagation()}});
+    overlay.addEventListener('keydown',e=>{
+      if(e.target!==overlay||cutBusy||!cutSelection||!Number.isFinite(cutSelection.end)||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+      e.preventDefault();e.stopPropagation();moveCutInterval(cutSelection.start,cutSelection.end,(e.key==='ArrowRight'?1:-1)*(e.shiftKey?10:1));
+    });
   }
   function bindCutBoundary(button,edge,axis){
     let pointer=null;
@@ -2289,7 +2329,7 @@ const Eagle=(()=>{
     el('pbCam').onchange=search;
     const axis=el('pbLine'),trackZone=el('pbTimelineTracks');
     el('pbCut').onclick=toggleCut;el('pbCutExport').onclick=exportCut;el('pbCutCancel').onclick=cancelCut;
-    bindCutBoundary(el('pbCutStartHandle'),'start',axis);bindCutBoundary(el('pbCutEndHandle'),'end',axis);
+    bindCutBoundary(el('pbCutStartHandle'),'start',axis);bindCutBoundary(el('pbCutEndHandle'),'end',axis);bindCutInterval(el('pbCutOverlay'),axis);
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&page==='playback'&&cutSelection&&!cutBusy)cancelCut()});
     let wheelPending=0,wheelFrame=0,wheelFraction=.5;
     trackZone.addEventListener('wheel',e=>{
