@@ -229,6 +229,7 @@ class AlertTests(unittest.TestCase):
         self.event('watchdog_restart',self.now-.1)
         groups=alerts.groups('igor')
         self.assertEqual(groups['unread'],2)
+        self.assertEqual(groups['event_total'],301)
         self.assertEqual(groups['alerts'][0]['occurrences'],300)
         self.assertEqual(groups['alerts'][1]['event'],'watchdog_restart')
         g=groups['alerts'][0]

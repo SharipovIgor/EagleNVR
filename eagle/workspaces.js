@@ -521,7 +521,7 @@ const EagleWorkspaces=(()=>{
              systemExpanded.delete(alertGroupKey(group));alertDismissed();refresh(true)
            }));
          }
-         stateStatus(status,rows.length?'Showing '+rows.length+' of '+payload.total+' alert groups.':'No system alerts.');
+         stateStatus(status,rows.length?'Showing '+rows.length+' of '+payload.total+' alert groups · '+(payload.event_total??rows.reduce((n,a)=>n+(Number(a.occurrences)||1),0))+' events.':'No system alerts.');
        }else{
          const q=new URLSearchParams({ack:key==='inbox'?'open':ackFilter.value,limit:'100'});
          if(key==='records'&&cameraFilter.value)q.set('camera',cameraFilter.value);

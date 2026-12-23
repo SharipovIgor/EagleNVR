@@ -265,12 +265,12 @@ def groups(user, limit=100, unread_only=True):
           MIN(e.at) OVER ("""+partition+""") AS first_at,
           ROW_NUMBER() OVER ("""+partition+""" ORDER BY e.at DESC,e.id DESC) AS pos
           FROM events e WHERE """+where+""")
-          SELECT id,at,level,source,event,detail,occurrences,first_at,COUNT(*) OVER () AS total
+          SELECT id,at,level,source,event,detail,occurrences,first_at,COUNT(*) OVER () AS total,SUM(occurrences) OVER () AS event_total
           FROM grouped WHERE pos=1 ORDER BY at DESC,id DESC LIMIT ?"""
         rows=con.execute(sql,(*args,limit)).fetchall()
-        count=_group_count(con,user,cutoff) if not unread_only else (rows[0][-1] if rows else 0)
+        count=_group_count(con,user,cutoff) if not unread_only else (rows[0][-2] if rows else 0)
     keys=('id','at','level','source','event','detail','occurrences','first_at')
-    return dict(unread=count,total=rows[0][-1] if rows else 0,alerts=[dict(zip(keys,row[:8])) for row in rows])
+    return dict(unread=count,total=rows[0][-2] if rows else 0,event_total=rows[0][-1] if rows else 0,alerts=[dict(zip(keys,row[:8])) for row in rows])
 
 
 def _anchor(con, ident, at, cutoff):
