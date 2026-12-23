@@ -442,7 +442,11 @@ const Eagle=(()=>{
       for(const [label,v] of options)mode.add(new Option(label,v));
       mode.value=cfg.recording_modes?.[name]||'continuous';mode.setAttribute('aria-label',name+' Recording mode');modeLabel.append(mode);
       const statusCell=node('div','','record-policy-state'),state=recordingPolicyStatus(name,cfg,live),badge=node('span',state.text,'record-policy-status');badge.dataset.kind=state.kind;statusCell.append(node('small','Recorder status (last snapshot)'),badge);
-      const schedule=node('div','','record-schedule');schedule.hidden=true;fields.append(modeLabel,statusCell);detail.append(fields,schedule);
+      const sensitivityLabel=node('label','Motion sensitivity (%)'),sensitivity=node('input');
+      sensitivity.type='number';sensitivity.min='1';sensitivity.max='100';sensitivity.step='1';sensitivity.value=cfg.motion_sensitivity_by_camera?.[name]??'';
+      sensitivity.placeholder='General: '+(cfg.motion_sensitivity||50)+'%';sensitivity.setAttribute('aria-label',name+' Motion sensitivity');
+      sensitivityLabel.append(sensitivity,node('small','Leave empty to use general sensitivity.','record-policy-note'));
+      const schedule=node('div','','record-schedule');schedule.hidden=true;fields.append(modeLabel,sensitivityLabel,statusCell);detail.append(fields,schedule);
       card.append(row,detail);
       const scheduleEditor=recordingScheduleEditor(schedule,channelName(name),cfg.schedules?.[name]||Array(7).fill('1'.repeat(24)));
       const updateMode=()=>{
@@ -456,12 +460,19 @@ const Eagle=(()=>{
       };
       mode.onchange=updateMode;updateMode();
       policyBody.append(card);
-      channelConfig[name]={mode,scheduleValue:scheduleEditor.value,setPolicy:(value,rows,record)=>{mode.value=value;if(rows)scheduleEditor.set(rows);if(record==='on'||record==='off')box.checked=record==='on';updateMode()}};
+      channelConfig[name]={mode,sensitivity,scheduleValue:scheduleEditor.value,setPolicy:(value,rows,record)=>{mode.value=value;if(rows)scheduleEditor.set(rows);if(record==='on'||record==='off')box.checked=record==='on';updateMode()}};
     }
     if(!registered.length)el('recChannels').append(node('p',names().length?'Enable cameras in Device Manager first.':'Register cameras in Device Manager first.'));
+    if(!ai)el('recMotion').oninput=()=>{for(const c of Object.values(channelConfig))c.sensitivity.placeholder='General: '+el('recMotion').value+'%'};
     el('recSave').onclick=async()=>{
       const values=s=>Array.from(document.querySelectorAll(s+':checked'),n=>n.value);
-      const days=Number(el('recDays').value);
+      const days=Number(el('recDays').value),motionOverrides={...cfg.motion_sensitivity_by_camera};
+      if(!ai)for(const [n,c] of Object.entries(channelConfig)){
+        const value=String(c.sensitivity.value).trim();
+        if(!value){delete motionOverrides[n];continue}
+        if(!Number.isInteger(Number(value))||Number(value)<1||Number(value)>100){el('recStatus').textContent='Set motion sensitivity between 1 and 100 for '+channelName(n)+'.';return}
+        motionOverrides[n]=Number(value);
+      }
       const pool=selectedPool.slice();
       const poolChanged=JSON.stringify(pool)!==JSON.stringify(selectedPool);
       if(!ai&&poolChanged&&!confirm('Use this shared recording pool? '+(pool.join(', ')||'None')))return;
@@ -470,7 +481,7 @@ const Eagle=(()=>{
       el('recSave').disabled=true;
       try{
         const next=await setting(ai?{action:'recording',detect:values('#recChannels input[name=detect]'),labels:values('#recClasses input'),threshold:Number(el('recConfidence').value),engine:el('recEngine').value,motion_masks:Object.fromEntries(Object.entries(maskConfig).map(([n,m])=>[n,m.value()]))}:{action:'recording',record:[...(cfg.record||[]).filter(n=>!registered.includes(n)),...values('#recChannels input[name=record]')],storage_pool:pool,days,segment:Number(el('recSegment').value),
-          event_hold:Number(el('recHold').value),motion_sensitivity:Number(el('recMotion').value),overwrite:el('recOverwrite').value==='overwrite',
+          event_hold:Number(el('recHold').value),motion_sensitivity:Number(el('recMotion').value),motion_sensitivity_by_camera:motionOverrides,overwrite:el('recOverwrite').value==='overwrite',
           recording_modes:{...cfg.recording_modes,...Object.fromEntries(Object.entries(channelConfig).map(([n,c])=>[n,c.mode.value]))},
           schedules:{...cfg.schedules,...Object.fromEntries(Object.entries(channelConfig).map(([n,c])=>[n,c.scheduleValue()]))}});
         Object.assign(cfg,next);el('recStatus').textContent='Saved. Refresh to check the media service.';

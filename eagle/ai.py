@@ -235,19 +235,20 @@ def run():
                         pipes[cam][2]=recent[cam]=now
                         received.add(cam)
                         before=previous.get(cam)
-                        previous[cam],score=motion_score(np,buf,before,cfg['motion_sensitivity'],masks.get(cam),fmt)
+                        sensitivity=state.motion_sensitivity_for(cfg,cam)
+                        previous[cam],score=motion_score(np,buf,before,sensitivity,masks.get(cam),fmt)
                         change=tamper[cam].update(np,previous[cam],time.monotonic())
                         if change:
                             diagnostics.log(cam,change,'Possible lens occlusion or sudden darkness' if change=='lens_obstructed' else 'Normal image texture restored','warning' if change=='lens_obstructed' else 'info')
                         if cam in motion:
-                            if score>=max(1,round(12-cfg['motion_sensitivity']*.11)):
+                            if score>=max(1,round(12-sensitivity*.11)):
                                 motion_counts[cam]=motion_counts.get(cam,0)+1
                                 if motion_counts[cam]>=2:
                                     triggers.setdefault(cam,{})['motion']=now
                                     event(cam,dict(label='motion',score=score),now)
                             else:motion_counts[cam]=0
                         if cam in detect and model:
-                            moving=motion_regions(np,previous[cam],before,cfg['motion_sensitivity'],masks.get(cam))
+                            moving=motion_regions(np,previous[cam],before,sensitivity,masks.get(cam))
                             due,active=gates[cam].step(time.monotonic(),moving)
                             if not due and alarm_runtime.needs_refresh(cam,now):
                                 due=True;gates[cam].last=time.monotonic()

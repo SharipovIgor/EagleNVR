@@ -369,18 +369,18 @@ test('Recording policy status distinguishes disabled, off, armed, and waiting',(
  assert.equal(status('cam4',cfg,live).text,'Waiting for AI event');
  assert.equal(status('cam5',cfg,live).text,'Off');
  assert.equal(status('cam1',cfg,{online:true,armed:['cam1'],published:[]}).text,'Armed · waiting for video');
- assert.match(src,/record-policy-list/);assert.match(src,/channelConfig\[name\]=\{mode,scheduleValue/);
+ assert.match(src,/record-policy-list/);assert.match(src,/channelConfig\[name\]=\{mode,sensitivity,scheduleValue/);
  assert.doesNotMatch(src,/eagle\.recording\.camera/);
 });
 
 test('Recording disclosures open one camera, preserve mode and schedule, and keep the switch independent',()=>{
  const from=src.indexOf("    const channelConfig={},maskConfig={},registered=names().filter"),to=src.indexOf("    if(!registered.length)",from);
  function node(tag,text='',className=''){return {tag,textContent:text,className,children:[],attrs:{},dataset:{},append(...c){this.children.push(...c)},setAttribute(k,v){this.attrs[k]=v},add(o){this.children.push(o)}}}
- const root=node('div'),cfg={record:['cam1','cam3'],paused:['cam3'],recording_modes:{cam1:'continuous',cam2:'schedule'},schedules:{cam2:Array(7).fill('10'.repeat(12))}};
+ const root=node('div'),cfg={record:['cam1','cam3'],paused:['cam3'],motion_sensitivity:75,motion_sensitivity_by_camera:{cam1:90},recording_modes:{cam1:'continuous',cam2:'schedule'},schedules:{cam2:Array(7).fill('10'.repeat(12))}};
  const ctx={node,el:()=>root,names:()=>['cam1','cam2','cam3'],ai:false,cfg,live:{online:true},channelName:n=>n,recordingPolicyStatus:()=>({text:'Ready',kind:'ok'}),toggle:(parent,text,checked)=>{let b=node('input');b.checked=checked;parent.append(b);return b},Option:function(label,v){this.text=label;this.value=v}};
  const helper=src.slice(src.indexOf('  function recordingScheduleEditor('),src.indexOf('  function storage(d)'));
  const result=vm.runInNewContext(helper+src.slice(from,to)+';({channelConfig,policyBody})',ctx);
- assert.equal(result.policyBody.children.length,2);assert.equal(result.channelConfig.cam3,undefined);
+ assert.equal(result.policyBody.children.length,2);assert.equal(result.channelConfig.cam3,undefined);assert.equal(result.channelConfig.cam1.sensitivity.value,90);assert.equal(result.channelConfig.cam2.sensitivity.value,'');assert.equal(result.channelConfig.cam2.sensitivity.placeholder,'General: 75%');
  const [one,two]=result.policyBody.children,[row1,detail1]=one.children,[row2,detail2]=two.children;
  const [open1,switch1]=row1.children,[open2]=row2.children;
  assert.equal(detail1.hidden,true);assert.equal(detail2.hidden,true);

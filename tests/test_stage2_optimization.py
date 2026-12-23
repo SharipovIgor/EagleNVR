@@ -26,6 +26,19 @@ class StageTwo(unittest.TestCase):
         self.assertTrue(c['recognition_configured'])
         self.assertEqual(state.policy()['motion_masks']['cam1'],[[10,0,50,100]])
         with self.assertRaises(state.Error):state.change({'action':'recording','motion_masks':{'cam1':[[0,0,120,80]]}})
+    def test_per_camera_motion_sensitivity_fallback_and_validation(self):
+        db.save('eagle.json',{'motion_sensitivity':75})
+        self.assertEqual(state.motion_sensitivity_for(state.policy(),'cam1'),75)
+        c=state.change({'action':'recording','motion_sensitivity_by_camera':{'cam1':90}})
+        self.assertEqual(state.motion_sensitivity_for(c,'cam1'),90)
+        self.assertEqual(state.motion_sensitivity_for(c,'cam2'),75)
+        c=state.change({'action':'recording','motion_sensitivity':40})
+        self.assertEqual(state.motion_sensitivity_for(c,'cam1'),90)
+        self.assertEqual(state.motion_sensitivity_for(c,'cam2'),40)
+        for invalid in ({'cam1':0},{'cam2':101},{'cam1':True},{'cam1':'80'},{'cam9':70},[]):
+            with self.assertRaises(state.Error):state.change({'action':'recording','motion_sensitivity_by_camera':invalid})
+        c=state.change({'action':'recording','motion_sensitivity_by_camera':{}})
+        self.assertEqual(state.motion_sensitivity_for(c,'cam1'),40)
     def test_pause_keeps_preferences_but_no_ingest_ai_record_or_camera_logs(self):
         disk=self.root/'disk';disk.mkdir();state.register('disk',disk)
         db.save('eagle.json',{**state.DEFAULT,'volume':'disk','record':['cam1','cam2'],'detect':['cam1','cam2']})

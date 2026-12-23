@@ -19,7 +19,7 @@ CLASSES=('person','car','truck','bus','bicycle','motorcycle','pet','face','licen
 DEFAULT = dict(rtsp=True, disabled=[], volume='', record=[], detect=[], engine='auto',
                threshold=60, labels=['person','car','truck','pet','face','license_plate'], days=0, segment=60,
                recording_modes={},storage_pool=[],schedules={},event_hold=30,motion_sensitivity=50,overwrite=False,
-               motion_masks={},recognition_configured=False,paused=[])
+               motion_masks={},motion_sensitivity_by_camera={},recognition_configured=False,paused=[])
 RUNTIME_VARS=('WEB_BIND','WEB_PORT','WEB_HTTPS_PORT','WEB_ALLOWED_NET','CAMERA_NET',
               'CAMERA_DISCOVERY_NETS','EAGLE_MEDIA_MODE','EAGLE_WEBRTC','WEBSSH_HOST','WEBSSH_USER','WEBSSH_PORT',
               'WEBSSH_HOST_KEY_FILE','WEBSSH_ENABLED')
@@ -86,6 +86,10 @@ def event_volume(c):
 
 
 
+def motion_sensitivity_for(c,cam):
+    return c.get('motion_sensitivity_by_camera',{}).get(cam,c['motion_sensitivity'])
+
+
 def mode(c,cam):
     return c['recording_modes'].get(cam,'continuous')
 
@@ -129,7 +133,7 @@ def validate(c,channels):
         if (not isinstance(values,list) or any(not isinstance(n,str) for n in values)
                 or len(values)!=len(set(values)) or not set(values)<=set(CLASSES if key=='labels' else channels)):
             raise Error('Invalid channel or object class.')
-    for field in ('recording_modes','schedules','motion_masks'):
+    for field in ('recording_modes','schedules','motion_masks','motion_sensitivity_by_camera'):
         d=c[field]
         if not isinstance(d,dict) or not set(d)<=set(channels):raise Error('Invalid channel settings.')
     if type(c['recognition_configured'])!=bool:raise Error('Invalid recognition settings.')
@@ -148,6 +152,7 @@ def validate(c,channels):
     if type(c['overwrite'])!=bool:raise Error('Invalid overwrite mode.')
     if type(c['event_hold'])!=int or not 10<=c['event_hold']<=300:raise Error('Set event hold between 10 and 300 seconds.')
     if type(c['motion_sensitivity'])!=int or not 1<=c['motion_sensitivity']<=100:raise Error('Set motion sensitivity between 1 and 100.')
+    if any(type(v)!=int or not 1<=v<=100 for v in c['motion_sensitivity_by_camera'].values()):raise Error('Set individual motion sensitivity between 1 and 100.')
     if (c['detect'] or any(mode(c,cam)=='ai' for cam in c['record'])) and not c['labels']:raise Error('Select one or more object classes.')
     if (c['record'] or c['detect']) and not pool(c):raise Error('Select one or more recording pool disks.')
 
@@ -250,7 +255,7 @@ def change(data):
         else:paused.add(name)
         c['paused']=sorted(paused)
     elif data.get('action')=='recording':
-        for k in ('record','detect','volume','days','threshold','engine','labels','segment','recording_modes','storage_pool','schedules','event_hold','motion_sensitivity','overwrite','motion_masks'):
+        for k in ('record','detect','volume','days','threshold','engine','labels','segment','recording_modes','storage_pool','schedules','event_hold','motion_sensitivity','overwrite','motion_masks','motion_sensitivity_by_camera'):
             if k in data:c[k]=data[k]
         if 'labels' in data:c['recognition_configured']=True
         if 'storage_pool' in data:

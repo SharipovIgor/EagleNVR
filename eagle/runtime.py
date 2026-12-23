@@ -61,7 +61,7 @@ def run():
                 cfg=state.policy()
                 names=state.cameras()
                 state.validate(cfg,names)
-                ai={k:cfg[k] for k in ('detect','threshold','volume','labels','engine','record','recording_modes','storage_pool','motion_sensitivity','event_hold','motion_masks','paused')}
+                ai={k:cfg[k] for k in ('detect','threshold','volume','labels','engine','record','recording_modes','storage_pool','motion_sensitivity','motion_sensitivity_by_camera','event_hold','motion_masks','paused')}
                 if cfg['engine']=='auto' and state.worker_channels(cfg):
                     now_mono=time.monotonic()
                     if now_mono>=next_coral_scan:

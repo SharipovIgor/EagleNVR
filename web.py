@@ -909,7 +909,7 @@ def remove_camera(data):
     cfg=state.policy()
     for field in ('record','detect','disabled','paused'):
         cfg[field]=[n for n in cfg[field] if n!=name]
-    for field in ('recording_modes','schedules','motion_masks'):cfg[field].pop(name,None)
+    for field in ('recording_modes','schedules','motion_masks','motion_sensitivity_by_camera'):cfg[field].pop(name,None)
     state.validate(cfg,channels)
     save('eagle.json',cfg)
     doc.setdefault('retired',{})[name]={'ip':ip,'removed':int(time.time())}
