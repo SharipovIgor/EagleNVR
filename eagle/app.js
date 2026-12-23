@@ -1840,6 +1840,19 @@ const Eagle=(()=>{
   function comparisonTime(start,end,fraction){
     return start+Math.max(0,Math.min(.99999,fraction))*(end-start);
   }
+  function switchPlaybackCamera(camera,at,start=true,rate=1){
+    if(!query||camera===query.camera||!Number.isFinite(at))return;
+    const previous=query.camera;comparisons.delete(camera);comparisons.add(previous);
+    el('pbCam').value=camera;
+    search(null,at,true,start,rate);
+  }
+  function switchPlaybackCameraAtCursor(camera){
+    const v=el('pbVideo'),clip=clips[current],control=speedControllers.get(v);
+    const ready=!!clip&&v.readyState>=1&&Number.isFinite(v.currentTime);
+    const at=ready?clip.at+v.currentTime:cursor;
+    const playing=ready?(!v.paused||control?.mode==='seek'):true;
+    switchPlaybackCamera(camera,at,playing,playing?(control?.rate||1):1);
+  }
   function drawCoverage(){
     const root=el('pbCompareRows');root.replaceChildren();comparisonExports.clear();
     if(!query||!Number.isFinite(viewStart)||viewEnd<=viewStart)return;
@@ -1850,7 +1863,7 @@ const Eagle=(()=>{
       if(cam===query.camera)continue;
       const row=node('div','','pb-coverage-row'),display=channelName(cam),data=coverageCache.get(cam);
       row.style.order=String(laneOrder.indexOf(cam)+1);
-      const label=node('span',display,'pb-lane-label');label.title=display+(data?.offline?.length?' · Some storage offline':'');
+      const label=node('button',display,'pb-lane-label pb-lane-select');label.type='button';label.title=display+(data?.offline?.length?' · Some storage offline':'');label.setAttribute('aria-label','Switch to '+display+' at current time');label.onclick=()=>switchPlaybackCameraAtCursor(cam);
       const link=node('a',(globalThis.EagleI18n?.t('Export recording')??'Export recording'),'pb-lane-export');link.setAttribute('download','');link.setAttribute('aria-disabled','true');comparisonExports.set(cam,link);
       row.append(label);root.append(row);
       if(!data||data.loading||data.failed){row.append(node('span',data?.failed?'Recording status unavailable':'Loading…','pb-lane-state'),link);continue}
@@ -1872,9 +1885,7 @@ const Eagle=(()=>{
       svg.onclick=ev=>{
         const bounds=svg.getBoundingClientRect();if(!bounds.width)return;
         const at=comparisonTime(viewStart,viewEnd,(ev.clientX-bounds.left)/bounds.width);
-        const previous=query.camera;comparisons.delete(cam);comparisons.add(previous);
-        el('pbCam').value=cam;
-        search(null,at,true);
+        switchPlaybackCamera(cam,at);
       };
       row.append(svg,link);
     }
@@ -2000,9 +2011,9 @@ const Eagle=(()=>{
     playbackRecording(v,url,err=>{hint.hidden=false;hint.textContent=err.name==='NotAllowedError'?'Browser blocked autoplay.':'Playback unavailable.'},offset,start,rate);
     mark(c.at+offset);
   }
-  function jump(t){
+  function jump(t,start=true,rate=1){
     const index=archiveClipAt(t);
-    if(index>=0){play(index,t-clips[index].at);return}
+    if(index>=0){play(index,t-clips[index].at,start,rate);return}
     clearVideo();mark(t);el('pbHint').textContent='No completed recording at '+clock(t)+'.';
   }
   function listing(){
@@ -2018,7 +2029,7 @@ const Eagle=(()=>{
     }
     if(!count)list.append(node('p',byEvent?'No matching AI events.':'No completed recordings.'));
   }
-  async function search(_event,seek,fromComparison=false){
+  async function search(_event,seek,fromComparison=false,start=true,rate=1){
     const id=++searchId;lastPlaybackLoadOk=false;
     const [a,b]=EagleRegional.dayBounds(el('pbDate').value),next=el('pbCam').value;
     const preserve=fromComparison===true&&query&&a===dayStart&&b===dayEnd&&viewEnd>viewStart;
@@ -2044,7 +2055,7 @@ const Eagle=(()=>{
     }
     const filter=el('pbFilter');filter.replaceChildren(new Option('All objects',''));
     for(const label of new Set(events.map(e=>e.label)))filter.add(new Option(label,label));
-    if(Number.isFinite(seek)){if(preserve)timeline();else zoom(seek);jump(seek)}else{if(clips.length)cursor=clips[clips.length-1].at;zoom(cursor)}
+    if(Number.isFinite(seek)){if(preserve)timeline();else zoom(seek);jump(seek,start,rate)}else{if(clips.length)cursor=clips[clips.length-1].at;zoom(cursor)}
     listing();loadCoverage();
   }
   let diagEvents=[],diagCategory='system',diagRequest=0,opsAlertRequest=0,opsDismissBusy=false;

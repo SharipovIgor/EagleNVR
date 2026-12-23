@@ -188,7 +188,7 @@ test('comparison lanes share one ruler, thin tracks, labels and one cursor',()=>
  for(const id of ['pbTicks','pbLine','pbMainCamera','pbMainLine','pbCompareRows','pbMarker'])assert.ok(block.includes('id="'+id+'"'));
  assert.match(block,/id="pbLine" viewBox="0 0 1200 18"/);
  assert.match(source,/svg.setAttribute\('viewBox','0 0 1200 13'\)/);
- assert.match(source,/search\(null,at,true\)/);
+ assert.match(source,/search\(null,at,true,start,rate\)/);
  assert.match(source,/const result=cached\|\|await api/);
  assert.match(source,/if\(coverageLoading\)return/);
  const a=source.indexOf('  function comparisonTime('),b=source.indexOf('  function drawCoverage(',a);
@@ -292,4 +292,16 @@ test('compact playback header hides duplicate camera chooser and keeps Today ins
  assert.match(source,/enabledPlaybackCameras\(\)\.forEach\(n=>cam.add/);
  const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
  assert.match(css,/#page-playback \.date-nav,#page-playback \.date-field\{min-height:24px/);
+});
+
+
+test('camera name changes viewpoint at exact media time and preserves paused state',()=>{
+ const a=source.indexOf('  function switchPlaybackCamera('),b=source.indexOf('  function drawCoverage(',a);
+ const cam={},v={readyState:2,currentTime:12.345,paused:false},calls=[];
+ const ctx={query:{camera:'cam1'},comparisons:new Set(['cam2','cam3']),clips:[{at:100}],current:0,cursor:111.9,
+ el:id=>id==='pbVideo'?v:cam,speedControllers:new WeakMap([[v,{mode:'native',rate:1.5}]]),search:(...args)=>calls.push(args)};
+ const go=vm.runInNewContext(source.slice(a,b)+';switchPlaybackCameraAtCursor;',ctx);
+ go('cam2');assert.deepEqual(calls[0],[null,112.345,true,true,1.5]);assert.equal(cam.value,'cam2');
+ v.paused=true;go('cam3');assert.deepEqual(calls[1],[null,112.345,true,false,1]);
+ go('cam1');assert.equal(calls.length,2);
 });

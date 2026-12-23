@@ -1221,3 +1221,7 @@ body[data-screen=playback] .workspace{padding-block:10px 12px}
 /* Leave a small symmetrical inset around the Playback shuttle. */
 #page-playback #pbSpeedControls{padding-inline:14px}
 #page-playback #pbSpeedControls .playback-balance{position:relative;top:-5px}
+
+/* Camera names switch viewpoint at the current playback time, without a button face. */
+#page-playback .pb-lane-select{display:block;text-align:right;min-width:0;width:100%;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent!important;color:var(--text);font-size:11px;line-height:13px;min-height:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#page-playback .pb-lane-select:hover,#page-playback .pb-lane-select:focus-visible{color:var(--accent);text-decoration:underline}
