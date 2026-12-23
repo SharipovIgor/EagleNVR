@@ -6,7 +6,7 @@ management, WebSSH, or WebRTC to the public internet by default.
 
 Once the GitHub release is published, on the intended Proxmox host run:
 ```sh
-curl -fL https://github.com/SharipovIgor/EagleNVR/releases/download/v1.0.3/install-from-github.sh -o eagle-install.sh
+curl -fL https://github.com/SharipovIgor/EagleNVR/releases/download/v1.0.0/install-from-github.sh -o eagle-install.sh
 bash eagle-install.sh
 ```
 The script checks the downloaded files and asks before creating a container.

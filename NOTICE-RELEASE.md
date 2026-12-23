@@ -1,5 +1,5 @@
 # Eagle AI NVR 1.0 — updated build
-Git tag: v1.0.3. Supersedes v1.0.2.
+Git tag: v1.0.0. Rebuilt from the current working Eagle NVR source.
 
 ## New in this build
 - Optional verified local data disk for diagnostics and recognition SQLite databases alongside recordings and AI event logs. A missing disk never falls back to an empty database on the system disk.

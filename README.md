@@ -17,7 +17,7 @@ Eagle AI NVR is a self-hosted Linux network video recorder for IP cameras, with 
 Run on the intended Proxmox host as root. The script verifies SHA-256 checksums and prompts before creating a Debian 13 LXC.
 
 ```bash
-curl -fL https://github.com/SharipovIgor/EagleNVR/releases/download/v1.0.3/install-from-github.sh -o eagle-install.sh
+curl -fL https://github.com/SharipovIgor/EagleNVR/releases/download/v1.0.0/install-from-github.sh -o eagle-install.sh
 bash eagle-install.sh
 ```
 
