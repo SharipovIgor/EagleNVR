@@ -367,8 +367,8 @@ test('Recording policy status distinguishes disabled, off, armed, and waiting',(
  assert.equal(status('cam2',cfg,live).text,'Waiting for motion');
  assert.equal(status('cam3',cfg,live).text,'Disabled');
  assert.equal(status('cam4',cfg,live).text,'Waiting for AI event');
- assert.equal(status('cam5',cfg,live).text,'Off');
- assert.equal(status('cam1',cfg,{online:true,armed:['cam1'],published:[]}).text,'Waiting for video');
+ assert.equal(status('cam5',cfg,live).text,'Off');assert.equal(status('cam1',cfg,{online:true,armed:[]}).kind,'warning');assert.equal(status('cam1',cfg,{online:true,armed:['cam1'],published:[]}).kind,'warning');
+ assert.equal(status('cam1',cfg,{online:true,armed:['cam1'],published:[]}).text,'Video unavailable');
  assert.match(src,/record-policy-list/);assert.match(src,/channelConfig\[name\]=\{mode,sensitivity,scheduleValue/);
  assert.doesNotMatch(src,/eagle\.recording\.camera/);
 });
