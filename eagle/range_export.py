@@ -53,6 +53,9 @@ def probe(file):
             raise ValueError()
         first = max(0,min(t for t,_,_ in packets))
         last = max(t+d for t,d,_ in packets)
+        # Do not silently treat a bounded packet scan as complete.
+        duration=float(doc.get('format',{}).get('duration') or 0)
+        if math.isfinite(duration) and duration>last+2:raise ValueError('Incomplete packet index')
         if last <= first or (before.st_size,before.st_mtime_ns)!=(os.fstat(fd).st_size,os.fstat(fd).st_mtime_ns):
             raise ValueError()
         return dict(first=first,last=last,keys=sorted(t for t,_,k in packets if k and t>=0),
@@ -203,12 +206,14 @@ def prepare(user,camera,begin,end,mode,clips,file_for,accepted_gap=0,accepted_lo
                 if parent is None:raise state.Error('Not enough free export storage.')
             temp=tempfile.TemporaryDirectory(prefix='eagle-cut-',dir=parent)
             output=render(parts,mode,Path(temp.name),cap)
-            filename=f'{camera}-{time.strftime("%Y%m%d-%H%M%S",time.localtime(float(begin)))}-{time.strftime("%H%M%S",time.localtime(float(end)))}.mp4'
+            exported_begin=parts[0]['fast_start'] if mode=='fast' else parts[0]['start']
+            exported_end=parts[-1]['end']
+            filename=f'{camera}-{time.strftime("%Y%m%d-%H%M%S",time.localtime(exported_begin))}-{time.strftime("%H%M%S",time.localtime(exported_end))}.mp4'
             token=secrets.token_urlsafe(24)
             with _RESULT_LOCK:_RESULTS[token]=dict(user=user,temp=temp,output=output,filename=filename)
             temp=None
             timer=threading.Timer(300,cleanup,args=(token,));timer.daemon=True;timer.start()
-            return {'token':token,'filename':filename,**summary}
+            return {'token':token,'filename':filename,'exportBegin':exported_begin,'exportEnd':exported_end,**summary}
     finally:
         if temp:temp.cleanup()
         _GATE.release()

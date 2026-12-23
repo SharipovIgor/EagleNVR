@@ -1877,7 +1877,7 @@ const Eagle=(()=>{
       if(!result.token)throw Error('Export unavailable');
       const link=node('a');link.href='/api/eagle/export-range-download?'+new URLSearchParams({token:result.token});link.download=result.filename||'recording.mp4';
       document.body.append(link);link.click();link.remove();
-      cutSelection=null;cutBusy=false;refreshCut();cutText('Export ready · '+(result.filename||'MP4'));
+      cutSelection=null;cutBusy=false;refreshCut();cutText('Export ready · '+(Number.isFinite(result.exportBegin)&&Number.isFinite(result.exportEnd)?clock(result.exportBegin)+' – '+clock(result.exportEnd)+' · ':'')+(result.filename||'MP4'));
     }catch(e){cutText(e.message||'Export failed')}
     finally{cutBusy=false;el('pbCutExport').disabled=!cutSelection||!Number.isFinite(cutSelection.end);el('pbCutCancel').hidden=!cutSelection;el('pbCutMode').disabled=false;}
   }
