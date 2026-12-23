@@ -394,20 +394,26 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 const $=id=>document.getElementById(id);let cameras={},stats={},selected='',checked=new Set(),stream='main',live='auto',seq=0,layout='auto',gridController=null,gridEpoch=0,gridTimer,tiles=new Map(),busy=false,zoomed='',page='home',configTab='registration',streamModes=new Map(),imageSeq=0;
 $('discCancel').onclick=()=>$('discoveredIP').close();
 $('addCancel').onclick=()=>$('addDialog').close();
-// The selected camera uses Main only after zoom settles; ordinary tiles use Sub.
-let zoomMainTimer=null,zoomMainName='',zoomMainReady=false,fullScreenCamera='';
-function autoHigh(n){return (zoomed===n||(!zoomed&&fullScreenCamera===n))&&zoomMainName===n&&zoomMainReady}
+// Ordinary tiles use Sub; a single enlarged camera uses Main unless manually overridden.
+let fullScreenCamera='';
+function autoHigh(n){return zoomed===n||(!zoomed&&fullScreenCamera===n)}
 function modeFor(n){return streamModes.get(n)||(autoHigh(n)?'main':'sub')}
 function desiredRtc(n){return modeFor(n)}
-function scheduleZoomMain(name){
-  clearTimeout(zoomMainTimer);zoomMainTimer=null;zoomMainName=name;zoomMainReady=false;
-  if(!name)return;
-  zoomMainTimer=setTimeout(()=>{
-    zoomMainTimer=null;
-    if(zoomMainName!==name||(zoomed!==name&&fullScreenCamera!==name))return;
-    zoomMainReady=true;if(page==='live'&&!document.hidden)buildGrid(name);
-  },500);
+// Space actual Main signaling requests, not Sub or selection/rendering.
+function mainRequestGate({now=()=>performance.now(),wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),interval=500}={}){
+  let tail=Promise.resolve(),last=-Infinity;
+  return session=>{
+    const turn=tail.then(async()=>{
+      if(session.cancelled||session.abort?.signal.aborted)return false;
+      const delay=Math.max(0,interval-(now()-last));
+      if(delay)await wait(delay);
+      if(session.cancelled||session.abort?.signal.aborted)return false;
+      last=now();return true;
+    });
+    tail=turn.catch(()=>{});return turn;
+  };
 }
+const waitForMainRequest=mainRequestGate();
 function previewVisibilityChanged(){
   if(document.hidden){if(page==='live')stopGrid();return}
   if(page==='live'&&live)buildGrid(zoomed||selected);
@@ -693,18 +699,18 @@ function updatePager(count,first){
 function turnPage(step){
   if(page!=='live'||!wallPageCount||wallPage+step<0||wallPage+step>=wallPageCount)return;
   wallPage+=step;
-  if(zoomed){streamModes.delete(zoomed);zoomed=chosenNames()[wallPage];streamModes.delete(zoomed);scheduleZoomMain(zoomed)}
+  if(zoomed){streamModes.delete(zoomed);zoomed=chosenNames()[wallPage];streamModes.delete(zoomed)}
   buildGrid();
 }
 function toggleZoom(name){
   if(!tiles.has(name))return;
   const previous=zoomed;zoomed=zoomed===name?'':name;
-  if(previous)streamModes.delete(previous);streamModes.delete(name);scheduleZoomMain(zoomed||fullScreenCamera);
+  if(previous)streamModes.delete(previous);streamModes.delete(name);
   buildGrid(name);
 }
 function exitZoom(){
   if(!zoomed)return;
-  const anchor=zoomed;zoomed='';streamModes.delete(anchor);scheduleZoomMain(fullScreenCamera);buildGrid(anchor);
+  const anchor=zoomed;zoomed='';streamModes.delete(anchor);buildGrid(anchor);
 }
 $('restoreGrid').onclick=exitZoom;
 $('wallPrevious').onclick=()=>turnPage(-1);
@@ -756,7 +762,12 @@ async function connectRtc(name,t,mode){
       pc.addTransceiver('video',{direction:'recvonly'});
       pc.addTransceiver('audio',{direction:'recvonly'});
       await pc.setLocalDescription(await pc.createOffer());await iceReady(pc);
-      if(session.cancelled)return false;
+      if(session.cancelled||session.abort.signal.aborted)return false;
+      if(mode==='main'){
+        clearTimeout(connectTimeout);
+        if(!await waitForMainRequest(session))return false;
+        connectTimeout=setTimeout(()=>session.abort.abort(),16500);
+      }
       const answer=await fetch('/api/whep/'+name+'/'+mode,{method:'POST',headers:{'Content-Type':'application/sdp','X-Camera-Panel':'1'},body:pc.localDescription.sdp,signal:session.abort.signal});
       if(!answer.ok)throw Error('WebRTC unavailable');
       const loc=answer.headers.get('Location');
@@ -963,7 +974,7 @@ function syncFullscreen(){
   const next=full&&!zoomed&&selected&&chosenNames().length===1?selected:'';
   if(next!==fullScreenCamera){
     if(fullScreenCamera)streamModes.delete(fullScreenCamera);
-    fullScreenCamera=next;if(next)streamModes.delete(next);scheduleZoomMain(zoomed||next);
+    fullScreenCamera=next;if(next)streamModes.delete(next);
     if(page==='live')buildGrid(zoomed||selected);
   }
 }
