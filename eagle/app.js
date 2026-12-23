@@ -2004,9 +2004,29 @@ const Eagle=(()=>{
     }
 
   }
+  // The visible list follows playback without rebuilding rows on every video frame.
+  let playbackRows=[],selectedPlaybackRow=null;
+  function playbackRowAt(rows,at,clipStart,preferred=null){
+    let lo=0,hi=rows.length;
+    while(lo<hi){const mid=(lo+hi)>>1;if(rows[mid].at<=at+.001)lo=mid+1;else hi=mid}
+    const row=rows[lo-1];
+    if(!row||row.at<clipStart-.001)return null;
+    return preferred&&preferred.at===row.at?preferred:row;
+  }
+  function setPlaybackRow(row){
+    if(row===selectedPlaybackRow)return;
+    if(selectedPlaybackRow){selectedPlaybackRow.button.classList.remove('selected');selectedPlaybackRow.button.removeAttribute('aria-current')}
+    selectedPlaybackRow=row;
+    if(row){row.button.classList.add('selected');row.button.setAttribute('aria-current','true')}
+  }
+  function syncPlaybackRow(at){
+    if(!clips[current]){setPlaybackRow(null);return}
+    if(byEvent)setPlaybackRow(playbackRowAt(playbackRows,at,clips[current].at,selectedPlaybackRow));
+    else setPlaybackRow(playbackRows[current]||null);
+  }
   function clearVideo(){
     const v=el('pbVideo');playbackSound.delete(v);invalidateVideo(v);v.onloadedmetadata=v.onplaying=v.onerror=null;v.pause();v.removeAttribute('src');v.load();v.hidden=true;
-    el('pbHint').hidden=false;current=-1;
+    el('pbHint').hidden=false;current=-1;setPlaybackRow(null);
   }
   async function archive(name,id){
     const view=el('archiveView');el('page-'+name).append(view);view.hidden=false;
@@ -2063,7 +2083,7 @@ const Eagle=(()=>{
     return EagleRegional.formatTime(t*1000,{seconds:step<60});
   }
   function mark(at){
-    cursor=at;const line=el('pbMarker');
+    cursor=at;syncPlaybackRow(at);const line=el('pbMarker');
     if(line){const valid=Number.isFinite(at)&&viewEnd>viewStart&&at>=viewStart&&at<=viewEnd;line.hidden=!valid;if(valid)line.style.left=Math.min(99.95,Math.max(0,100*(at-viewStart)/(viewEnd-viewStart)))+'%'}
 
   }
@@ -2132,14 +2152,18 @@ const Eagle=(()=>{
   function listing(){
     el('pbEvents').classList.toggle('active',byEvent);el('pbList').classList.toggle('active',!byEvent);
     const filter=el('pbFilter');filter.hidden=!byEvent;
-    const list=el('pbItems');list.replaceChildren();
+    const list=el('pbItems');setPlaybackRow(null);playbackRows=[];list.replaceChildren();
     const rows=byEvent?events:clips;
     let count=0;
     for(let i=rows.length-1;i>=0;i--){
       const r=rows[i];if(byEvent&&filter.value&&r.label!==filter.value)continue;
       const b=node('button');b.append(node('span',clock(r.at)));if(byEvent)b.append(node('strong',r.label==='semantic'?'Semantic · '+r.description:r.label+' · '+r.score+'%'));
-      b.onclick=()=>{if(byEvent)playEvent(r.at);else{zoom(r.at);play(i)}};list.append(b);count++;
+      const row={at:r.at,button:b};
+      if(byEvent)playbackRows.push(row);else playbackRows[i]=row;
+      b.onclick=()=>{if(byEvent){setPlaybackRow(row);playEvent(r.at);if(clips[current])setPlaybackRow(row)}else{zoom(r.at);play(i)}};list.append(b);count++;
     }
+    if(byEvent)playbackRows.reverse();
+    syncPlaybackRow(cursor);
     if(!count)list.append(node('p',byEvent?'No matching AI events.':'No completed recordings.'));
   }
   async function search(_event,seek,fromComparison=false,start=true,rate=1){
@@ -2155,7 +2179,7 @@ const Eagle=(()=>{
     dayStart=a;dayEnd=b;currentCoverage=null;mark(cursor);
     query={volume:'*',camera:next};
     compareChoices();
-    clearVideo();clips=[];events=[];archiveClipAt=()=>-1;el('pbItems').replaceChildren();el('pbLine').replaceChildren();el('pbMainLine').replaceChildren();
+    clearVideo();playbackRows=[];clips=[];events=[];archiveClipAt=()=>-1;el('pbItems').replaceChildren();el('pbLine').replaceChildren();el('pbMainLine').replaceChildren();
     el('pbHint').textContent=query.volume?'Select a channel and day.':'Set the storage destination in Recording.';el('archiveStatus').textContent='';
     if(query.volume&&query.camera&&Number.isFinite(dayStart)){
       try{

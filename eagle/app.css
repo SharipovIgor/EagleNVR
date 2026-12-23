@@ -525,7 +525,7 @@ button.e-state-button[aria-pressed=true],#openChannels.e-state-button[aria-expan
 .pb-screen{background:#0a101a}.pb-toolbar{padding:12px}.pb-axis{padding-inline:12px}
 #pbLine{border-radius:9px;background:#202e41}.pb-ticks{color:#526477}
 #pbItems button{border-radius:9px;border:0;border-bottom:1px solid #ebeff4}
-#pbItems button:hover{background:#eaf2ff}
+#pbItems button:hover,#pbItems button.selected{background:#eaf2ff}
 .pb-coverage-row svg{border-radius:7px}
 dialog{border-radius:20px;border:1px solid #e2e7ed;box-shadow:0 24px 70px #142a4530}
 dialog::backdrop{background:#15243770}

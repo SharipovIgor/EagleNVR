@@ -329,3 +329,19 @@ test('moving an export interval clamps to day boundaries without changing length
  assert.equal(shifted.start,400);assert.equal(shifted.end,1000);
  const right=move(3100,3500,500,0,3600);assert.equal(right.start,3200);assert.equal(right.end,3600);
 });
+
+test('Playback selection follows recordings and chronological visible AI events without rebuilding rows',()=>{
+  const start=source.indexOf('  let playbackRows='),end=source.indexOf('  function clearVideo()',start);
+  const button=()=>({selected:false,classList:{add(){this.owner.selected=true},remove(){this.owner.selected=false}},setAttribute(){},removeAttribute(){}});
+  const make=at=>{const b=button();b.classList.owner=b;return {at,button:b}};
+  const rows=[make(105),make(120),make(120),make(215)];
+  const c=vm.createContext({rows,clips:[{at:100},{at:200}],current:0,byEvent:true});
+  vm.runInContext(source.slice(start,end)+';playbackRows=rows;',c);
+  vm.runInContext('syncPlaybackRow(105)',c);assert.equal(rows[0].button.selected,true);
+  vm.runInContext('syncPlaybackRow(119)',c);assert.equal(rows[0].button.selected,true);
+  vm.runInContext('setPlaybackRow(rows[1]);syncPlaybackRow(120)',c);assert.equal(rows[1].button.selected,true);assert.equal(rows[2].button.selected,false);
+  vm.runInContext('current=1;syncPlaybackRow(205)',c);assert.ok(rows.every(r=>!r.button.selected));
+  vm.runInContext('syncPlaybackRow(215)',c);assert.equal(rows[3].button.selected,true);
+  vm.runInContext('setPlaybackRow(null);byEvent=false;playbackRows=rows.slice(0,2);current=0;syncPlaybackRow(110)',c);assert.equal(rows[0].button.selected,true);
+  vm.runInContext('current=1;syncPlaybackRow(200)',c);assert.equal(rows[0].button.selected,false);assert.equal(rows[1].button.selected,true);
+});
