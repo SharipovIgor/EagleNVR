@@ -30,3 +30,37 @@ class Tracker(unittest.TestCase):
         self.assertEqual(len(tracker.update('cam1',[CAR],0)),1)
         self.assertEqual(len(tracker.update('cam1',[CAR,SECOND],1)),1)
         self.assertEqual(len(tracker.update('cam2',[CAR],1)),1)
+
+    def test_stationary_box_jitter_after_gap_keeps_identity(self):
+        # A high-contrast stationary scene; a slightly shifted detector box
+        # samples a different pattern even though the vehicle has not moved.
+        rng=np.random.default_rng(10)
+        frame=rng.integers(0,256,(300,300,3),dtype=np.uint8)
+        tracker=ObjectTracker()
+        first=tracker.update('cam2',[CAR],0,frame)[0]
+        jitter=dict(CAR,box=[.12,.14,.76,.86])
+        self.assertFalse(tracker.similar(tracker.patch(frame,CAR['box']),tracker.patch(frame,jitter['box'])))
+        self.assertEqual(tracker.update('cam2',[jitter],45,frame),[])
+        self.assertEqual(tracker.observed['cam2'][0]['track_id'],first['track_id'])
+        self.assertEqual(tracker.update('cam1',[jitter],46,frame)[0]['track_id'],first['track_id']+1)
+
+    def test_replacement_with_jitter_is_not_hidden(self):
+        rng=np.random.default_rng(11)
+        frame=rng.integers(0,256,(300,300,3),dtype=np.uint8)
+        replacement=rng.integers(0,256,(300,300,3),dtype=np.uint8)
+        tracker=ObjectTracker()
+        first=tracker.update('cam4',[CAR],0,frame)[0]
+        jitter=dict(CAR,box=[.12,.14,.76,.86])
+        second=tracker.update('cam4',[jitter],45,replacement)
+        self.assertEqual(len(second),1)
+        self.assertNotEqual(second[0]['track_id'],first['track_id'])
+
+    def test_overlapping_but_distinct_vehicle_is_not_suppressed(self):
+        rng=np.random.default_rng(12)
+        frame=rng.integers(0,256,(300,300,3),dtype=np.uint8)
+        tracker=ObjectTracker()
+        first=tracker.update('cam2',[CAR],0,frame)[0]
+        passing=dict(CAR,box=[.1,.5,.8,1.])
+        second=tracker.update('cam2',[passing],45,frame)
+        self.assertEqual(len(second),1)
+        self.assertNotEqual(second[0]['track_id'],first['track_id'])

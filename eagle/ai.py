@@ -95,9 +95,15 @@ class ObjectTracker:
                 if k in used or t['label']!=e['label'] or t.get('species')!=e.get('species'):
                     continue
                 if now-t['seen']>30 and patch is not None and t.get('patch') is not None:
-                    # A detection in the same parking spot can be a different object.
-                    # After a long gap, position alone must not revive a stale track.
-                    if not self.similar(t['patch'],patch):
+                    # Compare the SAME image coordinates, not two independently
+                    # resized detection boxes. Detector jitter must not turn an
+                    # unchanged parked object into a new event after a long gap.
+                    # A genuine appearance change at the old position still fails.
+                    if e['label'] in ('car','truck','bus','motorcycle','bicycle'):
+                        fixed=self.patch(frame,t['box'])
+                        if fixed is None or not self.similar(t['patch'],fixed) or overlap(e['box'],t['box'])<.5:
+                            continue
+                    elif not self.similar(t['patch'],patch):
                         continue
                 candidates.append((overlap(e['box'],t['box']),k))
             score,k=max(candidates,default=(0,None))
