@@ -1077,3 +1077,11 @@ tr[data-table-filter-hidden=true]{display:none!important}
  #videoGrid .tile button{cursor:pointer}
  body.monitor-reordering,body.monitor-reordering *{cursor:grabbing!important}
 }
+
+/* A vacant cell stays vacant until the user explicitly chooses a camera. */
+#videoGrid .tile.empty:before{display:none}
+#videoGrid .tile.empty{display:grid;place-items:center}
+#videoGrid .tile.empty .monitor-add-camera{width:30px;height:30px;min-width:30px;padding:0;display:grid;place-items:center;border:1px solid #496277;border-radius:8px;background:#182b3b;color:#9db5c8;font-size:22px;line-height:1}
+.monitor-camera-picker{position:fixed;z-index:1200;min-width:150px;max-width:calc(100vw - 16px);max-height:min(280px,calc(100dvh - 16px));overflow:auto;display:flex;flex-direction:column;gap:5px;padding:10px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;box-shadow:var(--elevated)}
+.monitor-camera-picker button{text-align:left;padding:7px 10px;background:var(--surface);color:var(--text)}
+.monitor-camera-picker small{color:var(--muted)}

@@ -478,6 +478,7 @@ async function refreshStatus(){if(document.hidden)return;try{const before=JSON.s
 function focus(n){if(!checked.has(n)||busy||n===selected)return;selected=n;++seq;++imageSeq;$('clock').textContent='';$('camPass').value='';render();if(page==='camera')loadConfig()}
 const wall=$('videoWall'),grid=$('videoGrid');
 let monitorOrder=[],monitorOrderKey='',monitorDrag=null,suppressMonitorClick=false;
+let monitorPins={},monitorSlotScope='',monitorPicker=null;
 function orderedMonitorChannels(available,order){
   const sorted=available.slice().sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   const previous=[...new Set(order)].filter(n=>sorted.includes(n));
@@ -485,6 +486,39 @@ function orderedMonitorChannels(available,order){
 }
 const chosenNames=()=>orderedMonitorChannels(monitorNames(cameras,stats).filter(n=>checked.has(n)),monitorOrder);
 function monitorGridKey(names){return JSON.stringify([live,names,rtcEnabled?null:[zoomed,names.map(modeFor)]])}
+function resolveMonitorSlots(names,capacity,pins={}){
+  if(!pins||typeof pins!=='object')pins={};
+  const slots=Array(capacity).fill(null),placed=new Set();
+  for(const n of names){const i=pins[n];if(Number.isInteger(i)&&i>=0&&i<capacity&&!slots[i]){slots[i]=n;placed.add(n)}}
+  for(const n of names){if(placed.has(n))continue;const i=slots.indexOf(null);if(i>=0)slots[i]=n}
+  return slots;
+}
+function saveMonitorPins(){
+  if(monitorOrderKey)try{localStorage.setItem(monitorOrderKey+'.slots',JSON.stringify(monitorPins))}catch{}
+}
+function closeMonitorPicker(){if(monitorPicker){monitorPicker.remove();monitorPicker=null}}
+function openMonitorPicker(anchor,slot,scope){
+  closeMonitorPicker();if(zoomed||scope!==monitorSlotScope)return;
+  const pop=document.createElement('div');pop.className='monitor-camera-picker';pop.setAttribute('role','dialog');pop.setAttribute('aria-label','Choose a camera');
+  const title=document.createElement('strong');title.textContent='Select camera';pop.append(title);
+  const available=orderedMonitorChannels(monitorNames(cameras,stats).filter(n=>!checked.has(n)),monitorOrder);
+  for(const n of available){
+    const b=document.createElement('button');b.type='button';b.textContent=channelName(n);
+    b.onclick=()=>{
+      if(!monitorNames(cameras,stats).includes(n)||checked.has(n)||scope!==monitorSlotScope)return closeMonitorPicker();
+      // Keep existing cameras in the current page; assign the new camera to the clicked empty cell.
+      const current=chosenNames(),all=orderedMonitorChannels(Object.keys(cameras),monitorOrder);
+      monitorOrder=[...current,n,...all.filter(c=>c!==n&&!current.includes(c))];
+      if(monitorOrderKey)try{localStorage.setItem(monitorOrderKey,JSON.stringify(monitorOrder.slice(0,256)))}catch{}
+      const pins={};for(const [cam,t] of tiles)pins[cam]=Number(t.el.dataset.slot);
+      pins[n]=slot;monitorPins[scope]=pins;saveMonitorPins();closeMonitorPicker();checked.add(n);selectionChanged(n);
+    };pop.append(b);
+  }
+  if(!available.length){const msg=document.createElement('small');msg.textContent='No additional enabled cameras';pop.append(msg)}
+  document.body.append(pop);monitorPicker=pop;
+  const r=anchor.getBoundingClientRect();pop.style.left=Math.max(8,Math.min(innerWidth-pop.offsetWidth-8,r.left+r.width/2-pop.offsetWidth/2))+'px';
+  pop.style.top=Math.max(8,Math.min(innerHeight-pop.offsetHeight-8,r.bottom+6))+'px';
+}
 function swapMonitorSlots(from,to){
   if(zoomed||from===to||!tiles.has(from)||!tiles.has(to))return;
   const all=orderedMonitorChannels(Object.keys(cameras),monitorOrder),a=all.indexOf(from),b=all.indexOf(to);
@@ -492,7 +526,14 @@ function swapMonitorSlots(from,to){
   [all[a],all[b]]=[all[b],all[a]];monitorOrder=all;
   if(monitorOrderKey)try{localStorage.setItem(monitorOrderKey,JSON.stringify(monitorOrder.slice(0,256)))}catch{}
   const visible=chosenNames().filter(n=>tiles.has(n));
-  for(const [n,tile] of tiles){tile.el.style.order=String(visible.indexOf(n));tile.el.dataset.slot=String(visible.indexOf(n))}
+  const aSlot=tiles.get(from).el.dataset.slot,bSlot=tiles.get(to).el.dataset.slot;
+  const pins={};
+  for(const [n,tile] of tiles){
+    const slot=n===from?bSlot:n===to?aSlot:tile.el.dataset.slot;
+    const pos=slot===undefined?visible.indexOf(n):Number(slot);
+    tile.el.style.order=String(pos);tile.el.dataset.slot=String(pos);pins[n]=pos;
+  }
+  if(monitorSlotScope){monitorPins[monitorSlotScope]=pins;saveMonitorPins()}
   // Reordering the same existing video containers must never re-open streams.
   activeGridKey=monitorGridKey(visible);
 }
@@ -700,6 +741,7 @@ function restoreLayout(user){
   const key='eagle.monitor.layout.'+user;
   monitorOrderKey='eagle.monitor.order.'+user;
   try{const saved=JSON.parse(localStorage.getItem(monitorOrderKey)||'[]');monitorOrder=Array.isArray(saved)?saved.filter(n=>typeof n==='string').slice(0,256):[]}catch{monitorOrder=[]}
+  try{const pins=JSON.parse(localStorage.getItem(monitorOrderKey+'.slots')||'{}');monitorPins=pins&&typeof pins==='object'&&!Array.isArray(pins)?Object.fromEntries(Object.entries(pins).slice(0,128)):{} }catch{monitorPins={}}
   try{
     const saved=localStorage.getItem(key);
     if(layoutChoices.some(b=>b.dataset.layout===saved))layout=saved;
@@ -877,7 +919,7 @@ function applyRtcZoom(){
   }
 }
 function stopGrid(){
-  clearMonitorDrag();stopAudio();
+  closeMonitorPicker();clearMonitorDrag();stopAudio();
   activeGridKey='';
   clearTimeout(rtcRetry);rtcRetry=null;
   clearTimeout(gridTimer);++gridEpoch;
@@ -955,24 +997,34 @@ function buildGrid(anchor){
   const capacity=gridCapacity(total);
   const start=Math.floor(gridFirst/capacity)*capacity;
   const names=all.slice(start,start+capacity);
-  const key=monitorGridKey(names);
+  const key=monitorGridKey(names),scope=layout+':'+start+':'+capacity;
+  if(scope!==monitorSlotScope)closeMonitorPicker();
+  monitorSlotScope=scope;
+  const slots=resolveMonitorSlots(names,capacity,monitorPins[scope]);
   const reuse=total>0&&key===activeGridKey&&tiles.size===names.length;
+  const appendOnly=!zoomed&&rtcEnabled&&!!activeGridKey&&tiles.size>0&&names.length>tiles.size&&[...tiles.keys()].every(n=>names.includes(n));
   if(!reuse){
-    stopGrid();tiles.clear();grid.replaceChildren();activeGridKey=key;
-    for(const name of names)makeTile(name);
+    if(!appendOnly){stopGrid();tiles.clear();grid.replaceChildren()}
+    activeGridKey=key;
+    for(const name of names)if(!tiles.has(name))makeTile(name);
   }
   if(zoomed)focus(zoomed);
   else if(names.length&&!names.includes(selected))focus(names[0]);
   for(const [name,t] of tiles){
     t.el.classList.toggle('zoom-hidden',!!zoomed&&name!==zoomed);
     t.el.title=channelName(name)+' · Double-click to '+(zoomed?'restore':'enlarge');
-    t.el.style.order=String(names.indexOf(name));t.el.dataset.slot=String(names.indexOf(name));
+    t.el.style.order=String(slots.indexOf(name));t.el.dataset.slot=String(slots.indexOf(name));
   }
-  if(grid.childElementCount!==capacity){
-    for(const pad of grid.querySelectorAll('.empty'))pad.remove();
-    for(let i=names.length;i<capacity&&total;i++){
-      const pad=document.createElement('div');pad.className='tile empty';pad.style.order=String(i);pad.setAttribute('aria-hidden','true');
-      grid.append(pad);
+  const emptySlots=slots.flatMap((n,i)=>n===null?[i]:[]);
+  const pads=[...grid.querySelectorAll('.empty')];
+  const samePads=pads.length===emptySlots.length&&pads.every((pad,i)=>Number(pad.dataset.slot)===emptySlots[i]);
+  if(!samePads){
+    closeMonitorPicker();for(const pad of pads)pad.remove();
+    for(const i of emptySlots){if(!total)break;
+      const pad=document.createElement('div'),plus=document.createElement('button');
+      pad.className='tile empty';pad.style.order=String(i);pad.dataset.slot=String(i);
+      plus.type='button';plus.className='monitor-add-camera';plus.textContent='+';plus.title='Add camera';plus.setAttribute('aria-label','Add camera to slot '+(i+1));
+      plus.onclick=e=>{e.stopPropagation();openMonitorPicker(plus,i,scope)};plus.ondblclick=e=>e.stopPropagation();pad.append(plus);grid.append(pad);
     }
   }
   grid.style.setProperty('--cols',Math.sqrt(gridLimit));grid.dataset.count=total?gridLimit:0;
@@ -985,6 +1037,8 @@ function buildGrid(anchor){
   if(live&&rtcEnabled)applyRtcZoom();
   else if(live&&!reuse)startGrid(zoomed?[zoomed]:names,gridEpoch);
 }
+document.addEventListener('pointerdown',e=>{if(monitorPicker&&!monitorPicker.contains(e.target)&&!e.target.closest('.monitor-add-camera'))closeMonitorPicker()},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&monitorPicker){e.preventDefault();e.stopImmediatePropagation();closeMonitorPicker()}},true);
 document.addEventListener('keydown',e=>{
   if(page!=='live'||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||e.defaultPrevented||
      e.target.closest('input,select,textarea,[contenteditable],dialog')||document.querySelector('dialog[open]')||!$('userMenu').hidden)return;

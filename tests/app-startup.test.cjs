@@ -289,7 +289,7 @@ test('Panel opens with local status before the slow telemetry poll completes',as
 });
 
 test('Monitor drag swaps visible tiles without reconnecting or changing layout',()=>{
- const a={el:{style:{},dataset:{}},rtc:{}},b={el:{style:{},dataset:{}},rtc:{}},c={el:{style:{},dataset:{}},rtc:{}};
+ const a={el:{style:{},dataset:{slot:'0'}},rtc:{}},b={el:{style:{},dataset:{}},rtc:{}},c={el:{style:{},dataset:{slot:'1'}},rtc:{}};
  const tiles=new Map([['cam1',a],['cam3',c]]),saved=[];
  const ctx=vm.createContext({tiles,cameras:{cam1:1,cam2:2,cam3:3},checked:new Set(['cam1','cam3']),stats:{cam2:{paused:true}},
  monitorNames:(c,s)=>Object.keys(c).filter(n=>!s[n]?.paused),rtcEnabled:true,live:'auto',zoomed:'',activeGridKey:'',localStorage:{setItem:(k,v)=>saved.push(JSON.parse(v))}});
@@ -330,4 +330,12 @@ test('Active drag maintains grabbing across a destination and releases on drop o
  assert.match(css,/videoGrid:not\(\.zoomed\) \.tile:not\(\.empty\)\{cursor:zoom-in\}/);
  assert.match(css,/videoGrid\.zoomed \.tile:not\(\.empty\)\{cursor:zoom-out\}/);
  assert.match(html,/el\.ondblclick=e=>\{e\.preventDefault\(\);if\(!suppressMonitorClick\)toggleZoom\(name\)\}/);
+});
+
+test('A selected camera can occupy the exact empty slot rather than being compacted',()=>{
+ const a=html.indexOf('function resolveMonitorSlots('),b=html.indexOf('function saveMonitorPins(',a);
+ const f=vm.runInNewContext(html.slice(a,b)+';resolveMonitorSlots');
+ assert.deepEqual(Array.from(f(['cam1','cam2','cam3'],6,{cam1:0,cam2:1,cam3:5})),['cam1','cam2',null,null,null,'cam3']);
+ assert.deepEqual(Array.from(f(['cam1','cam3'],6,{cam1:0,cam3:5})),['cam1',null,null,null,null,'cam3']);
+ assert.match(html,/plus\.onclick=e=>\{e\.stopPropagation\(\);openMonitorPicker\(plus,i,scope\)\}/);
 });
