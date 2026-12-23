@@ -602,6 +602,7 @@ const Eagle=(()=>{
   function createSpeedController(v,{onState=()=>{},onBoundary=()=>{},onError=()=>{},
       schedule=(fn,delay)=>setTimeout(fn,delay),cancel=id=>clearTimeout(id),now=()=>Date.now()}={}){
     let timer=null,token=0,mode='idle',rate=1,savedMuted=null,stalledAt=null;
+    const rateAllowed=n=>v.id==='pbVideo'?Number.isFinite(n)&&Math.abs(n)>=.05&&Math.abs(n)<=10:TRANSPORT_RATES.includes(n);
     const report=()=>onState({mode,rate});
     const clear=()=>{token++;if(timer!==null){cancel(timer);timer=null}stalledAt=null};
     const normalRate=()=>{try{if(v.defaultPlaybackRate!==1)v.defaultPlaybackRate=1}catch{}try{if(v.playbackRate!==1)v.playbackRate=1}catch{}};
@@ -640,7 +641,7 @@ const Eagle=(()=>{
       next();
     }
     function start(wanted){
-      if(!TRANSPORT_RATES.includes(wanted)||!loaded())return false;
+      if(!rateAllowed(wanted)||!loaded())return false;
       clear();
       if(wanted<0){stepped(wanted);return true}
       if(savedMuted!==null){v.muted=savedMuted;savedMuted=null}
@@ -665,12 +666,12 @@ const Eagle=(()=>{
     v.addEventListener('play',()=>{
       if(v.paused)return; // Ignore a queued play event from before a stepped pause.
       if(mode==='seek')stop({pause:false});
-      if(mode==='idle'){mode='native';rate=TRANSPORT_RATES.includes(v.playbackRate)?v.playbackRate:1;report()}
+      if(mode==='idle'){mode='native';rate=rateAllowed(v.playbackRate)?v.playbackRate:1;report()}
     });
     // Native browser speed menus and our controls share HTMLMediaElement.playbackRate.
     v.addEventListener('ratechange',()=>{
       const actual=Number(v.playbackRate);
-      if(!TRANSPORT_RATES.includes(actual)||actual<=0)return;
+      if(!rateAllowed(actual)||actual<=0)return;
       if(mode==='seek'){
         if(actual===1)return; // Internal normalRate while stepped playback is active.
         clear();mode='idle';if(savedMuted!==null){v.muted=savedMuted;savedMuted=null}
@@ -706,6 +707,13 @@ const Eagle=(()=>{
     return Number.isFinite(rate)?Math.max(-100,Math.min(100,Math.round(rate*4)*2.5)):0;
   }
   function balanceLabel(rate){return rate===0?'0× · Paused':(rate<0?'−':'+')+Math.abs(rate)+'×'}
+  // The Playback thumb is almost continuous; decoder speed is quantized to 0.05×.
+  function shuttleRate(position){
+    return Math.round(Math.max(-100,Math.min(100,Number(position)||0))*2)/20;
+  }
+  function shuttlePosition(rate){
+    return Number.isFinite(rate)?Math.max(-100,Math.min(100,Math.round(rate*100)/10)):0;
+  }
   const frameCache=new Map(),frameRequests=new WeakMap();
   function adjacentFrame(points,t,direction){
     let lo=0,hi=points.length;
@@ -755,7 +763,7 @@ const Eagle=(()=>{
         for(const button of [prevFrame,nextFrame])if(button&&button!==hold)button.disabled=!ready;
         if(!ready||mode==='idle'||v.src!==source&&pendingRate!==null)clearPendingRate();
         if(pendingRate===null){
-          if(!held())slider.value=String(fixed&&actual!==1?balancePosition(actual):0);
+          if(!held())slider.value=String(fixed&&actual!==1?shuttlePosition(actual):0);
           slider.setAttribute('aria-valuetext',balanceLabel(actual));
           state.textContent=balanceLabel(actual)+(mode==='seek'?' · stepped':'');
         }
@@ -769,7 +777,7 @@ const Eagle=(()=>{
     }
     slider.oninput=()=>{
       if(!held()&&!fixed){slider.value='0';return}
-      const next=balanceRate(slider.value);
+      const next=shuttleRate(slider.value);
       // Neutral is immediate; coalesce rapid drag changes to spare the decoder.
       if(next===0||Date.now()-lastApply>=120){applyBalance(next);return}
       pendingRate=next;source=v.src;
@@ -792,7 +800,7 @@ const Eagle=(()=>{
     }
     function release(){
       if(!held())return;
-      const wanted=balanceRate(slider.value);
+      const wanted=shuttleRate(slider.value);
       pointer=null;keyHeld=false;clearPendingRate();
       if(gestureSource!==v.src||document.hidden){controller.report();return}
       if(fixed&&!document.hidden){
@@ -826,7 +834,7 @@ const Eagle=(()=>{
     slider.onblur=release;
     window.addEventListener('blur',release);
     document.addEventListener('visibilitychange',()=>{if(document.hidden)release()});
-    slider.onchange=()=>{if(held())applyBalance(balanceRate(slider.value));else if(fixed&&pendingRate!==null)applyBalance(pendingRate);else if(!fixed)slider.value='0'};
+    slider.onchange=()=>{if(held())applyBalance(shuttleRate(slider.value));else if(fixed&&pendingRate!==null)applyBalance(pendingRate);else if(!fixed)slider.value='0'};
     slider.ondblclick=()=>{slider.value='0';applyBalance(0);controller.report()};
     if(playButton&&playButton!==hold)playButton.onclick=()=>{frameRequests.delete(v);cancelPendingPlayback(v);if(controller.mode==='seek'||!v.paused)controller.stop();else controller.start(1)};
     if(prevFrame)prevFrame.onclick=()=>stepPlaybackFrame(v,controller,-1,state);

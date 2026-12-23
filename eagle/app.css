@@ -1118,3 +1118,9 @@ tr[data-table-filter-hidden=true]{display:none!important}
 #pbPlayToggle[data-playing=true] .pb-pause-icon{display:block}
 .pb-shuttle-bar+.playback-speed-controls{margin-top:0}
 @media(max-width:580px){.pb-shuttle-bar{grid-template-columns:1fr auto}.pb-shuttle-bar .player-keyboard-hint{grid-column:1/-1;grid-row:2}.pb-shuttle-bar #pbHoldSpeed{grid-column:2;grid-row:1}}
+
+/* Group playback controls and speed hold without separating related buttons. */
+.pb-shuttle-bar{grid-template-columns:auto minmax(0,1fr)}
+.pb-shuttle-bar .pb-frame-tools{align-items:center;flex-wrap:wrap}
+.pb-shuttle-bar #pbHoldSpeed{width:auto;display:inline-flex;align-items:center;justify-content:center}
+@media(max-width:580px){.pb-shuttle-bar{grid-template-columns:minmax(0,1fr)}.pb-shuttle-bar .pb-frame-tools{justify-self:center}.pb-shuttle-bar .player-keyboard-hint{grid-column:1}}

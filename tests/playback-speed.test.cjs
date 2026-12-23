@@ -71,7 +71,7 @@ test('full-width balance maps linearly from minus 100 to plus 100 using quarter 
 });
 test('both players use only one centered speed slider and retain native media controls',()=>{
  const html=fs.readFileSync(new URL('../web.html','file://'+__filename),'utf8');
- assert.equal((html.match(/class="playback-speed-slider" type="range" min="-100" max="100" step="2.5" value="0"/g)||[]).length,2);
+ assert.equal((html.match(/class="playback-speed-slider" type="range" min="-100" max="100" step="(?:2.5|0.1)" value="0"/g)||[]).length,2);
  assert.match(html,/<video id="evVideo" controls/);assert.match(html,/<video(?=[^>]*id="pbVideo")(?=[^>]*\bcontrols\b)[^>]*>/);
  assert.doesNotMatch(html,/data-speed-(?:direction|play|pause|stop)=?|playback-speed-preset/);
  const css=fs.readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');assert.match(css,/\.playback-balance\{flex:0 0 100%;width:100%/);
@@ -126,7 +126,7 @@ test('15 second jumps clamp cleanly to the media bounds',()=>{
 test('Both desktop players show a compact shortcut hint directly above the speed fader',()=>{
  const html=fs.readFileSync(new URL('../web.html','file://'+__filename),'utf8');
  assert.equal((html.match(/class="player-keyboard-hint"/g)||[]).length,2);
- assert.ok(html.includes('Volume</p><div id="evSpeedControls"'));assert.match(html,/Volume<\/p><button[^>]*id="pbHoldSpeed"[^>]*>Hold speed<\/button><\/div><div id="pbSpeedControls"/);
+ assert.ok(html.includes('Volume</p><div id="evSpeedControls"'));assert.match(html,/id="pbNextFrame"[^]*?<\/button><button[^>]*id="pbHoldSpeed"[^>]*>Hold speed<\/button><\/div><p class="player-keyboard-hint">/);
  const css=fs.readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
  assert.match(css,/\.player-keyboard-hint\{[^}]*text-align:center;[^}]*color:var\(--muted\)/);
  assert.match(css,/@media\(hover:none\) and \(pointer:coarse\)\{\.player-keyboard-hint\{display:none\}/);
@@ -194,4 +194,15 @@ test('frame step requests only current representation, pauses, reuses metadata a
  await stepPlaybackFrame(v,ctl,-1,state);assert.equal(v.currentTime,.101);assert.equal(calls.length,1);
  v.src=v.src.replace('a.mp4','b.mp4');const stale=stepPlaybackFrame(v,ctl,1,state);
  invalidateVideo(v);resolve({positions:[0,.041,.1,.2]});await stale;assert.equal(v.currentTime,.101);
+});
+
+test('Playback thumb moves in fine steps, while controller accepts .05x rates',()=>{
+ const {shuttleRate,shuttlePosition}=vm.runInNewContext(source.slice(a,b)+';({shuttleRate,shuttlePosition});');
+ assert.equal(shuttleRate(5.5),.55);assert.equal(shuttleRate(5.8),.6);
+ assert.equal(shuttleRate(-6.5),-.65);assert.equal(shuttlePosition(.55),5.5);
+ const {v,c,slider,down,move,up}=playbackShuttleFixture();
+ down();move(5.5);assert.equal(c.rate,.55);assert.equal(v.playbackRate,.55);assert.equal(slider.value,'5.5');
+ move(5.8);assert.equal(slider.value,'5.8');up();assert.equal(c.rate,1);assert.equal(slider.value,'0');
+ const html=fs.readFileSync(new URL('../web.html','file://'+__filename),'utf8');
+ assert.match(html,/id="pbSpeedControls"[^]*?step="0.1"/);
 });
