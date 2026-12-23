@@ -38,3 +38,13 @@ test('AI search and calendar controls align to the right above the event table',
  assert.match(layout,/#page-events \.event-search-toolbar\{justify-content:flex-end;margin-inline-start:auto;width:max-content;max-width:100%\}/);
  assert.match(layout,/#page-events \.event-search-toolbar>\.bar\{justify-content:flex-end;flex-wrap:wrap;margin:0\}/);
 });
+
+test('System Overview counters remain grouped below the heading',()=>{
+ assert.match(layout,/body\[data-screen=home\] \.e-counters\{width:max-content;max-width:100%;justify-content:flex-start;flex-wrap:wrap;gap:0\}/);
+ assert.match(layout,/body\[data-screen=home\] \.e-counters div\{flex:0 1 auto;min-width:0;padding-inline:12px\}/);
+});
+
+test('Overview kicker, heading and counters share one center axis',()=>{
+ assert.match(layout,/#page-home \.e-intro\{display:flex;flex-direction:column;align-items:center;text-align:center;width:max-content;max-width:100%\}/);
+ assert.match(layout,/#page-home \.e-counters\{justify-content:center\}/);
+});
