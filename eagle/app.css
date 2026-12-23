@@ -555,8 +555,10 @@ button.e-state-button[aria-pressed=true]:hover,#openChannels.e-state-button[aria
 #page-events .ev-table th{background:#f5f7fa;color:#516176}
 #page-events .ev-table tbody tr:is(:hover,.selected){background:#e8f1ff;color:#1b4b89}
 #evDeleteRecognition,#evDeleteEvent{color:#ab3240}
+/* Constrain width as well as height so a 16:9 recording fills its player. */
 .pb-screen{width:100%;max-height:min(56vh,max(220px,calc(100dvh - 425px)))}
-@media(max-width:860px){.pb-screen{max-height:none}}
+#page-playback .pb-screen{--pb-height-limit:min(56vh,max(220px,calc(100dvh - 425px)));width:min(100%,calc(var(--pb-height-limit) * 16 / 9));margin-inline:auto;max-height:var(--pb-height-limit)}
+@media(max-width:860px){.pb-screen{max-height:none}#page-playback .pb-screen{width:100%;max-height:none}}
 @media(max-width:760px){#page-events .ev-table,#page-events .ev-preview{border-radius:13px}}
 
 /* Compact channel list: label, check mark and network indicator only. */

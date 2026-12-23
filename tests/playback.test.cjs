@@ -138,3 +138,10 @@ test('Playback sound activation preserves paused state',()=>{
   v.currentTime=12;v.muted=false;enablePlaybackSound(v);v.currentTime=0;
   v.onloadedmetadata();assert.equal(v.currentTime,12);v.onseeked();assert.equal(v.calls.length,0);
 });
+
+test('Playback player width matches its height limit at 16:9 without narrowing the timeline',()=>{
+ const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
+ assert.match(css,/#page-playback \.pb-screen\{--pb-height-limit:[^;]+;width:min\(100%,calc\(var\(--pb-height-limit\) \* 16 \/ 9\)\);margin-inline:auto;max-height:var\(--pb-height-limit\)\}/);
+ assert.match(css,/@media\(max-width:860px\)\{\.pb-screen\{max-height:none\}#page-playback \.pb-screen\{width:100%;max-height:none\}\}/);
+ assert.match(css,/\.pb-screen video\{[^}]*object-fit:contain/);
+});
