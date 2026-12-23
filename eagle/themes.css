@@ -4,16 +4,16 @@ html[data-theme=dark]{
 }
 html[data-theme=liquid]{
  color-scheme:dark;
- --bg:#1d3c63;--text:#f5f9ff;--muted:#e3edf6;--accent:#82dcff;--blue:#82dcff;--active:#145681;--night:#061321;--teal:#79e9de;--good:#80e4b5;--warn:#ffd394;--bad:#ff9aa7;
+ --bg:#1d3c63;--text:#f5f9ff;--muted:#e3edf6;--accent:#a6edf3;--blue:#82dcff;--active:#145681;--night:#061321;--teal:#73e9e4;--good:#80e4b5;--warn:#ffd394;--bad:#ff9aa7;
  --line:#c5e7ff42;--e-ink:var(--text);--e-secondary:var(--muted);
  --panel:linear-gradient(145deg,rgba(255,255,255,.10),rgba(15,35,55,.14));
  --surface:rgba(25,54,78,.73);--theme-control:rgba(19,46,72,.67);--theme-hover:rgba(83,137,178,.26);--theme-selected:rgba(43,98,142,.73);--theme-soft:rgba(21,48,74,.86);--theme-header:rgba(25,53,78,.65);
- --glass-edge:rgba(224,243,255,.42);--glass-clear:linear-gradient(145deg,rgba(216,243,255,.12),rgba(11,36,69,.20));--glass-regular:linear-gradient(145deg,rgba(225,242,255,.06),rgba(18,43,66,.16));
+ --glass-edge:rgba(166,237,243,.42);--glass-clear:linear-gradient(145deg,rgba(216,243,255,.12),rgba(11,36,69,.20));--glass-regular:linear-gradient(145deg,rgba(225,242,255,.06),rgba(18,43,66,.16));
  --elevated:inset 0 1px 1px #e6f6ff65,inset 0 -2px 4px #102c4955,0 2px 4px #071d3a35,0 9px 23px #071d3a42;
 }
 :root:is([data-theme=dark],[data-theme=liquid]) body{background:var(--bg);color:var(--text)}
 :root[data-theme=liquid] body{
- background:radial-gradient(ellipse at 12% 12%,#28629a 0%,transparent 45%),radial-gradient(ellipse at 88% 34%,#275988 0%,transparent 48%),radial-gradient(ellipse at 42% 110%,#23578e 0%,transparent 58%),linear-gradient(140deg,#1d3c63 0%,#255580 43%,#1d3c63 70%,#244a76 100%);
+ background:radial-gradient(ellipse at 12% 12%,#28629a 0%,transparent 45%),radial-gradient(ellipse at 88% 34%,#23658d 0%,transparent 48%),radial-gradient(ellipse at 42% 110%,#20578c 0%,transparent 58%),linear-gradient(140deg,#1d3c63 0%,#255580 43%,#1d3c63 70%,#244a76 100%);
  min-height:100dvh;
 }
 :root:is([data-theme=dark],[data-theme=liquid]) :is(.panel,.pro-card,.e-box,.home-group,.metric,.pb-left,.pb-side,.ev-table,.ev-preview,.e-tile,.settings-tile,.camera-settings-card,.network-iface-card,.nvr-nav,.workspace.settings-mode>#nvrSettings,#channelsPane,.rec-card,.portrait-create-form,.face-trail-row,.pro-rule,.date-nav,.date-popover,#userMenu,dialog,#diskProposal,#userForm,.pb-compare){
@@ -231,7 +231,7 @@ html[data-theme=liquid]{
  :root[data-theme=liquid] :is(button.e-tile,button.settings-tile,button.home-tile){position:relative;border-color:#d7edff35!important}
  :root[data-theme=liquid] :is(button.e-tile,button.settings-tile,button.home-tile)::before{
    content:'';position:absolute;inset:0;border-radius:inherit;padding:2px;pointer-events:none;
-   background:linear-gradient(145deg,#f0faffb0 0%,#d5efff4d 24%,#d5efff08 48%,#13375c43 69%,#93c9ff78 100%);
+   background:linear-gradient(145deg,#effdffb0 0%,#a6edf34d 24%,#a6edf308 48%,#142b4643 69%,#73e9e46b 100%);
    -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;
    mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude
  }

@@ -72,7 +72,7 @@ test('Liquid overview uses its own tinted glass and preserves full-strength artw
 test('XBond-inspired Liquid Glass uses transparent blue material across navigation and content',()=>{
  const css=fs.readFileSync('eagle/themes.css','utf8');
  assert.match(css,/--glass-clear:linear-gradient\(145deg,rgba\(216,243,255,\.12\),rgba\(11,36,69,\.20\)\)/);
- assert.match(css,/--glass-edge:rgba\(224,243,255,\.42\)/);
+ assert.match(css,/--glass-edge:rgba\(166,237,243,\.42\)/);
  assert.match(css,/button\.e-tile,button\.settings-tile,button\.home-tile\)\{[^}]*background:var\(--glass-clear\)!important/);
  assert.match(css,/backdrop-filter:blur\(25px\) saturate\(135%\)/);
  assert.match(css,/filter:none;opacity:1/);
