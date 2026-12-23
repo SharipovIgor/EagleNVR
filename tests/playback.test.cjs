@@ -185,8 +185,8 @@ test('lower timeline controls removed; sound still accessible under player',()=>
 test('comparison lanes share one ruler, thin tracks, labels and one cursor',()=>{
  const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
  const block=html.slice(html.indexOf('class="pb-axis pb-combined-timeline"'),html.indexOf('<p class="e-note">',html.indexOf('class="pb-axis pb-combined-timeline"')));
- for(const id of ['pbTicks','pbLine','pbMainCamera','pbCompareRows','pbMarker'])assert.ok(block.includes('id="'+id+'"'));
- assert.match(block,/id="pbLine" viewBox="0 0 1200 32"/);
+ for(const id of ['pbTicks','pbLine','pbMainCamera','pbMainLine','pbCompareRows','pbMarker'])assert.ok(block.includes('id="'+id+'"'));
+ assert.match(block,/id="pbLine" viewBox="0 0 1200 18"/);
  assert.match(source,/svg.setAttribute\('viewBox','0 0 1200 13'\)/);
  assert.match(source,/search\(null,at,true\)/);
  assert.match(source,/const result=cached\|\|await api/);
@@ -247,8 +247,8 @@ test('inline timeline camera picker excludes paused cameras and includes the cur
 
 test('each comparison camera exposes its own AI event marks above recording path',()=>{
  const a=source.indexOf('  function drawCoverage('),b=source.indexOf('  function clearVideo(',a);
- const create=()=>({attrs:{},children:[],append(...x){this.children.push(...x)},replaceChildren(){this.children=[]},setAttribute(k,v){this.attrs[k]=v}});
- const root=create(),ctx={el:()=>root,query:{camera:'cam1'},viewStart:100,viewEnd:200,cursor:140,
+ const create=()=>({attrs:{},style:{},children:[],append(...x){this.children.push(...x)},replaceChildren(){this.children=[]},setAttribute(k,v){this.attrs[k]=v}});
+ const root=create(),main=create(),ctx={el:id=>id==='pbMainLane'?main:root,query:{camera:'cam1'},viewStart:100,viewEnd:200,cursor:140,laneOrder:[],orderedPlaybackLanes:vm.runInNewContext(source.slice(source.indexOf('  function orderedPlaybackLanes('),source.indexOf('  const comparisonExports='))+';orderedPlaybackLanes;'),
  comparisons:new Set(['cam2','cam3','cam4']),comparisonExports:new Map(),node:()=>create(),document:{createElementNS:()=>create()},
  channelName:n=>n,coverageIntervals:vm.runInNewContext(source.slice(source.indexOf('  function coverageIntervals('),source.indexOf('  let coverageLoading='))+';coverageIntervals;'),updateLaneExports(){},coverageCache:new Map([
  ['cam2',{clips:[{at:100,end:200}],events:[{at:120},{at:150}]}],['cam3',{clips:[{at:110,end:180}],events:[]}],['cam4',{clips:[],events:[{at:180}]}]])};
@@ -271,4 +271,16 @@ test('desktop player height budget preserves all camera lanes in the viewport',(
  assert.equal(fit(768,180,100,148,15,40),285);
  assert.equal(fit(500,180,100,200,15,40),150);
  assert.match(source,/new ResizeObserver\(fitPlaybackHeight\)/);
+});
+
+
+test('lane positions remain stable when active camera switches or selection grows',()=>{
+ const a=source.indexOf('  function orderedPlaybackLanes('),b=source.indexOf('  const comparisonExports=',a);
+ const order=vm.runInNewContext(source.slice(a,b)+';orderedPlaybackLanes;');
+ const initial=order([],'cam1',['cam2','cam3','cam4']);assert.equal(JSON.stringify(initial),'["cam1","cam2","cam3","cam4"]');
+ const switched=order(initial,'cam4',['cam1','cam2','cam3']);assert.equal(JSON.stringify(switched),JSON.stringify(initial));
+ assert.equal(JSON.stringify(order(switched,'cam2',['cam3','cam4','cam1'])),JSON.stringify(initial));
+ assert.equal(JSON.stringify(order(switched,'cam4',['cam1','cam3','cam7'])),'["cam1","cam3","cam4","cam7"]');
+ const html=readFileSync(new URL('../web.html','file://'+__filename),'utf8');
+ assert.match(html,/id="pbMainLine" viewBox="0 0 1200 13"/);
 });

@@ -1764,7 +1764,11 @@ const Eagle=(()=>{
         return out;
       },[]);
   }
-  let coverageLoading=false,currentCoverage=null;
+  let coverageLoading=false,currentCoverage=null,laneOrder=[];
+  function orderedPlaybackLanes(previous,active,selected){
+    const wanted=[...new Set([active,...selected].filter(Boolean))];
+    return [...previous.filter(c=>wanted.includes(c)),...wanted.filter(c=>!previous.includes(c))];
+  }
   const comparisonExports=new Map(),exportLookups=new WeakMap();
   function exportUrlAt(camera,data,at,preferred=null){
     if(!data||!Array.isArray(data.clips)||!Number.isFinite(at))return null;
@@ -1857,9 +1861,12 @@ const Eagle=(()=>{
     const root=el('pbCompareRows');root.replaceChildren();comparisonExports.clear();
     if(!query||!Number.isFinite(viewStart)||viewEnd<=viewStart)return;
     const x=t=>1200*(t-viewStart)/(viewEnd-viewStart);
-    for(const cam of [...comparisons].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))){
+    laneOrder=orderedPlaybackLanes(laneOrder,query.camera,[...comparisons]);
+    el('pbMainLane').style.order=String(laneOrder.indexOf(query.camera)+1);
+    for(const cam of laneOrder){
       if(cam===query.camera)continue;
       const row=node('div','','pb-coverage-row'),display=channelName(cam),data=coverageCache.get(cam);
+      row.style.order=String(laneOrder.indexOf(cam)+1);
       const label=node('span',display,'pb-lane-label');label.title=display+(data?.offline?.length?' · Some storage offline':'');
       const link=node('a',(globalThis.EagleI18n?.t('Export recording')??'Export recording'),'pb-lane-export');link.setAttribute('download','');link.setAttribute('aria-disabled','true');comparisonExports.set(cam,link);
       row.append(label);root.append(row);
@@ -1954,19 +1961,19 @@ const Eagle=(()=>{
     updateLaneExports(at);
   }
   function timeline(){
-    const svg=el('pbLine');svg.replaceChildren();
+    const svg=el('pbLine'),lane=el('pbMainLine');svg.replaceChildren();lane.replaceChildren();
     if(!Number.isFinite(viewStart)||!Number.isFinite(viewEnd)||viewEnd<=viewStart){el('pbTicks').replaceChildren();return}
-    const rect=(x,width,color,y=19,height=13)=>{
+    const rect=(x,width,color,y=0,height=13)=>{
       const r=document.createElementNS('http://www.w3.org/2000/svg','rect');
       r.setAttribute('x',x);r.setAttribute('y',y);r.setAttribute('width',width);r.setAttribute('height',height);r.setAttribute('fill',color);
-      svg.append(r);return r;
+      lane.append(r);return r;
     };
     const scale=1200/(viewEnd-viewStart);
     const track=rect(0,1200,'var(--timeline-track)');track.setAttribute('pointer-events','none');
     for(const [i,v] of clips.entries()){
       const a=Math.max(v.at,viewStart),b=Math.min(v.end,viewEnd);if(a>=b)continue;
       const r=rect((a-viewStart)*scale,Math.max(1,(b-a)*scale),'var(--timeline-video)');
-      r.addEventListener('click',ev=>{ev.stopPropagation();const bounds=svg.getBoundingClientRect(),t=viewStart+(ev.clientX-bounds.left)/bounds.width*(viewEnd-viewStart);play(i,Math.max(0,Math.min(v.end-v.at-.05,t-v.at)))});
+      r.addEventListener('click',ev=>{ev.stopPropagation();const bounds=lane.getBoundingClientRect(),t=viewStart+(ev.clientX-bounds.left)/bounds.width*(viewEnd-viewStart);play(i,Math.max(0,Math.min(v.end-v.at-.05,t-v.at)))});
     }
     const {major,marks,labels}=archiveRuler(viewStart,viewEnd,svg.clientWidth||720,dayStart);
     // Three compact paths, instead of a DOM node per tick; no video/network work.
@@ -1976,7 +1983,7 @@ const Eagle=(()=>{
       path.setAttribute('fill','none');path.setAttribute('stroke',kind==='major'?'var(--timeline-major)':'var(--timeline-minor)');
       path.setAttribute('stroke-width',kind==='major'?'1.25':'1');path.setAttribute('vector-effect','non-scaling-stroke');path.setAttribute('pointer-events','none');svg.append(path);
     }
-    for(const e of events){if(e.at<viewStart||e.at>=viewEnd)continue;const r=rect((e.at-viewStart)*scale,3,'var(--timeline-event)',19,13);r.addEventListener('click',ev=>{ev.stopPropagation();playEvent(e.at)})}
+    for(const e of events){if(e.at<viewStart||e.at>=viewEnd)continue;const r=rect((e.at-viewStart)*scale,3,'var(--timeline-event)',0,13);r.addEventListener('click',ev=>{ev.stopPropagation();playEvent(e.at)})}
 
     el('pbTicks').replaceChildren(...labels.map(t=>{
       const fraction=(t-viewStart)/(viewEnd-viewStart),label=node('span',archiveTickLabel(t,major));
@@ -2041,7 +2048,7 @@ const Eagle=(()=>{
     dayStart=a;dayEnd=b;currentCoverage=null;mark(cursor);
     query={volume:'*',camera:next};
     compareChoices();
-    clearVideo();clips=[];events=[];archiveClipAt=()=>-1;el('pbItems').replaceChildren();el('pbLine').replaceChildren();
+    clearVideo();clips=[];events=[];archiveClipAt=()=>-1;el('pbItems').replaceChildren();el('pbLine').replaceChildren();el('pbMainLine').replaceChildren();
     el('pbHint').textContent=query.volume?'Select a channel and day.':'Set the storage destination in Recording.';el('archiveStatus').textContent='';
     if(query.volume&&query.camera&&Number.isFinite(dayStart)){
       try{
@@ -2218,9 +2225,9 @@ const Eagle=(()=>{
     el('eFile').onchange=resetBackup;el('ePhrase').oninput=resetBackup;
     el('pbList').onclick=()=>{byEvent=false;listing()};el('pbEvents').onclick=()=>{byEvent=true;listing()};el('pbFilter').onchange=listing;
     el('pbCam').onchange=search;
-    const axis=el('pbLine');
+    const axis=el('pbLine'),trackZone=el('pbTimelineTracks');
     let wheelPending=0,wheelFrame=0,wheelFraction=.5;
-    axis.addEventListener('wheel',e=>{
+    trackZone.addEventListener('wheel',e=>{
       if(!Number.isFinite(viewStart)||!Number.isFinite(viewEnd)||viewEnd<=viewStart||!axis.clientWidth)return;
       e.preventDefault();
       const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
@@ -2244,20 +2251,20 @@ const Eagle=(()=>{
       if(!box.width||distance<1)return null;
       return {distance,fraction:Math.max(0,Math.min(1,((a.x+b.x)/2-box.left)/box.width))};
     };
-    axis.addEventListener('pointerdown',e=>{
-      if(e.button!==0||!Number.isFinite(viewStart))return;
+    trackZone.addEventListener('pointerdown',e=>{
+      if(e.button!==0||!Number.isFinite(viewStart)||!e.target.closest?.('svg'))return;
       if(e.pointerType==='touch'){
         touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
         if(touches.size>=2){
           if(!pinch){const g=touchGeometry();if(g){pinch={distance:g.distance,span:viewEnd-viewStart,at:viewStart+g.fraction*(viewEnd-viewStart)};drag=null;suppressClick=true;
-            for(const id of touches.keys())try{axis.setPointerCapture(id)}catch{}
+            for(const id of touches.keys())try{trackZone.setPointerCapture(id)}catch{}
           }}
           return;
         }
       }
       drag={id:e.pointerId,x:e.clientX,start:viewStart,span:viewEnd-viewStart,moved:false};suppressClick=false;
     });
-    axis.addEventListener('pointermove',e=>{
+    trackZone.addEventListener('pointermove',e=>{
       if(touches.has(e.pointerId))touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
       if(pinch){
         const g=touchGeometry();if(g)zoom(pinch.at,g.fraction,pinch.span*pinch.distance/g.distance);
@@ -2266,7 +2273,7 @@ const Eagle=(()=>{
       if(!drag||drag.id!==e.pointerId)return;
       const dx=e.clientX-drag.x;
       if(!drag.moved&&Math.abs(dx)<5)return;
-      if(!drag.moved){drag.moved=true;axis.setPointerCapture(e.pointerId);axis.classList.add('dragging')}
+      if(!drag.moved){drag.moved=true;trackZone.setPointerCapture(e.pointerId);axis.classList.add('dragging')}
       viewStart=Math.max(dayStart,Math.min(dayEnd-drag.span,drag.start-dx/axis.clientWidth*drag.span));
       viewEnd=viewStart+drag.span;timeline();
     });
@@ -2276,11 +2283,12 @@ const Eagle=(()=>{
       if(!drag||drag.id!==e.pointerId)return;
       suppressClick=drag.moved;drag=null;axis.classList.remove('dragging')
     };
-    axis.addEventListener('pointerup',endDrag);axis.addEventListener('pointercancel',endDrag);axis.addEventListener('lostpointercapture',endDrag);
-    axis.addEventListener('click',e=>{if(suppressClick){e.preventDefault();e.stopImmediatePropagation();suppressClick=false}},true);
+    trackZone.addEventListener('pointerup',endDrag);trackZone.addEventListener('pointercancel',endDrag);trackZone.addEventListener('lostpointercapture',endDrag);
+    trackZone.addEventListener('click',e=>{if(suppressClick){e.preventDefault();e.stopImmediatePropagation();suppressClick=false}},true);
     el('pbVideo').ontimeupdate=e=>{const at=clips[current]?clips[current].at+e.target.currentTime:NaN;if(Number.isFinite(at))mark(at)};
     el('pbVideo').onended=()=>advancePlayback(speedControllers.get(el('pbVideo'))?.rate||1);
-    el('pbLine').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();jump(viewStart+(e.clientX-r.left)/r.width*(viewEnd-viewStart))};
+    const seekLane=e=>{const r=e.currentTarget.getBoundingClientRect();if(r.width)jump(viewStart+(e.clientX-r.left)/r.width*(viewEnd-viewStart))};
+    el('pbLine').onclick=seekLane;el('pbMainLine').onclick=seekLane;
     const standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone;
     const installButton=el('installApp'),installStatus=el('installStatus');
     function installed(){installPrompt=null;installButton.hidden=true;installStatus.hidden=false;installStatus.textContent='Eagle is installed on this device.'}
