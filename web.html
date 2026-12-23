@@ -166,8 +166,7 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <section id="page-live" class="page" hidden>
 <div class="page-head monitor-head"><h2>Live View</h2><p id="liveSummary">Live video channels</p><button type="button" id="openChannels" class="e-state-button" aria-controls="channelsPane" aria-expanded="false">☷ Show channels</button></div>
 <div class="monitor-body"><div class="video-wall" id="videoWall">
-<div class="wall-top"><div class="toolbar-group"><button id="liveAuto" class="active">Auto</button><button id="liveMain">Main</button><button id="liveSub">Sub</button><button id="stopLive">Stop</button></div>
-<button type="button" id="showRates" title="Show FPS and bitrate" aria-pressed="false">FPS / kbps</button><span id="liveLabel">Sub stream</span><span id="visibleChannels"></span></div>
+
 <div id="videoGrid" class="video-grid"><p class="grid-empty">Select a camera</p></div>
 <div class="wall-bottom">
 <div class="toolbar-group layouts" role="group" aria-label="Layout"><span class="tool-label">Layout</span><button type="button" data-layout="auto" aria-pressed="true" title="Automatic layout" class="active">Auto</button>
@@ -395,62 +394,20 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 const $=id=>document.getElementById(id);let cameras={},stats={},selected='',checked=new Set(),stream='main',live='auto',seq=0,layout='auto',gridController=null,gridEpoch=0,gridTimer,tiles=new Map(),busy=false,zoomed='',page='home',configTab='registration',streamModes=new Map(),imageSeq=0;
 $('discCancel').onclick=()=>$('discoveredIP').close();
 $('addCancel').onclick=()=>$('addDialog').close();
-// Auto is local to this browser. Never change camera encoding/recording.
-const adaptiveModes=new Map(),adaptiveCooldown=new Map();
-const mobilePreview=()=>matchMedia('(max-width: 800px), (pointer: coarse)').matches;
-function autoHigh(n){return zoomed===n||(!zoomed&&!mobilePreview()&&chosenNames().length<=4)}
-function modeFor(n){return streamModes.get(n)||(live==='auto'?(adaptiveModes.get(n)||(mobilePreview()?'sub':autoHigh(n)?'main':'sub')):live)||'sub'}
-function desiredRtc(n){return live==='auto'?modeFor(n):zoomed===n?'main':modeFor(n)}
-function policyStep(mode,good,bad,canHigh,now,until){
-  if(mode==='main'&&bad>=2)return 'sub';
-  if(mode==='sub'&&canHigh&&good>=12&&now>=until)return 'main';
-  return mode;
+// The selected camera uses Main only after zoom settles; ordinary tiles use Sub.
+let zoomMainTimer=null,zoomMainName='',zoomMainReady=false,fullScreenCamera='';
+function autoHigh(n){return (zoomed===n||(!zoomed&&fullScreenCamera===n))&&zoomMainName===n&&zoomMainReady}
+function modeFor(n){return streamModes.get(n)||(autoHigh(n)?'main':'sub')}
+function desiredRtc(n){return modeFor(n)}
+function scheduleZoomMain(name){
+  clearTimeout(zoomMainTimer);zoomMainTimer=null;zoomMainName=name;zoomMainReady=false;
+  if(!name)return;
+  zoomMainTimer=setTimeout(()=>{
+    zoomMainTimer=null;
+    if(zoomMainName!==name||(zoomed!==name&&fullScreenCamera!==name))return;
+    zoomMainReady=true;if(page==='live'&&!document.hidden)buildGrid(name);
+  },500);
 }
-function adaptiveSwitch(name,mode){
-  if(live!=='auto'||streamModes.has(name))return;
-  adaptiveModes.set(name,mode);
-  adaptiveCooldown.set(name,Date.now()+30000);
-}
-async function sampleAdaptive(){
-  if(live!=='auto'||page!=='live'||document.hidden||!rtcEnabled||adaptiveBusy)return;
-  adaptiveBusy=true;
-  try{
-    const epoch=gridEpoch,observations=await Promise.all([...tiles].map(async ([name,t])=>{
-      const r=t.rtc;
-      if(!r||t.pendingRtc||streamModes.has(name)||(zoomed&&zoomed!==name))return;
-      try{
-        const report=await r.pc.getStats();
-        if(epoch!==gridEpoch||t.rtc!==r||live!=='auto'||streamModes.has(name))return;
-        const v=[...report.values()].find(x=>x.type==='inbound-rtp'&&(x.kind==='video'||x.mediaType==='video'));
-        const pair=[...report.values()].find(x=>x.type==='candidate-pair'&&x.state==='succeeded'&&x.nominated);
-        if(!v)return;
-        const current={rx:v.packetsReceived,lost:v.packetsLost,frames:v.framesDecoded,play:r.video.currentTime,freeze:v.freezeCount,at:Date.now()};
-        const prev=r.adaptiveSample;r.adaptiveSample=current;
-        if(!prev||current.at-prev.at>6000||current.at-prev.at<1000){r.good=r.bad=0;return}
-        const rx=current.rx-prev.rx,lost=Math.max(0,current.lost-prev.lost);
-        const stalled=(Number.isFinite(current.frames)&&Number.isFinite(prev.frames)?current.frames<=prev.frames:current.play<=prev.play);
-        const loss=Number.isFinite(rx)&&Number.isFinite(lost)&&rx+lost>0?lost/(rx+lost):0;
-        const freeze=Number.isFinite(current.freeze)&&current.freeze>prev.freeze;
-        const bad=stalled||loss>.06||freeze||(pair?.currentRoundTripTime||0)>.6;
-        const good=!bad&&loss<.02&&(!pair?.currentRoundTripTime||pair.currentRoundTripTime<.25);
-        r.good=good?(r.good||0)+1:0;r.bad=bad?(r.bad||0)+1:0;
-        return {name,r,next:policyStep(r.mode,r.good,r.bad,autoHigh(name),Date.now(),adaptiveCooldown.get(name)||0)};
-      }catch(_){return}
-    }));
-    if(epoch!==gridEpoch||live!=='auto'||document.hidden)return;
-    let changed=false;
-    // Only one speculative upgrade per sample; multiple downgrades are safe.
-    let upgraded=false;
-    for(const o of observations){if(!o||tiles.get(o.name)?.rtc!==o.r||streamModes.has(o.name)||o.next===o.r.mode)continue;
-      if(o.next==='main'&&upgraded)continue;
-      if(o.next==='main')upgraded=true;
-      adaptiveSwitch(o.name,o.next);changed=true;
-    }
-    if(changed)applyRtcZoom();
-  }finally{adaptiveBusy=false}
-}
-let adaptiveBusy=false;
-setInterval(sampleAdaptive,2500);
 function previewVisibilityChanged(){
   if(document.hidden){if(page==='live')stopGrid();return}
   if(page==='live'&&live)buildGrid(zoomed||selected);
@@ -474,10 +431,6 @@ function signalLabel(alarm){if(!alarm)return '';if(alarm.state==='partial'){cons
 function signal(n,showValue=false,compact=false){if(stats[n]?.paused){const b=document.createElement('span');b.className='signal';b.textContent=(globalThis.EagleI18n?.t('Disabled')??'Disabled');return b}if(!compact&&(stats[n]?.signal_alarm||stats[n]?.tamper_alarm)){const b=document.createElement('span');b.className='signal';b.style.color='#f08364';b.textContent=stats[n].signal_alarm?signalLabel(stats[n].signal_alarm):'Lens alert';return b}if(stats[n]?.medium==='ethernet')return ethernetIcon(showValue);const d=stats[n]||{},level=d.bars,known=Number.isInteger(level)&&level>=1&&level<=4;const wrap=document.createElement('span'),bars=document.createElement('span');wrap.className='signal';bars.className='signal-bars';bars.dataset.level=known?level:'unknown';let title=known?d.rssi+' dBm · '+level+'/4 bars':(d.station_signal_raw!=null?'Camera reports signal '+d.station_signal_raw+' (scale unconfirmed)':signalReasons[d.signal_state]||'Checking Wi-Fi signal');wrap.title=title;wrap.setAttribute('aria-label',title);wrap.setAttribute('role','img');for(let i=1;i<=4;i++){let bar=document.createElement('i');if(known&&i<=level)bar.className='on';bars.append(bar)}wrap.append(bars);if((!known&&!compact)||showValue){let label=document.createElement('span');label.className=known?'signal-value':'signal-unknown';label.textContent=known?d.rssi+' dBm':'?';wrap.append(label)}return wrap}
 function rate(n,mode){const d=stats[n]?.[mode];return d?.kbps!=null?(d.kbps>=1000?(d.kbps/1000).toFixed(2)+' Mbps':Math.round(d.kbps)+' kbps')+(d.fps!=null?' · '+d.fps+' fps':d.measurement==='transport'?' · transport':''):d?.fps?d.fps+' fps':'—'}
 function latency(n){const d=stats[n];return d?.paused?'Camera disabled':!d?'Checking…':d.ping_ms==null?'No ping reply':d.ping_ms+' ms'}
-function previewStats(n,img){
-  const size=img.naturalWidth?img.naturalWidth+'×'+img.naturalHeight+' · ':'';
-  return size+rate(n,modeFor(n));
-}
 function monitorSignal(n){
   const indicator=signal(n,false,true),d=stats[n]||{};
   const alarm=d.signal_alarm?signalLabel(d.signal_alarm):d.tamper_alarm?'Lens alert':'';
@@ -497,7 +450,7 @@ function render(){
   if(!enabled.length){const empty=document.createElement('p');empty.className='muted';empty.textContent=(globalThis.EagleI18n?.t('No enabled cameras. Enable a camera in Device Manager.')??'No enabled cameras. Enable a camera in Device Manager.');$('list').append(empty)}
   $('list').scrollTop=channelScroll;
   $('checkedCount').textContent=chosenNames().length+' selected';$('selectAll').disabled=busy||!enabled.length;$('clearAll').disabled=busy||!chosenNames().length;
-  for(const [n,t] of tiles){t.sig.replaceChildren(signal(n));t.el.classList.toggle('focused',n===selected);if(t.rate)t.rate.textContent=previewStats(n,t.img)}
+  for(const [n,t] of tiles){t.sig.replaceChildren(signal(n));t.el.classList.toggle('focused',n===selected)}
   if(selected){$('configCameraName').textContent=channelName(selected)+' · '+cameras[selected];$('selectionNote').hidden=true}
   renderTables();renderReference();
   $('signalHelp').hidden=true;
@@ -696,17 +649,6 @@ initChannels('default');
 function restoreLayout(user){
   initChannels(user);
   const key='eagle.monitor.layout.'+user;
-  const toggle=$('showRates'),pref='eagle.monitor.stats.v2.'+user;
-  function rates(on){
-    document.body.classList.toggle('hide-rates',!on);
-    toggle.setAttribute('aria-pressed',String(on));
-    toggle.title=(on?'Hide':'Show')+' FPS and bitrate';
-  }
-  try{rates(localStorage.getItem(pref)==='on')}catch{rates(false)}
-  toggle.onclick=()=>{
-    const on=toggle.getAttribute('aria-pressed')!=='true';
-    rates(on);try{localStorage.setItem(pref,on?'on':'off')}catch{}
-  };
   try{
     const saved=localStorage.getItem(key);
     if(layoutChoices.some(b=>b.dataset.layout===saved))layout=saved;
@@ -747,22 +689,22 @@ function updatePager(count,first){
   const range=count?(first+1)+'–'+Math.min(first+gridLimit,count)+' of '+count:'No cameras selected';
   $('wallPager').setAttribute('aria-label','Camera pages · '+range);
   $('wallIndicator').title=range;
-  $('visibleChannels').textContent=range;
 }
 function turnPage(step){
   if(page!=='live'||!wallPageCount||wallPage+step<0||wallPage+step>=wallPageCount)return;
   wallPage+=step;
-  if(zoomed)zoomed=chosenNames()[wallPage];
+  if(zoomed){streamModes.delete(zoomed);zoomed=chosenNames()[wallPage];streamModes.delete(zoomed);scheduleZoomMain(zoomed)}
   buildGrid();
 }
 function toggleZoom(name){
   if(!tiles.has(name))return;
-  zoomed=zoomed===name?'':name;
+  const previous=zoomed;zoomed=zoomed===name?'':name;
+  if(previous)streamModes.delete(previous);streamModes.delete(name);scheduleZoomMain(zoomed||fullScreenCamera);
   buildGrid(name);
 }
 function exitZoom(){
   if(!zoomed)return;
-  const anchor=zoomed;zoomed='';buildGrid(anchor);
+  const anchor=zoomed;zoomed='';streamModes.delete(anchor);scheduleZoomMain(fullScreenCamera);buildGrid(anchor);
 }
 $('restoreGrid').onclick=exitZoom;
 $('wallPrevious').onclick=()=>turnPage(-1);
@@ -832,7 +774,7 @@ async function connectRtc(name,t,mode){
       if(audioChannel===name){video.volume=EagleWorkspaces.volume();video.muted=false;}
       pc.addEventListener('connectionstatechange',()=>{
         if(!session.cancelled&&t.rtc===session&&['failed','closed'].includes(pc.connectionState)){
-          t.rtc=null;stopRtc(session);if(session.mode==='main')adaptiveSwitch(name,'sub');t.status.classList.remove('live');t.status.textContent='WebRTC · reconnecting';failedRtc.add(name);updateFallback();
+          t.rtc=null;stopRtc(session);t.status.classList.remove('live');t.status.textContent='WebRTC · reconnecting';failedRtc.add(name);updateFallback();
         }
       });
       return true;
@@ -873,7 +815,6 @@ function applyRtcZoom(){
       if(epoch!==gridEpoch||document.hidden||(zoomed&&zoomed!==name)||tiles.get(name)!==t||desired!==desiredRtc(name))return;
       if(ok){failedRtc.delete(name);return}
       failedRtc.add(name);
-      if(live==='auto'&&!streamModes.has(name)&&desired==='main'){adaptiveSwitch(name,'sub');updateFallback();return}
       t.status.textContent=t.rtc?'WebRTC · '+t.rtc.mode.toUpperCase()+' (switch retrying)':'WebRTC unavailable · retrying';
       updateFallback();
     }).catch(()=>{if(epoch===gridEpoch&&!document.hidden&&(!zoomed||zoomed===name)&&tiles.get(name)===t){failedRtc.add(name);updateFallback()}});
@@ -895,7 +836,7 @@ function stopGrid(){
 }
 function makeTile(name){
   const el=document.createElement('div'),img=document.createElement('img'),head=document.createElement('div');
-  const label=document.createElement('b'),sig=document.createElement('span'),status=document.createElement('span'),flow=document.createElement('span');
+  const label=document.createElement('b'),sig=document.createElement('span'),status=document.createElement('span');
   el.className='tile'+(name===selected?' focused':'');el.tabIndex=0;
   el.title=channelName(name)+' · Double-click to '+(zoomed?'restore':'enlarge');
   el.setAttribute('role','group');el.setAttribute('aria-label',channelName(name));
@@ -905,7 +846,7 @@ function makeTile(name){
   actions.className='tile-actions';modeBtn.textContent=modeFor(name)==='main'?'M':'S';
   modeBtn.title='Switch stream · '+name.toUpperCase();modeBtn.setAttribute('aria-label',modeBtn.title);modeBtn.disabled=!live||!!stats[name]?.paused;
   modeBtn.onclick=e=>{
-    e.stopPropagation();if(live==='auto'&&streamModes.has(name)){streamModes.delete(name);adaptiveModes.delete(name)}else streamModes.set(name,modeFor(name)==='main'?'sub':'main');buildGrid();
+    e.stopPropagation();streamModes.set(name,modeFor(name)==='main'?'sub':'main');buildGrid();
   };
   modeBtn.ondblclick=e=>e.stopPropagation();
   const audioBtn=document.createElement('button');
@@ -924,14 +865,8 @@ function makeTile(name){
   };
   audioBtn.ondblclick=e=>e.stopPropagation();
   actions.append(sig,modeBtn,audioBtn);head.append(label,actions);
-  img.onload=()=>{
-    const label=previewStats(name,img);
-    if(flow.textContent!==label)flow.textContent=label;
-    modeBtn.title=(modeFor(name)==='main'?'Main':'Sub')+' · '+img.naturalWidth+'×'+img.naturalHeight+' · Switch stream';
-  };
-  flow.className='tile-rate';flow.textContent=rate(name,modeFor(name));
   status.className='tile-status';status.textContent=stats[name]?.paused?'Camera paused':live?'Connecting…':'Stopped';
-  el.append(img,head,status,flow);paintOverlay(name,label);
+  el.append(img,head,status);paintOverlay(name,label);
   el.onclick=()=>focus(name);
   el.ondblclick=e=>{e.preventDefault();toggleZoom(name)};
   el.onkeydown=e=>{
@@ -941,7 +876,7 @@ function makeTile(name){
       if(e.key==='Enter'){toggleZoom(name);tiles.get(name)?.el.focus({preventScroll:true})}
     }
   };
-  grid.append(el);tiles.set(name,{el,img,sig,status,rate:flow,audioBtn,modeBtn,url:null,last:0});
+  grid.append(el);tiles.set(name,{el,img,sig,status,audioBtn,modeBtn,url:null,last:0});
 }
 let activeGridKey='';
 function buildGrid(anchor){
@@ -980,8 +915,6 @@ function buildGrid(anchor){
   grid.style.setProperty('--cols',Math.sqrt(gridLimit));grid.dataset.count=total?gridLimit:0;
   grid.classList.toggle('zoomed',!!zoomed);$('restoreGrid').hidden=!zoomed;
   updatePager(total,gridFirst);
-  const variants=new Set((zoomed?[zoomed]:names).map(desiredRtc));
-  $('liveLabel').textContent=(globalThis.EagleI18n?.t(live?(variants.size>1?'Mixed streams':(modeFor(zoomed||names[0])==='main'?'Main stream':'Sub stream')):'Paused')??(live?(variants.size>1?'Mixed streams':(modeFor(zoomed||names[0])==='main'?'Main stream':'Sub stream')):'Paused'));
   if(!total){
     const p=document.createElement('p');p.className='grid-empty';
     p.textContent=(globalThis.EagleI18n?.t(monitorNames(cameras,stats).length?'Select a camera in Device channels':'No enabled cameras. Enable a camera in Device Manager.')??(monitorNames(cameras,stats).length?'Select a camera in Device channels':'No enabled cameras. Enable a camera in Device Manager.'));grid.append(p);return;
@@ -1027,6 +960,12 @@ function syncFullscreen(){
   const full=!!document.fullscreenElement||wall.classList.contains('expanded');
   $('fullScreen').setAttribute('aria-pressed',String(full));
   $('fullScreen').title=$('screenText').textContent=full?'Exit full screen':'Full screen';
+  const next=full&&!zoomed&&selected&&chosenNames().length===1?selected:'';
+  if(next!==fullScreenCamera){
+    if(fullScreenCamera)streamModes.delete(fullScreenCamera);
+    fullScreenCamera=next;if(next)streamModes.delete(next);scheduleZoomMain(zoomed||next);
+    if(page==='live')buildGrid(zoomed||selected);
+  }
 }
 function setExpanded(on){
   wall.classList.toggle('expanded',on);
@@ -1046,11 +985,11 @@ async function startGrid(names,epoch){names=names.filter(n=>!stats[n]?.paused);i
     }
   }catch(e){if(e.name==='AbortError'||epoch!==gridEpoch)return;for(const n of names){const t=tiles.get(n);if(!t||t.rtc)continue;t.status.textContent=e.message==='Preview busy'?'Preview busy':'Reconnecting…';t.status.classList.remove('live')}}finally{controller.abort();if(gridController===controller&&epoch===gridEpoch&&live&&page==='live'&&!document.hidden){gridTimer=setTimeout(()=>startGrid(names,epoch),1500)}}
 }
-function preview(mode){live=mode;streamModes.clear();adaptiveModes.clear();adaptiveCooldown.clear();$('liveAuto').classList.toggle('active',mode==='auto');$('liveLabel').textContent=mode?'Live · '+mode.toUpperCase():'Preview stopped';$('liveSub').classList.toggle('active',mode==='sub');$('liveMain').classList.toggle('active',mode==='main');buildGrid()}
+function preview(mode){live='auto';streamModes.clear();if(selected&&['main','sub'].includes(mode))streamModes.set(selected,mode);buildGrid()}
 function copy(s){const t=document.createElement('textarea');t.value=s;document.body.append(t);t.select();document.execCommand('copy');t.remove()}
 async function settings(){if(!selected)return;const g=++seq,n=selected,s=stream;$('fields').replaceChildren();$('codec').textContent='';$('error').textContent='';$('notice').textContent=(globalThis.EagleI18n?.t('Reading settings…')??'Reading settings…');$('mainTab').classList.toggle('active',s==='main');$('subTab').classList.toggle('active',s==='sub');try{let d=await api('/api/'+n+'/'+s);if(g!==seq)return;$('codec').textContent=d.settings.codecType+' · '+d.settings.resolution+' · '+s.toUpperCase();for(const k of ['frameRate','constantBitRate','keyFrameInterval','bitRateControlType','resolution']){let p=d.properties[k+'Property'];if(!p||p.mode!=='rw')continue;let l=document.createElement('label'),i=document.createElement(p.opt?'select':'input');l.textContent=({frameRate:'FPS',constantBitRate:'Bitrate (kbps)',keyFrameInterval:'Keyframe interval',bitRateControlType:'Bitrate mode',resolution:'Resolution'})[k];i.name=k;i.dataset.original=String(d.settings[k]);i.dataset.kind=typeof d.settings[k];if(p.opt){for(const v of p.opt){let o=document.createElement('option');o.value=v;o.textContent=v;i.append(o)}}else{i.type='number';i.min=p.min;i.max=p.max;i.required=true}i.value=d.settings[k];l.append(i);$('fields').append(l)}$('notice').textContent=''}catch(e){if(g===seq){error(e);$('notice').textContent=''}}}
 async function apply(action,data){const names=selected?[selected]:[];if(!names.length||busy)return;if(!confirm('Apply '+action+' to '+names.map(n=>n.toUpperCase()).join(', ')+'?'))return;busy=true;render();const buttons=[...$('detail').querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);$('results').textContent='Applying…';try{let d=await api('/api/'+names[0]+'/'+action,data);$('results').textContent=Object.entries(d).map(([n,r])=>n.toUpperCase()+': '+(r.ok?'OK — '+(typeof r.result==='object'?JSON.stringify(r.result):r.result):'FAILED — '+r.error)).join('\n')}catch(e){$('results').textContent=e.message}finally{busy=false;buttons.forEach(b=>b.disabled=false);render()}}
-$('mainTab').onclick=()=>{stream='main';settings()};$('subTab').onclick=()=>{stream='sub';settings()};$('liveAuto').onclick=()=>preview('auto');$('liveSub').onclick=()=>preview('sub');$('liveMain').onclick=()=>preview('main');$('stopLive').onclick=()=>preview('');
+$('mainTab').onclick=()=>{stream='main';settings()};$('subTab').onclick=()=>{stream='sub';settings()};
 $('settings').onsubmit=async e=>{e.preventDefault();let d={};for(const i of $('fields').querySelectorAll('input,select'))if(i.value!==i.dataset.original)d[i.name]=i.dataset.kind==='number'?Number(i.value):i.value;if(Object.keys(d).length){await apply(stream,d);settings()}};
 const zones=['-12:00','-11:00','-10:00','-09:00','-08:00','-07:00','-06:00','-05:00','-04:30','-04:00','-03:30','-03:00','-02:00','-01:00','','+01:00','+02:00','+03:00','+03:30','+04:00','+04:30','+05:00','+05:30','+05:45','+06:00','+06:30','+07:00','+08:00','+09:00','+09:30','+10:00','+11:00','+12:00','+13:00'];for(const z of zones){let o=document.createElement('option');o.value=o.textContent='GMT'+z;$('timezone').append(o)}{const z=-new Date().getTimezoneOffset(),a=Math.abs(z);$('timezone').value='GMT'+(z?(z>0?'+':'-')+String(Math.floor(a/60)).padStart(2,'0')+':'+String(a%60).padStart(2,'0'):'')}
 const readCameraTime=async()=>{

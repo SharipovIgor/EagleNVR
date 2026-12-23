@@ -40,9 +40,9 @@ test('Compact Monitor list renders only channel name and network indicator',()=>
  assert.match(html,/medium==='ethernet'\)return ethernetIcon/);
 });
 
-test('Live preview telemetry is opt-in rather than shown by default',()=>{
- assert.match(html,/id="showRates"[^>]*aria-pressed="false"/);
- assert.match(html,/rates\(localStorage\.getItem\(pref\)==='on'\)/);
+test('Monitor exposes no global stream or telemetry controls and no tile telemetry overlay',()=>{
+ for(const id of ['liveAuto','liveMain','liveSub','stopLive','showRates','liveLabel'])assert.doesNotMatch(html,new RegExp('id="'+id+'"'));
+ assert.doesNotMatch(html,/flow\.className='tile-rate'|previewStats\(/);
 });
 
 test('Monitor toggle is in the heading and panel aligns beside video without a divider',()=>{
