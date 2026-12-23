@@ -324,11 +324,12 @@ dialog .form-actions,dialog .bar{flex-wrap:wrap}
 /* Only the library action and event count occupy the AI overview header. */
 #page-events .event-overview-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:0 0 12px}
 #page-events #evStatus{margin:0 0 0 auto;text-align:right;font-size:clamp(14px,1.3vw,18px);font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-#page-events .event-search-toolbar{justify-content:flex-end;margin-inline-start:auto;width:max-content;max-width:100%}
-#page-events .event-search-toolbar>.bar{justify-content:flex-end;flex-wrap:wrap;margin:0}
-#page-events .event-search-toolbar #evQuery{width:420px;max-width:100%;min-width:0;flex:0 1 420px}
-#page-events .event-search-toolbar .date-nav{margin-inline-start:8px}
-@media(max-width:900px){#page-events .event-search-toolbar{width:100%}#page-events .event-search-toolbar>.bar{width:100%;justify-content:flex-start}}
+/* Use the identical right-hand grid track as the event table below. */
+#page-events .event-search-toolbar{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--reflow-gap);width:100%;max-width:100%}
+#page-events .event-search-toolbar>.bar{grid-column:2;display:flex;justify-content:space-between;flex-wrap:nowrap;width:100%;min-width:0;margin:0}
+#page-events .event-search-toolbar #evQuery{width:0;min-width:0;max-width:100%;flex:1 1 0}
+#page-events .event-search-toolbar .date-nav{margin-inline-start:0}
+@media(max-width:900px){#page-events .event-search-toolbar{grid-template-columns:minmax(0,1fr)}#page-events .event-search-toolbar>.bar{grid-column:1}}
 @media(max-width:700px){#page-events .event-overview-toolbar{gap:8px}#page-events #evStatus{font-size:14px}}
 #page-events .event-overview-tabs{margin:0;flex:0 1 auto}
 @media(max-width:700px){#page-events .event-overview-tabs{width:auto;max-width:100%}}
@@ -458,4 +459,4 @@ body[data-screen=live] .workspace>#error:not(:empty){position:absolute;top:8px;l
 .alert-preferences-grid .e-toggle{min-height:34px;font-size:13px}
 .alert-preferences-body h4{margin:8px 0 4px}
 
-@media(max-width:700px){#page-events .event-search-toolbar #evQuery{width:100%;flex:1 1 100%}#page-events .event-search-toolbar .date-nav{margin-inline-start:auto}}
+@media(max-width:550px){#page-events .event-search-toolbar>.bar{flex-wrap:wrap}#page-events .event-search-toolbar #evQuery{width:100%;flex:1 1 100%}#page-events .event-search-toolbar .date-nav{margin-inline-start:auto}}
