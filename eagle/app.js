@@ -1747,7 +1747,8 @@ const Eagle=(()=>{
     const fromOverview=homeTodayOpen;homeTodayOpen=false;
     eventReady=true;mountEventHeaders();cameraChecks();typeChecks();
     const field=el('evDate'),implicit=prepareDate(field,'eagle.events.date');dateControls('ev',field,'eagle.events.date',eventSearch);
-    el('evSearch').onclick=()=>eventSearch();el('evQuery').oninput=()=>{smartRun++;smartPlan=null;eventPageIndex=0;renderEvents(true)};
+    el('evQuery').oninput=()=>{smartRun++;smartPlan=null;eventPageIndex=0;renderEvents(true)};
+    el('evQuery').onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();eventSearch()}};
     const library=el('evLibrary'),dialog=el('evLibraryDialog');
     library.hidden=currentRole!=='admin';
     library.onclick=()=>{dialog.showModal();loadLibrary()};

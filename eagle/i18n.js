@@ -632,6 +632,7 @@
 ["Desktop","Компьютер","Комп’ютер","Escritorio","Desktop","Ordinateur","桌面端"],
 ["Use the install option in your browser.","Используйте установку в браузере.","Скористайтеся встановленням у браузері.","Use la opción de instalación del navegador.","Installationsoption im Browser verwenden.","Utilisez l’option d’installation du navigateur.","使用浏览器中的安装选项。"],
 ["Check the destination carefully before saving.","Перед сохранением проверьте место назначения.","Перед збереженням перевірте місце призначення.","Compruebe el destino antes de guardar.","Ziel vor dem Speichern sorgfältig prüfen.","Vérifiez la destination avant d’enregistrer.","保存前仔细检查目标。"],
+["Semantic Search","Семантический поиск","Семантичний пошук","Búsqueda semántica","Semantische Suche","Recherche sémantique","语义搜索"],
 ["Search: camera 1 person, car","Поиск: камера 1, человек, авто","Пошук: камера 1, людина, авто","Buscar: cámara 1 persona, coche","Suche: Kamera 1 Person, Auto","Recherche : caméra 1 personne, voiture","搜索：摄像头 1 人员、汽车"],
 ["Object or face detection score, not identity probability","Уверенность детекции объекта или лица, не вероятность личности","Впевненість детекції об’єкта чи обличчя, не ймовірність особи","Confianza de detección, no probabilidad de identidad","Erkennungskonfidenz, keine Identitätswahrscheinlichkeit","Confiance de détection, pas probabilité d’identité","目标或人脸检测分数，非身份概率"],
 ["e.g. Our car","Например, наша машина","Наприклад, наш автомобіль","P. ej., nuestro coche","Z. B. unser Auto","P. ex. notre voiture","例如：我们的车"],
