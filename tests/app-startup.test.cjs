@@ -374,11 +374,13 @@ test('Recording policy status distinguishes disabled, off, armed, and waiting',(
 });
 
 test('Recording disclosures open one camera, preserve mode and schedule, and keep the switch independent',()=>{
- const from=src.indexOf("    const channelConfig={},maskConfig={},registered=names();"),to=src.indexOf("    if(!names().length)",from);
+ const from=src.indexOf("    const channelConfig={},maskConfig={},registered=names().filter"),to=src.indexOf("    if(!registered.length)",from);
  function node(tag,text='',className=''){return {tag,textContent:text,className,children:[],attrs:{},dataset:{},append(...c){this.children.push(...c)},setAttribute(k,v){this.attrs[k]=v},add(o){this.children.push(o)}}}
- const root=node('div'),cfg={record:['cam1'],recording_modes:{cam1:'continuous',cam2:'schedule'},schedules:{cam2:Array(7).fill('10'.repeat(12))}};
- const ctx={node,el:()=>root,names:()=>['cam1','cam2'],ai:false,cfg,live:{online:true},channelName:n=>n,recordingPolicyStatus:()=>({text:'Ready',kind:'ok'}),toggle:(parent,text,checked)=>{let b=node('input');b.checked=checked;parent.append(b);return b},Option:function(label,v){this.text=label;this.value=v}};
- const result=vm.runInNewContext(src.slice(from,to)+';({channelConfig,policyBody})',ctx);
+ const root=node('div'),cfg={record:['cam1','cam3'],paused:['cam3'],recording_modes:{cam1:'continuous',cam2:'schedule'},schedules:{cam2:Array(7).fill('10'.repeat(12))}};
+ const ctx={node,el:()=>root,names:()=>['cam1','cam2','cam3'],ai:false,cfg,live:{online:true},channelName:n=>n,recordingPolicyStatus:()=>({text:'Ready',kind:'ok'}),toggle:(parent,text,checked)=>{let b=node('input');b.checked=checked;parent.append(b);return b},Option:function(label,v){this.text=label;this.value=v}};
+ const helper=src.slice(src.indexOf('  function recordingScheduleEditor('),src.indexOf('  function storage(d)'));
+ const result=vm.runInNewContext(helper+src.slice(from,to)+';({channelConfig,policyBody})',ctx);
+ assert.equal(result.policyBody.children.length,2);assert.equal(result.channelConfig.cam3,undefined);
  const [one,two]=result.policyBody.children,[row1,detail1]=one.children,[row2,detail2]=two.children;
  const [open1,switch1]=row1.children,[open2]=row2.children;
  assert.equal(detail1.hidden,true);assert.equal(detail2.hidden,true);
@@ -391,4 +393,13 @@ test('Recording disclosures open one camera, preserve mode and schedule, and kee
  assert.equal(detail2.children[1].hidden,true);assert.equal(open2.children[1].textContent,'Motion');
  open2.onclick();assert.equal(detail2.hidden,true);
  assert.equal(result.channelConfig.cam1.scheduleValue()[0].length,24);
+ const [bulk]=root.children,[bulkMode,bulkRecord,apply]=bulk.children[1].children;
+ bulkMode.children[0].value='schedule';bulkMode.children[0].onchange();apply.onclick();
+ assert.equal(result.channelConfig.cam1.mode.value,'schedule');assert.equal(result.channelConfig.cam2.mode.value,'schedule');
+ assert.equal(result.channelConfig.cam1.scheduleValue()[0],'1'.repeat(96));assert.equal(result.channelConfig.cam2.scheduleValue()[0],'1'.repeat(96));
+ assert.equal(switch1.children[0].checked,false);assert.equal(row2.children[1].children[0].checked,false);
+ bulkMode.children[0].value='motion';bulkRecord.children[0].value='on';apply.onclick();assert.equal(switch1.children[0].checked,true);assert.equal(row2.children[1].children[0].checked,true);assert.equal(result.channelConfig.cam2.mode.value,'motion');
+ assert.equal(result.channelConfig.cam2.scheduleValue()[0],'1'.repeat(96));
+ assert.match(src,/record:\[\.\.\.\(cfg\.record\|\|\[\]\)\.filter\(n=>!registered\.includes\(n\)\)/);
+ assert.match(src,/recording_modes:\{\.\.\.cfg\.recording_modes/);
 });
