@@ -131,3 +131,16 @@ test('Both desktop players show a compact shortcut hint directly above the speed
  assert.match(css,/\.player-keyboard-hint\{[^}]*text-align:center;[^}]*color:var\(--muted\)/);
  assert.match(css,/@media\(hover:none\) and \(pointer:coarse\)\{\.player-keyboard-hint\{display:none\}/);
 });
+
+test('single-frame buttons use exact variable-rate presentation timestamps',()=>{
+ const {adjacentFrame}=vm.runInNewContext(source.slice(a,b)+';({adjacentFrame});');
+ const pts=[0,.041,.1,.145,.2];
+ assert.equal(adjacentFrame(pts,.101,1),.145);
+ assert.equal(adjacentFrame(pts,.101,-1),.041);
+ assert.equal(adjacentFrame(pts,.025,-1),null);
+ assert.equal(adjacentFrame(pts,.2,1),null);
+ const html=fs.readFileSync(new URL('../web.html','file://'+__filename),'utf8');
+ assert.match(html,/id="pbPrevFrame"[^>]*title="Previous frame"/);
+ assert.match(html,/id="pbNextFrame"[^>]*title="Next frame"/);
+ assert.doesNotMatch(html,/id="pbPlayToggle"/);
+});

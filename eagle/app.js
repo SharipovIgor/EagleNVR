@@ -706,16 +706,50 @@ const Eagle=(()=>{
     return Number.isFinite(rate)?Math.max(-100,Math.min(100,Math.round(rate*4)*2.5)):0;
   }
   function balanceLabel(rate){return rate===0?'0× · Paused':(rate<0?'−':'+')+Math.abs(rate)+'×'}
+  const frameCache=new Map(),frameRequests=new WeakMap();
+  function adjacentFrame(points,t,direction){
+    let lo=0,hi=points.length;
+    while(lo<hi){const mid=(lo+hi)>>>1;if(points[mid]<=t+.0015)lo=mid+1;else hi=mid}
+    const i=direction>0?lo:lo-2;
+    return i>=0&&i<points.length?points[i]:null;
+  }
+  async function stepPlaybackFrame(v,controller,direction,state){
+    if(v.readyState<1||v.seeking||!Number.isFinite(v.currentTime)||frameRequests.has(v))return;
+    cancelPendingPlayback(v);controller.stop();
+    const request={source:v.src,at:v.currentTime};frameRequests.set(v,request);
+    try{
+      const u=new URL(v.src,location.href),params=new URLSearchParams();
+      for(const key of ['camera','volume','file','sound'])if(u.searchParams.has(key))params.set(key,u.searchParams.get(key));
+      const key=params.toString();
+      let pending=frameCache.get(key);
+      if(!pending){
+        pending=api('/api/eagle/frames?'+key).then(r=>{
+          const points=r.positions;
+          if(!Array.isArray(points)||!points.length||points.length>20000||points.some((t,i)=>!Number.isFinite(t)||t<0||(i>0&&t<=points[i-1])))throw Error('Frame index unavailable');
+          return points;
+        }).catch(e=>{frameCache.delete(key);throw e});
+        frameCache.set(key,pending);
+        if(frameCache.size>4)frameCache.delete(frameCache.keys().next().value);
+      }
+      const points=await pending;
+      if(frameRequests.get(v)!==request||v.src!==request.source||!v.paused||v.seeking||Math.abs(v.currentTime-request.at)>.001)return;
+      const target=adjacentFrame(points,request.at,direction);
+      if(target===null){state.textContent=direction>0?'Last frame of recording':'First frame of recording';return}
+      v.currentTime=Math.min(v.duration-.001,target+.001);
+    }catch{if(frameRequests.get(v)===request)state.textContent='Frame index unavailable'}
+    finally{if(frameRequests.get(v)===request)frameRequests.delete(v)}
+  }
   function bindSpeedControls(v,root,onBoundary){
     if(!root)return null;
     const state=root.querySelector('.playback-speed-state'),slider=root.querySelector('.playback-speed-slider');
+    const prev=v.id==='pbVideo'?el('pbPrevFrame'):null,next=v.id==='pbVideo'?el('pbNextFrame'):null;
     let timer=null,pendingRate=null,lastApply=0,source='';
     function clearPendingRate(){if(timer!==null)clearTimeout(timer);timer=null;pendingRate=null}
     const controller=createSpeedController(v,{onBoundary,
       onError:message=>{state.textContent=message},
       onState:({mode,rate})=>{
         const ready=v.readyState>=1&&Number.isFinite(v.duration)&&v.duration>0,actual=mode==='idle'?0:rate;
-        slider.disabled=!ready;
+        slider.disabled=!ready;for(const b of [prev,next])if(b)b.disabled=!ready;
         if(!ready||mode==='idle'||v.src!==source&&pendingRate!==null)clearPendingRate();
         if(pendingRate===null){
           slider.value=String(balancePosition(actual));
@@ -743,6 +777,8 @@ const Eagle=(()=>{
     };
     slider.onchange=()=>applyBalance(balanceRate(slider.value));
     slider.ondblclick=()=>{slider.value='0';applyBalance(0);controller.report()};
+    if(prev)prev.onclick=()=>stepPlaybackFrame(v,controller,-1,state);
+    if(next)next.onclick=()=>stepPlaybackFrame(v,controller,1,state);
     speedControllers.set(v,controller);controller.report();return controller;
   }
   function playerKeyAction(event){
@@ -799,7 +835,7 @@ const Eagle=(()=>{
     playbackRequests.delete(v);v.autoplay=false;v.onloadedmetadata=v.onseeked=v.oncanplay=null;
   }
   function invalidateVideo(v){
-    cancelPendingPlayback(v);speedControllers.get(v)?.reset();
+    cancelPendingPlayback(v);speedControllers.get(v)?.reset();frameRequests.delete(v);
   }
   function startEventVideo(v,url,onBlocked,offset=0,start=true,rate=1){
     invalidateVideo(v);
@@ -1912,7 +1948,7 @@ const Eagle=(()=>{
     bindSpeedControls(el('pbVideo'),el('pbSpeedControls'),advancePlayback);
     bindPlaybackSound(el('pbVideo'),el('pbSound'));
     document.addEventListener('keydown',keyboardPlayer,true);
-    const suspendSpeed=()=>{for(const v of [el('evVideo'),el('pbVideo')]){invalidateVideo(v);v.pause()}};
+    const suspendSpeed=()=>{frameCache.clear();for(const v of [el('evVideo'),el('pbVideo')]){invalidateVideo(v);v.pause()}};
     document.addEventListener('visibilitychange',()=>{if(document.hidden)suspendSpeed()});
     addEventListener('pagehide',suspendSpeed);
     for(const name of ['loadedmetadata','seeked','timeupdate','playing','pause'])el('evVideo').addEventListener(name,renderEventBoxes);

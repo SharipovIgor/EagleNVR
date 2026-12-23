@@ -74,4 +74,15 @@ class ArchiveOriginal(unittest.TestCase):
                 api.browser_clip(f,st)
                 self.assertNotEqual(soundless.args[0],cache.get.call_args.args[0])
 
+    def test_frame_index_probes_only_requested_video_and_sorts_pts(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            source=Path(tmp)/'clip.mp4';source.write_bytes(b'abcd')
+            with patch.object(state,'cameras',return_value={'cam1':1}),patch.object(api,'recording_file',return_value=source),patch.object(api,'browser_clip',return_value=None) as remux,patch.object(api.subprocess,'run',return_value=SimpleNamespace(stdout='0.100\n0.000\n0.041\n0.100\n')) as probe:
+                got=api.frame_positions(dict(camera='cam1',volume='SSD',file='1798004077-774755.mp4',sound='off'))
+            self.assertEqual(got['positions'],[0,.041,.1])
+            self.assertTrue(remux.call_args.kwargs['video_only'])
+            self.assertIn('packet=pts_time',probe.call_args.args[0])
+            self.assertNotIn('-show_frames',probe.call_args.args[0])
+
 if __name__=='__main__':unittest.main()

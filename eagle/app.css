@@ -1103,3 +1103,9 @@ tr[data-table-filter-hidden=true]{display:none!important}
 #videoGrid .tile:is(:hover,:focus-within) .tile-actions .tile-signal-control{opacity:1;visibility:visible}
 @media(hover:none) and (pointer:coarse){#videoGrid .tile.focused .tile-actions .tile-signal-control{opacity:1;visibility:visible}}
 @media(prefers-reduced-motion:reduce){#videoGrid .tile-actions .tile-signal-control{transition:none}}
+
+/* Playback-only single-frame tools. */
+.pb-frame-tools{display:flex;justify-content:center;gap:6px;padding:4px 0}
+.pb-frame-tools button{display:grid;place-items:center;width:32px;min-height:28px;padding:3px;border-radius:7px}
+.pb-frame-tools svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media(pointer:coarse){.pb-frame-tools button{width:40px;min-height:40px}}

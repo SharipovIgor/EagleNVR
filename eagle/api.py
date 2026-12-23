@@ -305,6 +305,28 @@ def browser_clip(f,st, *, video_only=False):
     try:return _playback_cache.remux(key,f,st)
     except playback_cache.Error as exc:raise state.Error(str(exc)) from exc
 
+_frame_probe_lock=threading.Lock()
+def frame_positions(q):
+    # Only explicit frame-step requests inspect the exact representation being played.
+    tag,name=q['camera'],q['file'];m=CLIP.fullmatch(name)
+    if not m or tag not in state.cameras():raise state.Error('Invalid recording.')
+    source=recording_file(q['volume'],tag,day(int(m[1])),name)
+    if not _frame_probe_lock.acquire(blocking=False):raise state.Error('Frame index busy; try again.')
+    try:
+        with os.fdopen(os.open(source,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),'rb') as f,contextlib.ExitStack() as stack:
+            st=os.fstat(f.fileno())
+            if not stat.S_ISREG(st.st_mode) or not st.st_size:raise state.Error('Recording unavailable.')
+            converted=browser_clip(f,st,video_only=q.get('sound')=='off')
+            if converted:f=stack.enter_context(converted)
+            fd=f.fileno()
+            try:
+                r=subprocess.run(['ffprobe','-v','error','-select_streams','v:0','-read_intervals','%+#20001','-show_entries','packet=pts_time','-of','csv=p=0','/proc/self/fd/'+str(fd)],pass_fds=(fd,),capture_output=True,text=True,timeout=8,check=True)
+                pts=sorted({float(line.split(',')[0]) for line in r.stdout.splitlines() if line.strip() and line.split(',')[0]!='N/A'})
+                if not pts or len(pts)>20000 or any(not math.isfinite(t) or t<0 for t in pts):raise ValueError()
+            except (OSError,subprocess.SubprocessError,ValueError):raise state.Error('Frame index unavailable.')
+            return {'positions':pts}
+    finally:_frame_probe_lock.release()
+
 def send_clip(h,q):
     tag=q['camera'];name=q['file']
     m=CLIP.fullmatch(name)
@@ -411,7 +433,7 @@ def dispatch(h,web):
     u=urllib.parse.urlsplit(h.path)
     path=u.path
     if h.role!='admin' and not (h.command=='GET' and ((h.role in ('operator','viewer') and path=='/api/eagle/regional') or
-                                  (h.role=='operator' and path in ('/api/eagle/status','/api/eagle/day','/api/eagle/clip','/api/eagle/event-clip')))):
+                                  (h.role=='operator' and path in ('/api/eagle/status','/api/eagle/day','/api/eagle/clip','/api/eagle/frames','/api/eagle/event-clip')))):
         return h.reply({'error':'Administrator required.'},403)
     try:
         webssh.origin(h,required=h.command=='POST')
@@ -482,6 +504,9 @@ def dispatch(h,web):
                         for key in ('display_name','detail','nearby','recognition_id','image_available','portrait_profile','can_name','event_id','parent_event_id','sample_at','portrait_quality','review_only'):
                             row.pop(key,None)
                 return h.reply(result)
+            if path=='/api/eagle/frames':
+                if not isinstance(h.connection,ssl.SSLSocket):return h.reply({'error':'Use HTTPS.'},403)
+                return h.reply(frame_positions(q))
             if path=='/api/eagle/clip':return send_clip(h,q)
             if path=='/api/eagle/event-clip':
                 return h.reply({'error':'Short clips were removed. Open the original recording at the event timestamp.'},410)
