@@ -13,7 +13,7 @@
   {id:'system',title:'System',description:'Follow your device appearance'}
  ];
  const valid=id=>options.some(x=>x.id===id);
- const colors={light:'#172434',dark:'#141e2b',liquid:'#081b31'};
+ const colors={light:'#172434',dark:'#141e2b',liquid:'#223d5a'};
  let choice='light',pref=()=>false,doc=null,storage=null,listener=null;
  function resolve(id,dark){return id==='system'?(dark?'dark':'light'):valid(id)?id:'light'}
  function apply(){const theme=resolve(choice,pref());
