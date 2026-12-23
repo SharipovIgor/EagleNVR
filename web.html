@@ -164,7 +164,7 @@ button,input,select{background:#fff;color:var(--text)}button:hover{background:#e
 <div class="pb-side"><div class="bar"><button id="pbList">Recordings</button><button id="pbEvents">AI Events</button></div><select id="pbFilter" aria-label="Object type" hidden></select><div id="pbItems"></div></div></div>
 </div>
 <section id="page-live" class="page" hidden>
-<div class="page-head monitor-head"><h2>Live View</h2><p id="liveSummary">Live video channels</p><button type="button" id="openChannels" class="e-state-button" aria-controls="channelsPane" aria-expanded="false">☷ Show channels</button></div>
+<div class="page-head monitor-head"><h2>Live View</h2><p id="liveSummary">Live video channels</p><button type="button" id="openChannels" class="e-state-button" aria-controls="channelsPane" aria-expanded="false" aria-label="Show channels" title="Show channels"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg></button></div>
 <div class="monitor-body"><div class="video-wall" id="videoWall">
 
 <div id="videoGrid" class="video-grid"><p class="grid-empty">Select a camera</p></div>
@@ -648,6 +648,7 @@ function initChannels(user){
     document.querySelector('.shell').classList.toggle('closedChannels',!on);
     $('openChannels').classList.toggle('active',on);
     $('openChannels').setAttribute('aria-expanded',String(on));
+    $('openChannels').title=on?'Hide channels':'Show channels';$('openChannels').setAttribute('aria-label',$('openChannels').title);
     if(!on)ptzDeactivate();else if(page==='live')ptzRefresh();
     try{localStorage.setItem(channelsKey,on?'open':'closed')}catch{}
   }

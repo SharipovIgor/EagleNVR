@@ -256,7 +256,7 @@ body[data-screen=storage] #recChannels .e-channel{width:100%;max-width:none;min-
 /* Preserve right Monitor sidebar and dominant 60/40 AI Preview split on wide screens. */
 @media(min-width:761px){
  body[data-screen=live] .shell:not(.closedChannels) .monitor-body{grid-template-columns:minmax(0,1fr) clamp(185px,16vw,250px);gap:var(--reflow-gap)}
- #page-live .monitor-head #openChannels{order:0;margin-left:auto;width:clamp(185px,16vw,250px);flex:0 0 auto}
+ #page-live .monitor-head #openChannels{order:0;margin-left:auto;flex:0 0 auto}
  body[data-screen=live] .shell:not(.closedChannels) .monitor-body #channelsPane{grid-column:2;grid-row:1}
  body[data-screen=live] .shell:not(.closedChannels) .monitor-body #videoWall{grid-column:1;grid-row:1}
 }
@@ -355,3 +355,8 @@ dialog .form-actions,dialog .bar{flex-wrap:wrap}
 body[data-screen=home] #page-home .e-intro{display:flex;flex-direction:column;align-items:center;text-align:center;width:max-content;max-width:100%}
 body[data-screen=home] #page-home .e-counters{justify-content:center}
 @media(min-width:901px){body[data-screen=home] #page-home .e-intro{max-width:35%}}
+
+/* Compact directional control for the right camera panel. */
+#page-live .monitor-head #openChannels{width:36px;height:36px;min-width:36px;min-height:36px;max-width:36px;padding:0;display:inline-flex;justify-content:center;align-items:center;border-radius:9px}
+#page-live .monitor-head #openChannels svg{width:20px;height:20px;flex:none}
+#page-live .monitor-head #openChannels[aria-expanded=true] svg{transform:rotate(180deg)}
