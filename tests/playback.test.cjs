@@ -356,13 +356,8 @@ test('diagnostic percentile and video counters handle reset without negative fra
   assert.equal(qualityDelta({total:100,dropped:9},{total:2,dropped:0}).total,0);
 });
 
-test('Recording list remains flat and follows active row within its own scroll area',()=>{
+test('Liquid Glass recording rows are flat while selection and hover share the same fill',()=>{
  const css=readFileSync(new URL('../eagle/app.css','file://'+__filename),'utf8');
- assert.match(css,/#page-playback #pbItems button\{[^}]*border-radius:0!important/);
- assert.match(css,/#page-playback #pbItems button:is\(:hover,\.selected\)\{background:var\(--theme-hover,#eaf2ff\)!important/);
- const from=source.indexOf('  let playbackRows='),to=source.indexOf('  function clearVideo()',from);
- const list={id:'pbItems',scrollTop:0,getBoundingClientRect:()=>({top:10,bottom:110})};
- const row={at:100,button:{parentElement:list,classList:{add(){},remove(){}},setAttribute(){},removeAttribute(){},getBoundingClientRect:()=>({top:120,bottom:144})}};
- const fn=vm.runInNewContext(source.slice(from,to)+';setPlaybackRow;');
- fn(row);assert.equal(list.scrollTop,34);fn(row);assert.equal(list.scrollTop,34);
+ assert.match(css,/:root\[data-theme=liquid\] #page-playback #pbItems button\{[^}]*border-radius:0!important/);
+ assert.match(css,/:root\[data-theme=liquid\] #page-playback #pbItems button:is\(:hover,\.selected\)\{background:var\(--theme-hover,#eaf2ff\)!important/);
 });

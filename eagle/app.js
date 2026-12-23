@@ -2078,15 +2078,7 @@ const Eagle=(()=>{
     if(row===selectedPlaybackRow)return;
     if(selectedPlaybackRow){selectedPlaybackRow.button.classList.remove('selected');selectedPlaybackRow.button.removeAttribute('aria-current')}
     selectedPlaybackRow=row;
-    if(row){
-      row.button.classList.add('selected');row.button.setAttribute('aria-current','true');
-      const list=row.button.parentElement;
-      if(list?.id==='pbItems'&&typeof list.getBoundingClientRect==='function'){
-        const item=row.button.getBoundingClientRect(),area=list.getBoundingClientRect();
-        if(item.top<area.top)list.scrollTop+=item.top-area.top;
-        else if(item.bottom>area.bottom)list.scrollTop+=item.bottom-area.bottom;
-      }
-    }
+    if(row){row.button.classList.add('selected');row.button.setAttribute('aria-current','true')}
   }
   function syncPlaybackRow(at){
     if(!clips[current]){setPlaybackRow(null);return}
