@@ -16,3 +16,16 @@ test('first Main request starts immediately, additional requests 500ms apart, ca
  assert.deepEqual(delays,[500,500]);assert.equal(t,2000);
  assert.match(html,/if\(mode==='main'\)\{\s*clearTimeout\(connectTimeout\);\s*if\(!await waitForMainRequest\(session\)\)return false/);
 });
+
+test('Manual normal-view Main/Sub choices are saved per user and restored after refresh; zoom override stays temporary',()=>{
+ const store=new Map(),localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+ const context=()=>vm.createContext({cameras:{cam1:'test',cam2:'test'},streamModes:new Map(),zoomed:'',localStorage});
+ let ctx=context(),f=vm.runInContext(code+';({modeFor,toggleMonitorStream,loadMonitorStreams})',ctx);
+ f.loadMonitorStreams('igor');f.toggleMonitorStream('cam1');
+ assert.equal(f.modeFor('cam1'),'main');assert.equal(f.modeFor('cam2'),'sub');
+ ctx=context();f=vm.runInContext(code+';({modeFor,toggleMonitorStream,loadMonitorStreams})',ctx);
+ f.loadMonitorStreams('igor');assert.equal(f.modeFor('cam1'),'main');assert.equal(f.modeFor('cam2'),'sub');
+ ctx.zoomed='cam1';f.toggleMonitorStream('cam1');assert.equal(f.modeFor('cam1'),'sub');
+ ctx.streamModes.clear();ctx.zoomed='';assert.equal(f.modeFor('cam1'),'main');
+ f.loadMonitorStreams('other');assert.equal(f.modeFor('cam1'),'sub');
+});

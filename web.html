@@ -395,10 +395,27 @@ const $=id=>document.getElementById(id);let cameras={},stats={},selected='',chec
 $('discCancel').onclick=()=>$('discoveredIP').close();
 $('addCancel').onclick=()=>$('addDialog').close();
 // Ordinary tiles use Sub; a single enlarged camera uses Main unless manually overridden.
-let fullScreenCamera='';
+let fullScreenCamera='',monitorStreamKey='',monitorStreamPrefs=new Map();
 function autoHigh(n){return zoomed===n||(!zoomed&&fullScreenCamera===n)}
-function modeFor(n){return streamModes.get(n)||(autoHigh(n)?'main':'sub')}
+function modeFor(n){return streamModes.get(n)||(autoHigh(n)?'main':monitorStreamPrefs.get(n)||'sub')}
 function desiredRtc(n){return modeFor(n)}
+function loadMonitorStreams(user){
+  monitorStreamKey='eagle.monitor.streams.'+user;monitorStreamPrefs=new Map();streamModes.clear();
+  try{
+    const saved=JSON.parse(localStorage.getItem(monitorStreamKey)||'{}');
+    if(saved&&typeof saved==='object'&&!Array.isArray(saved)){
+      for(const [name,mode] of Object.entries(saved).slice(0,256)){
+        if(Object.prototype.hasOwnProperty.call(cameras,name)&&['main','sub'].includes(mode))monitorStreamPrefs.set(name,mode);
+      }
+    }
+  }catch{}
+}
+function toggleMonitorStream(name){
+  const mode=modeFor(name)==='main'?'sub':'main';
+  if(autoHigh(name)){streamModes.set(name,mode);return}
+  streamModes.delete(name);monitorStreamPrefs.set(name,mode);
+  if(monitorStreamKey)try{localStorage.setItem(monitorStreamKey,JSON.stringify(Object.fromEntries(monitorStreamPrefs)))}catch{}
+}
 // Space actual Main signaling requests, not Sub or selection/rendering.
 function mainRequestGate({now=()=>performance.now(),wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),interval=500}={}){
   let tail=Promise.resolve(),last=-Infinity;
@@ -757,7 +774,7 @@ function initChannels(user){
 }
 initChannels('default');
 function restoreLayout(user){
-  initChannels(user);
+  initChannels(user);loadMonitorStreams(user);
   const key='eagle.monitor.layout.'+user;
   monitorOrderKey='eagle.monitor.order.'+user;
   try{const saved=JSON.parse(localStorage.getItem(monitorOrderKey)||'[]');monitorOrder=Array.isArray(saved)?saved.filter(n=>typeof n==='string').slice(0,256):[]}catch{monitorOrder=[]}
@@ -964,7 +981,7 @@ function makeTile(name){
   actions.className='tile-actions';modeBtn.textContent=modeFor(name)==='main'?'M':'S';
   modeBtn.title='Switch stream · '+name.toUpperCase();modeBtn.setAttribute('aria-label',modeBtn.title);modeBtn.disabled=!live||!!stats[name]?.paused;
   modeBtn.onclick=e=>{
-    e.stopPropagation();streamModes.set(name,modeFor(name)==='main'?'sub':'main');buildGrid();
+    e.stopPropagation();toggleMonitorStream(name);buildGrid();
   };
   modeBtn.ondblclick=e=>e.stopPropagation();
   const audioBtn=document.createElement('button');
