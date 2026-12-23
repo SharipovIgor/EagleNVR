@@ -3,8 +3,9 @@ import os,sys,json,base64,urllib.request,subprocess,signal,fcntl,time,re,threadi
 from contextlib import contextmanager
 from pathlib import Path
 from rtp_publish import Publisher
-from credentials import camera_auth
+from credentials import camera_auth,read
 from stream_metrics import StreamMeter
+from eagle.stream_recovery import connection_timeout,retry_seconds
 ROOT=Path(__file__).resolve().parent
 CAM=json.loads((ROOT/'cameras.json').read_text())['cameras']
 def request(ip,path,method='GET',data=None,timeout=25):
@@ -13,9 +14,9 @@ def request(ip,path,method='GET',data=None,timeout=25):
     if data is not None: headers['Content-Type']='application/json'
     return urllib.request.urlopen(urllib.request.Request('http://'+ip+path,data=data,headers=headers,method=method),timeout=timeout)
 @contextmanager
-def stream_request(ip,path):
+def stream_request(ip,path,timeout=25):
     token=base64.b64encode(camera_auth(ip).encode()).decode()
-    conn=http.client.HTTPConnection(ip,80,timeout=25)
+    conn=http.client.HTTPConnection(ip,80,timeout=timeout)
     headers={'Authorization':'Basic '+token,'User-Agent':'HiIpcam/V100R003 VodClient/1.0.0','Connection':'Keep-Alive','Cache-Control':'no-cache','Content-Length':'0'}
     try:
         conn.request('GET','http://'+ip+':80'+path,headers=headers)
@@ -45,7 +46,7 @@ def main():
             try:
                 with request(ip,endpoint,'PUT',b'') as resp:resp.read(1024)
             except Exception as e:print(path,'keyframe request:',e,file=sys.stderr,flush=True)
-    with request(ip,'/NetSDK/Video/encode/channel/'+('101' if main else '102')) as r:
+    with request(ip,'/NetSDK/Video/encode/channel/'+('101' if main else '102'),timeout=connection_timeout(path)) as r:
         fps=int(json.load(r)['frameRate'])
     meter=StreamMeter(path,fps)
     url=f'/livestream/{num}?action=play&enableSnapshot=true&media=video_audio_data'
@@ -60,7 +61,7 @@ def main():
         now=time.monotonic()
         if 0<=now-last<1.0:time.sleep(1.0-(now-last))
         gate.seek(0);gate.truncate();gate.write(str(time.monotonic()));gate.flush()
-    with stream_request(ip,url) as r:
+    with stream_request(ip,url,timeout=connection_timeout(path)) as r:
         hdr=b''
         while not hdr.endswith(b'\r\n\r\n'):
             hdr+=readexact(r,1)
@@ -121,13 +122,15 @@ if __name__=='__main__':
         main()
     except SystemExit as e:
         if e.code:
-            diagnostics.log(path,'stream_disconnected','Publisher exited; retry in 10 seconds','warning')
-            time.sleep(10)
+            delay=retry_seconds(path,read(path+'.metrics.json',{}),time.time())
+            diagnostics.log(path,'stream_disconnected',f'Publisher exited; retry in {delay} seconds','warning')
+            time.sleep(delay)
         raise
     except Exception as exc:
-        diagnostics.log(path,'stream_error',type(exc).__name__+'; retry in 10 seconds','warning')
+        delay=retry_seconds(path,read(path+'.metrics.json',{}),time.time())
+        diagnostics.log(path,'stream_error',f'{type(exc).__name__}; retry in {delay} seconds','warning')
         print(path,'stream error:',type(exc).__name__,file=sys.stderr,flush=True)
-        time.sleep(10)
+        time.sleep(delay)
         raise SystemExit(1)
     finally:
         diagnostics.log(path,'stream_stopped')
