@@ -3,6 +3,9 @@ set -euo pipefail
 [[ $EUID == 0 ]] || { echo 'Run as root on Proxmox VE'; exit 1; }
 for cmd in pct pvesm pveam pvesh python3; do command -v "$cmd" >/dev/null; done
 base=$(cd "$(dirname "$0")" && pwd)
+# pct must create traversable host-side directories for unprivileged LXCs.
+cd /
+umask 022
 archive="$base/eagle-ai-nvr-1.0.0-lxc.tar.gz"
 checksum="$archive.sha256"
 [[ -f $archive && -f $checksum ]] || { echo "Place the matching archive and SHA-256 file beside this script."; exit 1; }

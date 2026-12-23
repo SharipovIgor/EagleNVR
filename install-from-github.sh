@@ -20,4 +20,8 @@ sha256sum -c - <<'CHECKSUMS'
 @RELEASE_CHECKSUMS@
 CHECKSUMS
 chmod +x proxmox-install.sh proxmox-coral-device.sh
-./proxmox-install.sh
+# Proxmox extracts the unprivileged rootfs as UID 100000.
+# Keep download storage private, but do not inherit umask 077 into pct.
+cd /
+umask 022
+"$work/proxmox-install.sh"
